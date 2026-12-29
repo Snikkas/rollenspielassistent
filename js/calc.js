@@ -8,11 +8,17 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, getPwMainArts, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
+  syncPwUseCostsLegacy, normIniDir, toast, logChron, normPwEntry, normActionRoll, normDmgPool, dmgTypeLabelToOpt, save, findMainArt, getPwMainArts, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isWeaponBlockable, isArmorShield, findStatusDef, describeArmorTagModsShort, getBaseFormAttributes, getBaseFormSkills, getBaseFormPowers, isPowerAvailableInActiveForm, S, D, UI
 } from './state.js';
 import {
   getEffectiveWeaponAmmo
 } from './magazines.js';
+
+export function calcAdvNetBonus(net){
+  const clamped=Math.max(-5,Math.min(5,toInt(net,0)));
+  if(clamped===0) return 0;
+  return Math.sign(clamped)*(10+(Math.abs(clamped)-1)*5);
+}
 
 export const getTagDesc=(list,name,x,sheet=S)=>{
   const found=findEqTagDef(name,list,sheet);
@@ -26,9 +32,9 @@ export const getTagDesc=(list,name,x,sheet=S)=>{
 export function getStatusEffValues(k,sheet=S){
   const def=STATUS_DEFS.find(d=>d.k===k)||findStatusDef(k,sheet);
   if(!def) return {active:false,stacks:1,iniDir:1,autoStat:0,effStat:0,hasStatOvr:false,autoAdv:0,effAdv:0,hasAdvOvr:false,rulesPaused:false,failCount:0,source:'manual'};
-  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
+  const st=sheet.statusEffects?.[k]||{active:false,stacks:1,iniDir:def.k==='abgelenkt'?-1:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
   const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
-  const iniDir=toInt(st.iniDir,1)<0?-1:1;
+  const iniDir=normIniDir(st.iniDir,def.k==='abgelenkt'?-1:1);
   const hasStat=Boolean(def.statKey);
   const autoStat=hasStat?((def.hasIniChoice?(Math.abs(def.baseStat)*iniDir):def.baseStat)*stacks):0;
   const hasStatOvr=hasStat&&st.statOvr!==undefined&&st.statOvr!==null&&String(st.statOvr).trim()!=='';
@@ -137,7 +143,8 @@ export function getStatGroups(sheet=S){
     ['Sekundärwerte',['LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Ini','AP-Max','mAP-Max',`${cn}-Max`,...exMax,'SP-Mod']],
     ['Schwellenwerte',['Verwundungsschwellen','Alle Verwundungsstufen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Traumaschwellen','Alle Traumastufen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)']],
     ['Kampf & Bewegung',['BSt','Basis-Bewegung','gRP','mRP','Rüstungsschutz','Mentale Rüstung','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)']],
-    ['Vor- & Nachteile',['Vorteile (Trefferwürfe)','Nachteile (Trefferwürfe)','Vorteile (Abwehr/Parieren/Blocken)','Nachteile (Abwehr/Parieren/Blocken)','Vorteile (Parieren)','Nachteile (Parieren)','Vorteile (Blocken)','Nachteile (Blocken)','Vorteile (Ausweichen)','Nachteile (Ausweichen)','Vorteile (Alle Proben)','Nachteile (Alle Proben)']],
+    ['Test-Vor- & Nachteile',['Test-Vorteile (Trefferwürfe)','Test-Nachteile (Trefferwürfe)','Test-Vorteile (Abwehr/Parieren/Blocken)','Test-Nachteile (Abwehr/Parieren/Blocken)','Test-Vorteile (Parieren)','Test-Nachteile (Parieren)','Test-Vorteile (Blocken)','Test-Nachteile (Blocken)','Test-Vorteile (Ausweichen)','Test-Nachteile (Ausweichen)','Test-Vorteile (Alle Proben)','Test-Nachteile (Alle Proben)']],
+    ['Skalierungs-Vor- & Nachteile',['Skalierungs-Vorteile (Alle Attribute)','Skalierungs-Nachteile (Alle Attribute)',...ATTRS.flatMap(a=>[`Skalierungs-Vorteile (${a.k})`,`Skalierungs-Nachteile (${a.k})`])]],
     ['Statuseffekte (nur bei ⚡ Einsetzen)',STATUS_DEFS.map(d=>`Status: ${d.name}`)]
   ];
   if((sheet.customStats||[]).length) g.push(['Eigene Variablen',sheet.customStats]);
@@ -151,6 +158,20 @@ export function formatBldToken(amtRaw,statRaw){
     const n=Math.max(1,Math.abs(toInt(amtRaw,1)));
     return n>1?`[Status: ${stName} (${n}×)]`:`[Status: ${stName}]`;
   }
+  const skM=st.match(/^(Skalierungs-(?:Vorteil|Nachteil))e?\s*\(([^)]+)\)$/i);
+  if(skM){
+    const n=Math.max(1,Math.abs(toInt(amtRaw,1)));
+    const baseW=skM[1].replace(/e$/i,'');
+    const wort=n===1?baseW:`${baseW}e`;
+    return `[+${n} ${wort} (${skM[2].trim()})]`;
+  }
+  const tvM=st.match(/^(Test-(?:Vorteil|Nachteil))e?\s*\(([^)]+)\)$/i);
+  if(tvM){
+    const n=Math.max(1,Math.abs(toInt(amtRaw,1)));
+    const baseW=tvM[1].replace(/e$/i,'');
+    const wort=n===1?baseW:`${baseW}e`;
+    return `[+${n} ${wort} (${tvM[2].trim()})]`;
+  }
   return `[${String(amtRaw||'+1').trim().replace(/^(\d)/,'+$1')} ${st}]`;
 }
 export function getDynVarGroups(sheet=S){
@@ -162,7 +183,7 @@ export function getDynVarGroups(sheet=S){
     ['Eigene Ressourcen',ownRes]
   ];
 }
-export function buildDynFormulaSpec(it,M=null,sheet=S){
+export function buildDynFormulaSpec(it,M=null,sheet=S,scalingCtx=null){
   const mods=M||calcActiveMods(sheet);
   const v=String(it?.bldDynVar||'WA').trim()||'WA';
   const facRaw=it?.bldDynFactor!==undefined&&it?.bldDynFactor!==null?String(it.bldDynFactor):'/2';
@@ -177,7 +198,8 @@ export function buildDynFormulaSpec(it,M=null,sheet=S){
   const rnd=['floor','ceil','round'].includes(it?.bldDynRound)?it.bldDynRound:'';
   const expr=rnd?`${rnd}(${core})`:core;
   const token=`{{${expr}}}`;
-  const evalRes=evalDynamicFormula(expr,mods,sheet);
+  const effCtx=scalingCtx!==null?scalingCtx:(it?buildPowerScalingCtx(it,mods,sheet):null);
+  const evalRes=evalDynamicFormula(expr,mods,sheet,effCtx?{scalingCtx:effCtx}:{});
   return {varName:v,factor:facRaw,round:rnd,expr,token,evalRes};
 }
 export function getDynPresetSelectVal(factorRaw){
@@ -275,10 +297,19 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   const digits=String(it.bldSkCnt??'').replace(/\D/g,'');
   const parsed=digits?parseInt(digits,10):0;
   const n=parsed>=1?parsed:1;
-  const wort=it.bldSkKind==='dis'?(n===1?'Nachteil':'Nachteile'):(n===1?'Vorteil':'Vorteile');
+  const isScale=it.bldSkApplyTo==='scale';
+  const baseW=it.bldSkKind==='dis'?(n===1?'Nachteil':'Nachteile'):(n===1?'Vorteil':'Vorteile');
+  const wort=isScale?`Skalierungs-${baseW}`:`Test-${baseW}`;
+  if(isScale&&String(it.bldSkId||'')==='all_attrs'){
+    return `[+${n} ${wort} (Alle Attribute)]`;
+  }
   if(String(it.bldSkId||'').startsWith('attr:')){
     const ak=String(it.bldSkId).slice(5);
     const attr=ATTRS.find(a=>a.k===ak);
+    return attr?`[+${n} ${wort} (${attr.k})]`: '';
+  }
+  if(isScale){
+    const attr=ATTRS[0];
     return attr?`[+${n} ${wort} (${attr.k})]`: '';
   }
   const hasPreSorted=Array.isArray(sortedSkillsOpt);
@@ -287,7 +318,6 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
     const attr=ATTRS[0];
     return attr?`[+${n} ${wort} (${attr.k})]`: '';
   }
-  if(!namedSkills.length) return '';
   let sk=it.bldSkId?namedSkills.find(s=>s.id===it.bldSkId):null;
   if(!sk){
     sk=hasPreSorted?namedSkills[0]:[...namedSkills].sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'))[0];
@@ -322,20 +352,106 @@ export function getPrimaryMoveBew(M=null,sheet=S){
   const hasOvr=mv0&&mv0.ovr!==undefined&&mv0.ovr!==null&&String(mv0.ovr).trim()!=='';
   return hasOvr?Math.max(0,toFlt(mv0.ovr,autoBew)):autoBew;
 }
+export function formatScalingSummary(scalingUsed){
+  const list=(Array.isArray(scalingUsed)?scalingUsed:[]).filter(s=>s&&(s.bonus!==0||s.adv>0||s.dis>0));
+  if(!list.length) return '';
+  return list.map(s=>{
+    const parts=[];
+    if(s.adv>0) parts.push(`+${s.adv} Skal.-Vort.`);
+    if(s.dis>0) parts.push(`+${s.dis} Skal.-Nacht.`);
+    const clampTxt=s.clamped?` (gedeckelt auf ${fmtSign(s.net)})`:'';
+    const srcTxt=(s.src||[]).map(x=>`${x.srcName} (${x.kind==='dis'?`+${x.val}N`:`+${x.val}V`})`).join(', ');
+    return `${s.attrKey}: Basis ${s.baseVal} ${s.bonus?`${fmtSign(s.bonus)} → `:''}eff. ${s.effVal} [${parts.join(', ')}${clampTxt}${srcTxt?`: ${srcTxt}`:''}]`;
+  }).join('\n');
+}
+export function getScalingAdvForAttr(attrKey,M=null,sheet=S,ctx={}){
+  const target=sheet||S;
+  const mods=M||calcActiveMods(target);
+  const ak=String(attrKey||'').trim().toUpperCase();
+  const baseVal=getAttrTot(ak,mods,target);
+  const list=Array.isArray(mods.scaleAdvDis)?mods.scaleAdvDis:[];
+  let adv=0, dis=0;
+  const src=[];
+  list.forEach(e=>{
+    if(!e||!e.val) return;
+    const match=e.scope==='all'||(Array.isArray(e.attrKeys)?e.attrKeys.includes(ak):e.attrKey===ak);
+    if(!match) return;
+    if(e.kind==='dis') dis+=e.val;
+    else adv+=e.val;
+    src.push(e);
+  });
+  if(!ctx?.prepPaused&&ctx?.includePreparation!==false){
+    const prepHit=findMatchingPreparation({
+      attrKey:ak,
+      sk:ctx?.sk||null,
+      powerItem:ctx?.powerItem||null,
+      powerId:ctx?.powerId||'',
+      powerName:ctx?.powerName||'',
+      includeActionPreparation:Boolean(ctx?.includeActionPreparation)
+    },target);
+    if(prepHit){
+      const defN=prepHit.prep?.kind==='skill'?2:(prepHit.prep?.kind==='attr'?1:(prepHit.prep?.actionTier==='basisaktion'?1:2));
+      const prepN=Math.max(0,Math.min(10,toInt(prepHit.prep?.n,defN)));
+      if(prepN>0){
+        adv+=prepN;
+        src.push({
+          val:prepN,
+          kind:'adv',
+          scope:'prep',
+          attrKey:ak,
+          label:prepHit.label,
+          srcName:`Vorbereitet (${prepHit.label})`,
+          srcKind:'Vorbereitung',
+          prepId:prepHit.prep?.id||''
+        });
+      }
+    }
+  }
+  const rawNet=adv-dis;
+  const net=Math.max(-5,Math.min(5,rawNet));
+  const bonus=calcAdvNetBonus(net);
+  const effVal=Math.max(0,baseVal+bonus);
+  return {attrKey:ak,baseVal,effVal,adv,dis,rawNet,net,bonus,src,clamped:Math.abs(rawNet)>5};
+}
+export function buildPowerScalingCtx(it,M=null,sheet=S,opts={}){
+  if(!it) return null;
+  const mods=M||calcActiveMods(sheet);
+  const ar=it?.actionRoll?.enabled?normActionRoll(it.actionRoll):null;
+  const sk=ar?resolvePowerActionSkill(ar,sheet):null;
+  const attrKey=ar?(ATTRS.some(a=>a.k===ar.attrKey)?ar.attrKey:(sk&&ATTRS.some(a=>a.k===sk.linkedAttr)?sk.linkedAttr:'')):'';
+  return {
+    powerItem:it,
+    powerId:String(it.id||''),
+    powerName:String(it.name||'').trim(),
+    sk,
+    attrKey,
+    includeActionPreparation:false,
+    prepPaused:Boolean(opts?.prepPaused)
+  };
+}
 let _eqFormulaEvalDepth=0;
 export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   const mods=M||calcActiveMods(sheet);
   const skipArmor=Boolean(opts?.skipArmorVars)||_eqFormulaEvalDepth>0;
+  const ignoreScaling=Boolean(opts?.ignoreScaling);
+  const scalingCtx=opts?.scalingCtx||null;
   const entries=[], seen=new Set();
-  const addVar=(name,val)=>{
+  const addVar=(name,val,scaling=null)=>{
     const k=String(name||'').trim();
     if(!k) return;
     const low=k.toLowerCase();
     if(seen.has(low)) return;
     seen.add(low);
-    entries.push({name:k,low,val:Number.isFinite(val)?val:0});
+    entries.push({name:k,low,val:Number.isFinite(val)?val:0,scaling});
   };
-  ATTRS.forEach(a=>addVar(a.k,getAttrTot(a.k,mods,sheet)));
+  ATTRS.forEach(a=>{
+    if(ignoreScaling){
+      addVar(a.k,getAttrTot(a.k,mods,sheet),null);
+    }else{
+      const sc=getScalingAdvForAttr(a.k,mods,sheet,scalingCtx||{});
+      addVar(a.k,sc.effVal,sc);
+    }
+  });
   addVar('LP-Max',getLpMax(mods,sheet));
   addVar('LP',getLpMax(mods,sheet));
   addVar('mLP-Max',getMlpMax(mods,sheet));
@@ -395,10 +511,11 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
 export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
   const mods=M||calcActiveMods(sheet);
   const rawExpr=decodeDynEntities(expr).replace(/\s+/g,' ').trim();
-  const fail=err=>({ok:false,value:null,formatted:'',breakdown:'',rawExpr,error:err||'Ungültige Formel'});
+  const fail=err=>({ok:false,value:null,formatted:'',breakdown:'',rawExpr,error:err||'Ungültige Formel',scalingUsed:[],hasScalingMod:false,scalingSummary:''});
   if(!rawExpr) return fail('Leere Formel');
   if(rawExpr.length>240) return fail('Formel zu lang');
   const vars=getDynamicVarEntries(mods,sheet,opts);
+  const usedScalingMap=new Map();
   const hasXVar=vars.some(v=>v.low==='x');
   const lowSrc=rawExpr.toLowerCase();
   const tokens=[];
@@ -465,6 +582,7 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
       }else if(hasXVar&&!isDynWordChar(nxt)){
         tokens.push({t:'op',op:'*'});
         const xv=vars.find(v=>v.low==='x');
+        if(xv.scaling&&!usedScalingMap.has(xv.scaling.attrKey)) usedScalingMap.set(xv.scaling.attrKey,xv.scaling);
         tokens.push({t:'var',name:xv.name,val:xv.val,raw:ch});
         i++;
         continue;
@@ -499,6 +617,9 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
       }
     }
     if(matchedVar){
+      if(matchedVar.scaling&&!usedScalingMap.has(matchedVar.scaling.attrKey)){
+        usedScalingMap.set(matchedVar.scaling.attrKey,matchedVar.scaling);
+      }
       tokens.push({t:'var',name:matchedVar.name,val:matchedVar.val,raw:rawExpr.slice(i,i+matchedVar.low.length)});
       i+=matchedVar.low.length;
       continue;
@@ -607,8 +728,11 @@ export function evalDynamicFormula(expr,M=null,sheet=S,opts={}){
   if(!Number.isFinite(res.val)) return fail('Ungültiges Rechenergebnis');
   const cleanVal=(Object.is(res.val,-0)||Math.abs(res.val)<1e-12)?0:res.val;
   const formatted=fmtN(cleanVal);
+  const scalingUsed=Array.from(usedScalingMap.values()).filter(s=>s&&(s.bonus!==0||s.adv>0||s.dis>0));
+  const hasScalingMod=scalingUsed.some(s=>s.bonus!==0);
+  const scalingSummary=formatScalingSummary(scalingUsed);
   const breakdown=(!hasOpOrFn&&res.singleVarName)?`${res.singleVarName} = ${formatted}`:`${res.txt} = ${formatted}`;
-  return {ok:true,value:cleanVal,formatted,breakdown,rawExpr};
+  return {ok:true,value:cleanVal,formatted,breakdown,rawExpr,scalingUsed,hasScalingMod,scalingSummary};
 }
 export function evalEqStatVal(rawVal,M=null,sheet=S,opts={}){
   const raw=String(rawVal??'').trim();
@@ -619,25 +743,25 @@ export function evalEqStatVal(rawVal,M=null,sheet=S,opts={}){
     return out;
   };
   if(!raw||raw==='-'||raw==='−'){
-    return {val:0,ok:true,isFormula:false,isDash:raw==='-'||raw==='−',raw,expr:'',formatted:raw==='-'?'-':'0',breakdown:'',error:''};
+    return {val:0,ok:true,isFormula:false,isDash:raw==='-'||raw==='−',raw,expr:'',formatted:raw==='-'?'-':'0',breakdown:'',error:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
   }
   if(/^[+-]?\d+$/.test(raw)){
     const v=clampVal(parseInt(raw,10));
-    return {val:v,ok:true,isFormula:false,isDash:false,raw,expr:'',formatted:String(v),breakdown:'',error:''};
+    return {val:v,ok:true,isFormula:false,isDash:false,raw,expr:'',formatted:String(v),breakdown:'',error:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
   }
   const inner=raw.startsWith('{{')&&raw.endsWith('}}')?raw.slice(2,-2).trim():raw;
   _eqFormulaEvalDepth++;
   let res;
   try{
-    res=evalDynamicFormula(inner,M,sheet,{skipArmorVars:true});
+    res=evalDynamicFormula(inner,M,sheet,{skipArmorVars:true,scalingCtx:opts.scalingCtx||null,ignoreScaling:Boolean(opts.ignoreScaling)});
   }finally{
     _eqFormulaEvalDepth=Math.max(0,_eqFormulaEvalDepth-1);
   }
   if(res.ok){
     const rounded=clampVal(Math.round(res.value));
-    return {val:rounded,ok:true,isFormula:true,isDash:false,raw,expr:res.rawExpr,formatted:String(rounded),rawFormatted:res.formatted,breakdown:res.breakdown,error:''};
+    return {val:rounded,ok:true,isFormula:true,isDash:false,raw,expr:res.rawExpr,formatted:String(rounded),rawFormatted:res.formatted,breakdown:res.breakdown,error:'',hasScalingMod:Boolean(res.hasScalingMod),scalingSummary:res.scalingSummary||'',scalingUsed:res.scalingUsed||[]};
   }
-  return {val:0,ok:false,isFormula:true,isDash:false,raw,expr:inner,formatted:'0',breakdown:res.error||'Ungültige Formel',error:res.error||'Ungültige Formel'};
+  return {val:0,ok:false,isFormula:true,isDash:false,raw,expr:inner,formatted:'0',breakdown:res.error||'Ungültige Formel',error:res.error||'Ungültige Formel',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
 }
 export function buildEqDynFormulaSpec(varName,factorRaw,roundMode,M=null,sheet=S){
   const v=String(varName||'WK').trim()||'WK';
@@ -676,17 +800,19 @@ export function extractDynamicFormulas(text){
   return out;
 }
 export const RE_HTML_OR_DYN=/(<[^>]*>)|(\{\{[^{}]*\}\})/g;
-export function renderDynamicRtfHtml(rawHtml,M=null,sheet=S){
+export function renderDynamicRtfHtml(rawHtml,M=null,sheet=S,scalingCtx=null){
   const mods=M||calcActiveMods(sheet);
   const html=toRtfHtml(rawHtml);
   if(!html||!html.includes('{{')) return html;
   return html.replace(RE_HTML_OR_DYN,(match,tag,formulaTok)=>{
     if(tag) return tag;
     const inner=formulaTok.slice(2,-2);
-    const res=evalDynamicFormula(inner,mods,sheet);
+    const res=evalDynamicFormula(inner,mods,sheet,{scalingCtx});
     if(res.ok){
-      const tip=`Formel: ${res.rawExpr}\nRechnung: ${res.breakdown}`;
-      return `<span class="dyn-val-pill tabular font-extrabold" data-tip="${esc(tip).replace(/\n/g,'&#10;')}">${esc(res.formatted)}</span>`;
+      const tip=`Formel: ${res.rawExpr}\nRechnung: ${res.breakdown}${res.scalingSummary?`\nSkalierung:\n${res.scalingSummary}`:''}`;
+      const cls=res.hasScalingMod?'dyn-val-pill is-scaled tabular font-extrabold':'dyn-val-pill tabular font-extrabold';
+      const dot=res.hasScalingMod?'<span class="dyn-scale-dot" aria-hidden="true">*</span>':'';
+      return `<span class="${cls}" data-tip="${esc(tip).replace(/\n/g,'&#10;')}">${esc(res.formatted)}${dot}</span>`;
     }
     const tip=`Ungültige Formel: ${res.rawExpr||formulaTok}\nFehler: ${res.error||'Syntaxfehler'}`;
     return `<span class="dyn-val-pill dyn-val-err" data-tip="${esc(tip).replace(/\n/g,'&#10;')}">⚠ ${esc(formulaTok)}</span>`;
@@ -712,7 +838,7 @@ export function parseEffectTokens(text,sheet=S){
   RE_EFF_BRACKET.lastIndex=0; let m;
   while((m=RE_EFF_BRACKET.exec(plain))!==null){
     used.push([m.index,m.index+m[0].length]);
-    if(/^(?:vorteil|nachteil|status\s*:)/i.test(m[2].trim())) continue;
+    if(/^(?:(?:test|skalierungs?|skal\.?)[-\s]*)?(?:vorteil|nachteil)|status\s*:/i.test(m[2].trim())) continue;
     out.push({raw:m[0],val:parseInt(m[1],10),name:m[2].trim(),idx:m.index,len:m[0].length});
   }
   const cn=cresName(sheet), exKnown=(sheet.extraSecList||[]).flatMap(x=>[`${getExtraSecName(x)}-Max`,getExtraSecName(x)]), known=['Alle Attribute','LP-Max','mLP-Max','LP-Regeneration','mLP-Regeneration','Regeneration (LP & mLP)','Alle Regenerationsraten','Regenerationsrate','LP-Reg','mLP-Reg','AP-Max','mAP-Max',`${cn}-Max`,cn,...exKnown,'SP-Mod','SP','Alle Verwundungsstufen','Verwundungsstufen','Alle Verwundungsschwellen','Verwundungsschwellen','Verwundung (leicht)','Verwundung (mittel)','Verwundung (schwer)','Alle Traumastufen','Traumastufen','Alle Traumaschwellen','Traumaschwellen','Trauma (leicht)','Trauma (mittel)','Trauma (schwer)','Basis-Bewegung','Mentale Rüstungspunkte','Mentaler Rüstungsschutz','Mentale Rüstung','Generelle Rüstungspunkte','Rüstungsschutz','gmRP','mRP','mRS','gRP','Testschwelle','Kritische Ziffer (Trefferwürfe)','Kritische Ziffer (Alle Tests)','Kritische Ziffer (Alle Proben)','Kritische Ziffer','Initiative','Ini','BSt','mLP','mAP','LP','AP','ST','KO','PR','GW','WA','IN','AU','WK',...(sheet.customStats||[])].filter(Boolean).sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -847,7 +973,7 @@ export function resolveAdvDisScope(rawTail,prep='',isParen=false,sheet=S){
   }
   return null;
 }
-export const RE_SIT_BR=/\[Situativ:\s*([+-]?\d+)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\s*\(([^)\]]+)\)(?:\s+(?:auf|bei|beim|für|gegen|in|im|mit)\s+([^\]]+))?\]/gi;
+export const RE_SIT_BR=/\[Situativ:\s*([+-]?\d+)\s+(?:Test[-\s]*)?(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\s*\(([^)\]]+)\)(?:\s+(?:auf|bei|beim|für|gegen|in|im|mit)\s+([^\]]+))?\]/gi;
 export function parseSitTokens(text,sheet=S){
   const plain=maskDynFormulas(stripHtml(text)), out=[];
   RE_SIT_BR.lastIndex=0;
@@ -878,12 +1004,45 @@ export function parseSitTokens(text,sheet=S){
   }
   return out;
 }
-export const RE_ADV_BR=/\[([+-]?\d+)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:\s+([^\]]+))?\]/gi;
-export const RE_NAT=/([+-]?\d+|\bein(?:en|em)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:(\s*\()((?:[^()\n]|\([^()\n]*\))+)(\))|(\s+(?:auf|mit|bei|beim|für|gegen|in|im|zu)\s+)([^.,;!\n\r\]]+))?/gi;
-export const RE_ADV_REV=/(?:(?:auf|bei|beim|für|mit)\s+)?([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9()/ -]{1,34}?)\s+(?:haben|hat|erhalten|erhält|erhaelt|erhältst|bekommen|bekommt|bekommst|gewähren|gewährt)\s+(?:du\s+)?([+-]?\d+|\bein(?:en)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\b/gi;
+export const RE_SCALE_ADV_BR=/\[([+-]?\d+)\s+(?:Skalierungs?|Skal\.?)[-\s]*(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:\s+([^\]]+))?\]/gi;
+export function parseScalingAdvDisTokens(text,sheet=S){
+  const plain=maskDynFormulas(stripHtml(text)), out=[];
+  RE_SCALE_ADV_BR.lastIndex=0;
+  let m;
+  while((m=RE_SCALE_ADV_BR.exec(plain))!==null){
+    const val=Math.abs(parseInt(m[1],10));
+    if(!val) continue;
+    const kind=/^nachteil/i.test(m[2])?'dis':'adv';
+    let rest=String(m[3]||'').trim();
+    if(rest.startsWith('(')&&rest.endsWith(')')) rest=rest.slice(1,-1).trim();
+    const sc=resolveAdvDisScope(rest,'',true,sheet);
+    const isAttr=sc&&sc.scope==='attr'&&sc.attrKey;
+    const scope=isAttr?'attr':'all';
+    const attrKey=isAttr?sc.attrKey:'';
+    const label=isAttr?`${sc.attrKey} (${ATTRS.find(a=>a.k===sc.attrKey)?.n||sc.attrKey})`:'Alle Attribute';
+    out.push({
+      raw:m[0],
+      val,
+      kind,
+      scope,
+      attrKey,
+      label,
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      isScaling:true,
+      chipType:kind==='dis'?'scale_dis':'scale_adv'
+    });
+  }
+  return out.sort((a,b)=>a.idx-b.idx);
+}
+export const RE_ADV_BR=/\[([+-]?\d+)\s+(?:Test[-\s]*)?(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:\s+([^\]]+))?\]/gi;
+export const RE_NAT=/([+-]?\d+|\bein(?:en|em)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(?:Test[-\s]*)?(Vorteil(?:e|en)?|Nachteil(?:e|en)?)(?:(\s*\()((?:[^()\n]|\([^()\n]*\))+)(\))|(\s+(?:auf|mit|bei|beim|für|gegen|in|im|zu)\s+)([^.,;!\n\r\]]+))?/gi;
+export const RE_ADV_REV=/(?:(?:auf|bei|beim|für|mit)\s+)?([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9()/ -]{1,34}?)\s+(?:haben|hat|erhalten|erhält|erhaelt|erhältst|bekommen|bekommt|bekommst|gewähren|gewährt)\s+(?:du\s+)?([+-]?\d+|\bein(?:en)?\b|\bzwei\b|\bdrei\b|\bvier\b|\bfünf\b)\s+(?:Test[-\s]*)?(Vorteil(?:e|en)?|Nachteil(?:e|en)?)\b/gi;
 export function parseAdvDisTokens(text,sheet=S){
   const plain=maskDynFormulas(stripHtml(text)), out=[], used=[];
   parseSitTokens(text,sheet).forEach(st=>{used.push([st.idx,st.idx+st.len]);});
+  parseScalingAdvDisTokens(text,sheet).forEach(sc=>{used.push([sc.idx,sc.idx+sc.len]);});
   const overlaps=(s,e)=>used.some(([u1,u2])=>s<u2&&e>u1);
   RE_ADV_BR.lastIndex=0;
   let m;
@@ -1066,13 +1225,14 @@ export function parseRegenModTokens(text){
 export function getAllParsedEffectChips(text,sheet=S){
   const stToks=parseStatusTokens(text);
   const sitToks=parseSitTokens(text,sheet).map(t=>({...t,chipType:'sit'}));
+  const scaleToks=parseScalingAdvDisTokens(text,sheet);
   const arToks=parseZoneArmorTokens(text).map(t=>({...t,chipType:'armor'}));
   const dmgToks=parseDamageBonusTokens(text);
   const regToks=parseRegenModTokens(text);
-  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx)||dmgToks.some(k=>s<k.idx+k.len&&e>k.idx)||regToks.some(k=>s<k.idx+k.len&&e>k.idx);
+  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||scaleToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx)||dmgToks.some(k=>s<k.idx+k.len&&e>k.idx)||regToks.some(k=>s<k.idx+k.len&&e>k.idx);
   const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
   const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
-  return [...st,...ad,...sitToks,...arToks,...dmgToks,...regToks,...stToks].sort((a,b)=>a.idx-b.idx);
+  return [...st,...ad,...scaleToks,...sitToks,...arToks,...dmgToks,...regToks,...stToks].sort((a,b)=>a.idx-b.idx);
 }
 let _modsCacheMap=new WeakMap(), _modsCacheQueued=false;
 export function invalidateModsCache(sheet=null){
@@ -1084,7 +1244,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],powerDmgOut:[],lpRegenMult:1,mlpRegenMult:1,lpRegenSet:null,mlpRegenSet:null,lpRegenOps:[],mlpRegenOps:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},advDis:[],scaleAdvDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],powerDmgOut:[],lpRegenMult:1,mlpRegenMult:1,lpRegenSet:null,mlpRegenSet:null,lpRegenOps:[],mlpRegenOps:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1093,6 +1253,8 @@ export function calcActiveMods(sheet=S){
     if(!isPowerAvailableInActiveForm(it,target,isAug)) return;
     const srcNm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'),srcKd=isAug?'Augment':'Kraft';
     parseSitTokens(it.effects,target).forEach(st=>{if(st.val)M.customSit.push({...st,srcName:srcNm,srcKind:srcKd,srcId:it.id||''});});
+    const scaleToks=parseScalingAdvDisTokens(it.effects,target);
+    scaleToks.forEach(sc=>{if(sc.val)M.scaleAdvDis.push({...sc,srcName:srcNm,srcKind:srcKd});});
     const arToks=parseZoneArmorTokens(it.effects);
     arToks.forEach(at=>{
       if(!at.val) return;
@@ -1124,7 +1286,7 @@ export function calcActiveMods(sheet=S){
       if(rt.target==='mlp'||rt.target==='both') applyTo('mlpRegen');
     });
     parseAdvDisTokens(it.effects,target).forEach(ad=>{if(ad.val)M.advDis.push({...ad,srcName:srcNm,srcKind:srcKd});});
-    const specialSpans=[...arToks,...dmgToks,...regToks];
+    const specialSpans=[...scaleToks,...arToks,...dmgToks,...regToks];
     parseEffectTokens(it.effects,target).filter(tk=>!specialSpans.some(a=>tk.idx<a.idx+a.len&&tk.idx+tk.len>a.idx)).forEach(({val,name})=>{
       const nl=name.toLowerCase(), nu=name.toUpperCase();
       if(M[nu]!==undefined&&nu.length===2) add(nu,val,it,isAug);
@@ -1240,7 +1402,7 @@ export function calcActiveMods(sheet=S){
     }else if(v.effAdv>0&&Array.isArray(def.attrs)&&def.attrs.length){
       def.attrs.forEach(ak=>{
         M.advDis.push({
-          raw:`${fmtSign(v.effAdv)} ${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
+          raw:`${fmtSign(v.effAdv)} Test-${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
           val:v.effAdv,
           kind:def.isPos?'adv':'dis',
           scope:'attr',
@@ -1249,6 +1411,19 @@ export function calcActiveMods(sheet=S){
           srcName:srcNm,
           srcKind:'Statuseffekt'
         });
+        if(def.appliesToScaling){
+          M.scaleAdvDis.push({
+            raw:`${fmtSign(v.effAdv)} Skalierungs-${def.isPos?'Vorteil':'Nachteil'} (${ak})`,
+            val:v.effAdv,
+            kind:def.isPos?'adv':'dis',
+            scope:'attr',
+            attrKey:ak,
+            label:`${ak}-Skalierungen`,
+            srcName:srcNm,
+            srcKind:'Statuseffekt',
+            isScaling:true
+          });
+        }
       });
     }
     if(def.k==='nass'){
@@ -1310,7 +1485,7 @@ export function calcActiveMods(sheet=S){
     visited.add(def.k);
     const srcNm=srcPrefix||`${def.name}${def.stackable!==false&&stacks>1?` (${stacks}×)`:''}`;
     const stObj=target.statusEffects?.[def.k];
-    const dirSign=toInt(stObj?.iniDir,iniDirOpt)<0?-1:1;
+    const dirSign=normIniDir(stObj?.iniDir,iniDirOpt);
     const fOpts={extraVars:{X:stacks,Stapel:stacks}};
     (Array.isArray(def.modules)?def.modules:[]).forEach(mod=>{
       if(!mod||!mod.type) return;
@@ -1340,9 +1515,29 @@ export function calcActiveMods(sheet=S){
           attrKeyList.forEach(ak=>{
             M.statusRollMod.push({val:amt,scope,attrKey:ak||'',skillName:mod.skillName||'',label:mod.sitLabel||scopeLbl,srcName:srcNm,srcKind:'Statuseffekt'});
           });
+        }else if(mod.kind==='scale_adv'||mod.kind==='scale_dis'){
+          const absVal=Math.abs(amt);
+          const sKind=mod.kind==='scale_dis'?'dis':'adv';
+          if(scope==='attr'&&attrKeyList.some(Boolean)){
+            attrKeyList.filter(Boolean).forEach(ak=>{
+              M.scaleAdvDis.push({raw:`${fmtSign(absVal)} Skalierungs-${sKind==='dis'?'Nachteil':'Vorteil'} (${ak})`,val:absVal,kind:sKind,scope:'attr',attrKey:ak,label:`${ak}-Skalierungen`,srcName:srcNm,srcKind:'Statuseffekt',isScaling:true});
+            });
+          }else{
+            M.scaleAdvDis.push({raw:`${fmtSign(absVal)} Skalierungs-${sKind==='dis'?'Nachteil':'Vorteil'} (Alle Attribute)`,val:absVal,kind:sKind,scope:'all',attrKey:'',label:'Alle Attribute',srcName:srcNm,srcKind:'Statuseffekt',isScaling:true});
+          }
         }else{
           const absVal=Math.abs(amt);
-          const effKind=mod.kind==='ignore_dis'?'ignore_dis':(mod.kind==='adv'?'adv':'dis');
+          const isBoth=mod.kind==='both_adv'||mod.kind==='both_dis';
+          const effKind=mod.kind==='ignore_dis'?'ignore_dis':((mod.kind==='adv'||mod.kind==='both_adv')?'adv':'dis');
+          if(isBoth){
+            if(scope==='attr'&&attrKeyList.some(Boolean)){
+              attrKeyList.filter(Boolean).forEach(ak=>{
+                M.scaleAdvDis.push({raw:`${fmtSign(absVal)} Skalierungs-${effKind==='dis'?'Nachteil':'Vorteil'} (${ak})`,val:absVal,kind:effKind,scope:'attr',attrKey:ak,label:`${ak}-Skalierungen`,srcName:srcNm,srcKind:'Statuseffekt',isScaling:true});
+              });
+            }else{
+              M.scaleAdvDis.push({raw:`${fmtSign(absVal)} Skalierungs-${effKind==='dis'?'Nachteil':'Vorteil'} (Alle Attribute)`,val:absVal,kind:effKind,scope:'all',attrKey:'',label:'Alle Attribute',srcName:srcNm,srcKind:'Statuseffekt',isScaling:true});
+            }
+          }
           if(mod.situational){
             const sLbl=String(mod.sitLabel||'').trim()||`${def.name}${scope!=='all'?` (${scopeLbl})`:''}`;
             if(scope==='attr'&&attrKeyList.length>1){
@@ -1382,7 +1577,7 @@ export function calcActiveMods(sheet=S){
             attrKeyList.forEach(ak=>{
               const oneLbl=scope==='attr'&&ak?`alle ${ak}-Tests`:(mod.sitLabel||scopeLbl);
               M.advDis.push({
-                raw:`${fmtSign(absVal)} ${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${oneLbl})`,
+                raw:`${fmtSign(absVal)} Test-${effKind==='dis'?'Nachteil':effKind==='ignore_dis'?'Nachteil ignorieren':'Vorteil'} (${oneLbl})`,
                 val:absVal,
                 kind:effKind,
                 scope,
@@ -1430,18 +1625,23 @@ export function calcActiveMods(sheet=S){
             const refStacks=stdDef.stackable===false?1:stacks;
             const refSrc=`${srcNm} (zählt als ${stdDef.name})`;
             if(stdDef.statKey&&stdDef.baseStat){
-              const sv=stdDef.baseStat*refStacks;
-              if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
-              else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
-              else if(stdDef.statKey==='dmgInPhys'){ M.statusDmgIn.push({val:sv,pool:'lp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
-              else if(stdDef.statKey==='dmgInMent'){ M.statusDmgIn.push({val:sv,pool:'mlp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
-              else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
-              else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              const sv=stdDef.hasIniChoice?(Math.abs(stdDef.baseStat)*dirSign*refStacks):(stdDef.baseStat*refStacks);
+              if(sv!==0){
+                if(stdDef.statKey==='lp'){ M.lpMax+=sv; M.statusLp+=sv; M.src.lpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+                else if(stdDef.statKey==='mlp'){ M.mlpMax+=sv; M.statusMlp+=sv; M.src.mlpMax.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+                else if(stdDef.statKey==='dmgInPhys'){ M.statusDmgIn.push({val:sv,pool:'lp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
+                else if(stdDef.statKey==='dmgInMent'){ M.statusDmgIn.push({val:sv,pool:'mlp',dmgTypes:'',srcName:refSrc,icon:sv<0?'🛡️':'💥',statusKey:stdDef.k}); }
+                else if(stdDef.statKey==='bst'){ M.bst+=sv; M.src.bst.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+                else if(stdDef.statKey==='ini'){ M.ini+=sv; M.src.ini.push({val:sv,name:refSrc,kind:'Statuseffekt'}); }
+              }
             }
             if(Array.isArray(stdDef.attrs)&&stdDef.attrs.length&&toInt(stdDef.baseAdv,0)>0){
               const av=toInt(stdDef.baseAdv,0)*refStacks;
               stdDef.attrs.forEach(ak=>{
-                M.advDis.push({raw:`+${av} ${stdDef.isPos?'Vorteil':'Nachteil'} (${ak})`,val:av,kind:stdDef.isPos?'adv':'dis',scope:'attr',attrKey:ak,label:`alle ${ak}-Tests`,srcName:refSrc,srcKind:'Statuseffekt'});
+                M.advDis.push({raw:`+${av} Test-${stdDef.isPos?'Vorteil':'Nachteil'} (${ak})`,val:av,kind:stdDef.isPos?'adv':'dis',scope:'attr',attrKey:ak,label:`alle ${ak}-Tests`,srcName:refSrc,srcKind:'Statuseffekt'});
+                if(stdDef.appliesToScaling){
+                  M.scaleAdvDis.push({raw:`+${av} Skalierungs-${stdDef.isPos?'Vorteil':'Nachteil'} (${ak})`,val:av,kind:stdDef.isPos?'adv':'dis',scope:'attr',attrKey:ak,label:`${ak}-Skalierungen`,srcName:refSrc,srcKind:'Statuseffekt',isScaling:true});
+                }
               });
             }
           }else{
@@ -1459,7 +1659,7 @@ export function calcActiveMods(sheet=S){
     const st=target.statusEffects?.[def.k];
     if(!st?.active||st.rulesPaused) return;
     const stacks=def.stackable===false?1:Math.max(1,toInt(st.stacks,1));
-    evalCustomStatusDef(def,stacks,'',new Set(),toInt(st.iniDir,1));
+    evalCustomStatusDef(def,stacks,'',new Set(),normIniDir(st.iniDir,1));
   });
   M._sheetCounters=getSheetCounterTotals(target);
   M._armorEqSources=[];
@@ -2111,14 +2311,21 @@ export function getAdvDisForContext(ctx={},M=null,sheet=S){
     autoAdv+=1;
     src.push({val:1,kind:'adv',scope:'all',label:'Inspiration (Nächster Wurf)',tagLbl:'✨ Inspiration',srcName:'✨ Inspiration',srcKind:'Inspiration'});
   }
-  const prepCandidate=(ctx.includePreparation!==false)?findMatchingPreparation({attrKey:ak,sk,includeActionPreparation:Boolean(ctx.includeActionPreparation)},target):null;
+  const prepCandidate=(ctx.includePreparation!==false)?findMatchingPreparation({
+    attrKey:ak,
+    sk,
+    powerId:ctx.powerId||'',
+    powerKind:ctx.powerKind||'',
+    includeActionPreparation:Boolean(ctx.includeActionPreparation)
+  },target):null;
   let matchedPrep=null, pausedPrep=null;
   if(prepCandidate){
     if(ctx.prepPaused){
       pausedPrep=prepCandidate;
     }else{
       matchedPrep=prepCandidate;
-      const prepN=Math.max(0,Math.min(10,toInt(prepCandidate.prep?.n,2)));
+      const defPrepN=prepCandidate.prep?.kind==='skill'?2:(prepCandidate.prep?.kind==='attr'?1:(prepCandidate.prep?.actionTier==='basisaktion'?1:2));
+      const prepN=Math.max(0,Math.min(10,toInt(prepCandidate.prep?.n,defPrepN)));
       autoAdv+=prepN;
       src.push({
         val:prepN,
@@ -2208,52 +2415,66 @@ export function formatPreparationLabel(p,sheet=S){
     const nm=String(sk?.name||p.skillName||'Fertigkeit').trim()||'Fertigkeit';
     return `Fertigkeit (${nm})`;
   }
-  const txt=String(p.actionText||'').trim();
-  return txt?`Aktion: ${txt}`:'Aktion';
+  const linkedPw=(p.powerId&&((sheet?.powers||[]).find(x=>x&&x.id===p.powerId)||(sheet?.augments||[]).find(x=>x&&x.id===p.powerId)))||null;
+  const txt=String(linkedPw?.name||p.actionText||'').trim();
+  const tierSuffix=p.actionTier==='basisaktion'?' · Basisaktion':p.actionTier==='learned'?' · Erlernt':'';
+  return txt?`Aktion: ${txt}${tierSuffix}`:'Aktion';
 }
-export function findMatchingPreparation({attrKey='',sk=null,includeActionPreparation=false}={},sheet=S){
+export function findMatchingPreparation({attrKey='',sk=null,powerItem=null,powerId='',powerName='',powerKind='',includeActionPreparation=false}={},sheet=S){
   const list=Array.isArray(sheet?.preparations)?sheet.preparations:[];
   if(!list.length) return null;
-  const ak=String(attrKey||'').trim();
+  const ak=String(attrKey||'').trim().toUpperCase();
   const skId=String(sk?.id||'').trim();
   const skNameLow=String(sk?.name||'').trim().toLowerCase();
   const skBaseLow=skNameLow.replace(/\s*\([^)]*\)\s*$/,'').trim();
-  if(sk&&(skId||skNameLow)){
-    const skHit=list.find(p=>{
-      if(!p||p.kind!=='skill') return false;
-      if(skId&&p.skillId===skId) return true;
+  const resolvedPwId=String(powerItem?.id||powerId||'').trim();
+  const resolvedPwNameLow=String(powerItem?.name||powerName||'').trim().toLowerCase();
+  const getPrepN=p=>{
+    const defN=p?.kind==='skill'?2:(p?.kind==='attr'?1:(p?.actionTier==='basisaktion'?1:2));
+    return Math.max(0,Math.min(10,toInt(p?.n,defN)));
+  };
+  const candidates=[];
+  list.forEach(p=>{
+    if(!p) return;
+    if(p.kind==='action'&&(resolvedPwId||resolvedPwNameLow)){
+      const pPwId=String(p.powerId||'').trim();
+      const pTxtLow=String(p.actionText||'').trim().toLowerCase();
+      if((pPwId&&resolvedPwId&&pPwId===resolvedPwId)||(!pPwId&&pTxtLow&&resolvedPwNameLow&&pTxtLow===resolvedPwNameLow)){
+        candidates.push({prep:p,n:getPrepN(p),prio:4,scope:'action',skillName:'',label:formatPreparationLabel(p,sheet)});
+        return;
+      }
+    }
+    if(p.kind==='skill'&&sk&&(skId||skNameLow)){
+      const isIdMatch=Boolean(skId&&p.skillId===skId);
       const livePrepSk=p.skillId?(sheet?.skills||[]).find(s=>s&&s.id===p.skillId):null;
       const pNameLow=String(livePrepSk?.name||p.skillName||'').trim().toLowerCase();
-      if(!pNameLow||!skNameLow) return false;
-      if(pNameLow===skNameLow) return true;
-      if(!pNameLow.includes('(')&&skBaseLow&&skBaseLow===pNameLow) return true;
-      return false;
-    });
-    if(skHit){
-      const livePrepSk=skHit.skillId?(sheet?.skills||[]).find(s=>s&&s.id===skHit.skillId):null;
-      const resolvedName=String(sk?.name||livePrepSk?.name||skHit.skillName||'Fertigkeit').trim()||'Fertigkeit';
-      return {prep:skHit,scope:'skill',skillName:resolvedName,label:`Fertigkeit (${resolvedName})`};
+      const isNameMatch=Boolean(pNameLow&&skNameLow&&(pNameLow===skNameLow||(!pNameLow.includes('(')&&skBaseLow&&skBaseLow===pNameLow)));
+      if(isIdMatch||isNameMatch){
+        const resolvedName=String(sk?.name||livePrepSk?.name||p.skillName||'Fertigkeit').trim()||'Fertigkeit';
+        candidates.push({prep:p,n:getPrepN(p),prio:3,scope:'skill',skillName:resolvedName,label:`Fertigkeit (${resolvedName})`});
+        return;
+      }
     }
-  }
-  if(ak){
-    const attrHit=list.find(p=>p&&p.kind==='attr'&&p.attrKey===ak);
-    if(attrHit){
-      return {prep:attrHit,scope:'attr',skillName:'',label:`Attribut (${ak})`};
+    if(p.kind==='attr'&&ak&&String(p.attrKey||'').trim().toUpperCase()===ak){
+      candidates.push({prep:p,n:getPrepN(p),prio:2,scope:'attr',skillName:'',label:`Attribut (${ak})`});
+      return;
     }
-  }
-  if(includeActionPreparation){
-    const actHit=list.find(p=>p&&p.kind==='action');
-    if(actHit){
-      return {prep:actHit,scope:'all',skillName:'',label:formatPreparationLabel(actHit,sheet)};
+    if(includeActionPreparation&&p.kind==='action'){
+      candidates.push({prep:p,n:getPrepN(p),prio:1,scope:'all',skillName:'',label:formatPreparationLabel(p,sheet)});
     }
-  }
-  return null;
+  });
+  if(!candidates.length) return null;
+  candidates.sort((a,b)=>(b.n-a.n)||(b.prio-a.prio));
+  const best=candidates[0];
+  return {prep:best.prep,scope:best.scope,skillName:best.skillName,label:best.label};
 }
-export const fmtAdvSrcLines=src=>(src||[]).map(s=>`• ${s.srcName} (${s.srcKind}): ${fmtSign(s.val)} ${s.kind==='dis'?'Nachteil(e)':'Vorteil(e)'} [${s.label}]`).join('\n');
+export const fmtAdvSrcLines=src=>(src||[]).map(s=>`• ${s.srcName} (${s.srcKind}): ${fmtSign(s.val)} ${s.kind==='dis'?'Test-Nachteil(e)':'Test-Vorteil(e)'} [${s.label}]`).join('\n');
 export function buildAttrTip(k,M=null,sheet=S){
   const mods=M||calcActiveMods(sheet);
   const a=sheet.attributes[k], meta=ATTRS.find(x=>x.k===k), vw=toInt(a.vw), pot=toInt(a.pot), tr=getTrBonus(k,sheet), mod=toInt(a.mod), tot=getAttrTot(k,mods,sheet), sl=fmtSrcLines(mods,k), adl=fmtAdvSrcLines(getAdvDisForContext({attrKey:k},mods,sheet).src);
-  return `${meta?meta.n:k} (${k}) Gesamt: ${tot}\n• Volkswert (Vw): ${vw}${pot?`\n• Potenzial (Pot): ${fmtSign(pot)}`:''}${tr?`\n• Training (Tr): ${fmtSign(tr)}`:''}${mod?`\n• Modifikator (Mod): ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${adl?`\n${adl}`:''}`;
+  const sc=getScalingAdvForAttr(k,mods,sheet);
+  const scLine=(sc.adv>0||sc.dis>0)?`\n• Skalierungs-Vor-/Nachteile (nur dynamische Formeln): Netto ${fmtSign(sc.net)}${sc.bonus?` (${fmtSign(sc.bonus)} → eff. ${sc.effVal})`:' (±0)'}${sc.src.length?` [${sc.src.map(x=>`${x.srcName}: ${x.kind==='dis'?`+${x.val}N`:`+${x.val}V`}`).join(', ')}]`:''}`:'';
+  return `${meta?meta.n:k} (${k}) Gesamt: ${tot}\n• Volkswert (Vw): ${vw}${pot?`\n• Potenzial (Pot): ${fmtSign(pot)}`:''}${tr?`\n• Training (Tr): ${fmtSign(tr)}`:''}${mod?`\n• Modifikator (Mod): ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${adl?`\n${adl}`:''}${scLine}`;
 }
 export function buildSecTip(key,M=null,sheet=S){
   const mods=M||calcActiveMods(sheet);
@@ -3202,16 +3423,36 @@ export function performFullRest(opts = {}){
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
   invalidateModsCache(S);
-  const M=calcActiveMods(), lpReg=getLpRegen(M), mlpReg=getMlpRegen(M);
-  const lpHeal=blockLpByStatus.length?0:lpReg, mlpHeal=blockMlpByStatus.length?0:mlpReg;
-  const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
-  const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
-  const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
+  const M=calcActiveMods(), lpRegBase=getLpRegen(M), mlpRegBase=getMlpRegen(M);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
   const unruheStacksBefore=hasUnruhe?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   let unruheStacksAfter=0;
+  const hasGepflegt=Boolean(S.statusEffects?.gepflegt?.active);
+  const gepflegtStacksBefore=hasGepflegt?Math.max(1,toInt(S.statusEffects?.gepflegt?.stacks,1)):0;
+  let gepflegtApplied=false, gepflegtStacksAfter=gepflegtStacksBefore;
+  const hasGetroestet=Boolean(S.statusEffects?.getroestet?.active);
+  const getroestetStacksBefore=hasGetroestet?Math.max(1,toInt(S.statusEffects?.getroestet?.stacks,1)):0;
+  let getroestetApplied=false, getroestetStacksAfter=getroestetStacksBefore;
+  const lpReg=hasGepflegt?lpRegBase*2:lpRegBase;
+  const mlpReg=hasGetroestet?mlpRegBase*2:mlpRegBase;
+  const lpHeal=blockLpByStatus.length?0:lpReg, mlpHeal=(hasUnruhe||blockMlpByStatus.length)?0:mlpReg;
+  const lpInfo=getEffectivePoolCap('lp',M), mlpInfo=getEffectivePoolCap('mlp',M), apInfo=getEffectivePoolCap('ap',M), mapInfo=getEffectivePoolCap('map',M);
+  const lpCap=lpInfo.effMax, mlpCap=mlpInfo.effMax, apCap=apInfo.effMax, mapCap=mapInfo.effMax;
+  const oldLp=toInt(S.secondary.lpCurrent,lpCap), oldMlp=toInt(S.secondary.mlpCurrent,mlpCap);
   if(!blockLpByStatus.length){
     S.secondary.lpCurrent=oldLp<lpCap?Math.min(lpCap,oldLp+lpHeal):oldLp;
+    if(hasGepflegt){
+      gepflegtApplied=true;
+      if(gepflegtStacksBefore>1){
+        gepflegtStacksAfter=gepflegtStacksBefore-1;
+        S.statusEffects.gepflegt.stacks=gepflegtStacksAfter;
+        S.statusEffects.gepflegt.active=true;
+      }else{
+        gepflegtStacksAfter=0;
+        S.statusEffects.gepflegt.stacks=1;
+        S.statusEffects.gepflegt.active=false;
+      }
+    }
   }
   if(hasUnruhe){
     S.secondary.mlpCurrent=Math.max(0,oldMlp-2);
@@ -3226,6 +3467,18 @@ export function performFullRest(opts = {}){
     }
   }else if(!blockMlpByStatus.length){
     S.secondary.mlpCurrent=oldMlp<mlpCap?Math.min(mlpCap,oldMlp+mlpHeal):oldMlp;
+    if(hasGetroestet){
+      getroestetApplied=true;
+      if(getroestetStacksBefore>1){
+        getroestetStacksAfter=getroestetStacksBefore-1;
+        S.statusEffects.getroestet.stacks=getroestetStacksAfter;
+        S.statusEffects.getroestet.active=true;
+      }else{
+        getroestetStacksAfter=0;
+        S.statusEffects.getroestet.stacks=1;
+        S.statusEffects.getroestet.active=false;
+      }
+    }
   }
   if(toInt(S.secondary.apCurrent,apCap)<apCap) S.secondary.apCurrent=apCap;
   if(toInt(S.secondary.mapCurrent,mapCap)<mapCap) S.secondary.mapCurrent=mapCap;
@@ -3245,14 +3498,20 @@ export function performFullRest(opts = {}){
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
+  const gepflegtTxt=gepflegtApplied
+    ?` [Gepflegt: 2× LP-Reg. & doppelter Wundheilungs-Fortschritt, ${gepflegtStacksAfter>0?`${gepflegtStacksBefore}× → ${gepflegtStacksAfter}×`:'abgebaut'}]`
+    :(hasGepflegt?' [Gepflegt erhalten, da LP-Reg. blockiert]':'');
+  const getroestetTxt=getroestetApplied
+    ?` [Getröstet: 2× mLP-Reg. & doppelter Traumaheilungs-Fortschritt, ${getroestetStacksAfter>0?`${getroestetStacksBefore}× → ${getroestetStacksAfter}×`:'abgebaut'}]`
+    :(hasGetroestet?' [Getröstet erhalten, da mLP-Reg. blockiert]':'');
   const lpLogPart=blockLpByStatus.length
-    ?`keine LP-Regeneration (${blockLpByStatus.join(', ')}; ${S.secondary.lpCurrent}/${lpCap})`
-    :`+${lpHeal} LP (${lpReg} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''})`;
+    ?`keine LP-Regeneration (${blockLpByStatus.join(', ')}; ${S.secondary.lpCurrent}/${lpCap})${gepflegtTxt}`
+    :`+${lpHeal} LP (${lpReg}${gepflegtApplied?' · 2× Gepflegt':''} → ${S.secondary.lpCurrent}/${lpCap}${lpInfo.reserved?` von ${lpInfo.fullMax}`:''})${gepflegtTxt}`;
   const mlpLogPart=hasUnruhe
-    ?`${unruheStatusTxt}: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})`
+    ?`${unruheStatusTxt}: keine mLP-Regeneration, −2 mLP (→ ${S.secondary.mlpCurrent}/${mlpCap})${getroestetTxt}`
     :(blockMlpByStatus.length
-      ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})`
-      :`+${mlpHeal} mLP (${mlpReg} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})`);
+      ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})${getroestetTxt}`
+      :`+${mlpHeal} mLP (${mlpReg}${getroestetApplied?' · 2× Getröstet':''} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})${getroestetTxt}`);
   logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${fxTxt}.`);
   if(!opts?.silent){
     save(); hooks.renderHeader?.(); hooks.renderMain?.();
@@ -3260,7 +3519,7 @@ export function performFullRest(opts = {}){
       ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`
       :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`);
   }
-  return { endedBefore, endedAfter };
+  return { endedBefore, endedAfter, gepflegtApplied, getroestetApplied, lpHeal, mlpHeal };
 }
 export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};
@@ -3659,24 +3918,32 @@ export function resolvePowerActionSkill(ar,sheet=S){
   return null;
 }
 
-export function evalPowerDmgBonus(rawBonus,M=null,sheet=S){
+export function evalPowerDmgBonus(rawBonus,M=null,sheet=S,scalingCtx=null){
   const raw=String(rawBonus??'0').trim();
   if(!raw||raw==='0'||raw==='+0'||raw==='-0'){
-    return {val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+    return {val:0,ok:true,isFormula:false,raw:'0',breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
   }
   if(/^[+-]?\d+$/.test(raw)){
-    return {val:toInt(raw,0),ok:true,isFormula:false,raw,breakdown:''};
+    return {val:toInt(raw,0),ok:true,isFormula:false,raw,breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
   }
   const inner=raw.startsWith('{{')&&raw.endsWith('}}')?raw.slice(2,-2).trim():raw;
-  const res=evalDynamicFormula(inner,M||calcActiveMods(sheet),sheet);
+  const res=evalDynamicFormula(inner,M||calcActiveMods(sheet),sheet,{scalingCtx});
   if(res.ok){
     const rounded=Math.round(res.value);
-    return {val:rounded,ok:true,isFormula:true,raw,breakdown:res.breakdown};
+    return {val:rounded,ok:true,isFormula:true,raw,breakdown:res.breakdown,hasScalingMod:Boolean(res.hasScalingMod),scalingSummary:res.scalingSummary||'',scalingUsed:res.scalingUsed||[]};
   }
-  return {val:0,ok:false,isFormula:true,raw,breakdown:res.error||'Ungültige Formel'};
+  return {val:0,ok:false,isFormula:true,raw,breakdown:res.error||'Ungültige Formel',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
 }
 
-export function getPowerActionRollMeta(it,M=null,sheet=S,rollIdx=0){
+export function getFlinkHitDisadvantage(targetSheet=null){
+  if(!targetSheet||!targetSheet.statusEffects) return {dis:0,stacks:0,label:''};
+  const st=targetSheet.statusEffects.flink;
+  if(!st||!st.active) return {dis:0,stacks:0,label:''};
+  const stacks=Math.max(1,toInt(st.stacks,1));
+  return {dis:stacks,stacks,label:`Flink (${stacks})`};
+}
+
+export function getPowerActionRollMeta(it,M=null,sheet=S,rollIdx=0,opts={}){
   const mods=M||calcActiveMods(sheet);
   const rawAr=(rollIdx>0&&Array.isArray(it?.extraRolls)&&it.extraRolls[rollIdx-1])?it.extraRolls[rollIdx-1]:it?.actionRoll;
   const ar=normActionRoll(rawAr);
@@ -3689,10 +3956,19 @@ export function getPowerActionRollMeta(it,M=null,sheet=S,rollIdx=0){
   const rollCat=ar.rollCat||'Normaler Test';
   const dmgPool=normDmgPool(ar.dmgPool);
   const dmgMode=ar.dmgMode==='fixed'?'fixed':'eg';
-  const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
-  const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
-  const bonusApEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusAp,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
-  const bonusMapEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMap,mods,sheet):{val:0,ok:true,isFormula:false,raw:'0',breakdown:''};
+  const scalingCtx=opts?.scalingCtx||{
+    powerItem:it,
+    powerId:String(it?.id||''),
+    powerName:String(it?.name||'').trim(),
+    sk,
+    attrKey,
+    includeActionPreparation:false,
+    prepPaused:Boolean(opts?.prepPaused)
+  };
+  const bonusEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonus,mods,sheet,scalingCtx):{val:0,ok:true,isFormula:false,raw:'0',breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
+  const bonusMlpEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMlp,mods,sheet,scalingCtx):{val:0,ok:true,isFormula:false,raw:'0',breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
+  const bonusApEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusAp,mods,sheet,scalingCtx):{val:0,ok:true,isFormula:false,raw:'0',breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
+  const bonusMapEval=ar.dealsEgDmg?evalPowerDmgBonus(ar.dmgBonusMap,mods,sheet,scalingCtx):{val:0,ok:true,isFormula:false,raw:'0',breakdown:'',hasScalingMod:false,scalingSummary:'',scalingUsed:[]};
   const dmgTypes=Array.isArray(ar.dmgTypes)&&ar.dmgTypes.length?ar.dmgTypes:(ar.replaceDmgType&&ar.dmgType?[ar.dmgType]:[]);
   const dmgTypesMlp=Array.isArray(ar.dmgTypesMlp)?ar.dmgTypesMlp:[];
   const replaceDmgType=Boolean(ar.dealsEgDmg&&ar.replaceDmgType&&dmgTypes.length);

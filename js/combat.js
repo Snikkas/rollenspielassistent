@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, normIniDir, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getPowerDamageBonusMods, getArmorTagProtBonus
@@ -785,7 +785,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const noZone = poolMeta.noZone;
   const activePower = (!isLob && COMBAT.powerId) ? findPwItem(COMBAT.powerKind || 'power', COMBAT.powerId) : null;
   const pwRollIdx = Math.max(0, toInt(COMBAT.powerRollIdx, 0));
-  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
+  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx, { prepPaused: Boolean(D.prepPaused) }) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
   const allowWeapon = !powerMeta || powerMeta.useWeapon;
   const hitWeaponId = (hit.weaponId !== undefined && hit.weaponId !== null) ? hit.weaponId : COMBAT.weaponId;
@@ -839,9 +839,10 @@ export function calculateCombatDamage(hitOrIdx = 0){
       : 0)
     : 0;
   const weaponDmg = toInt(selOpt.val, 0) + weaponExtraBonus;
-  const powerDmgBonus = powerMeta
-    ? toInt(isMlp ? powerMeta.dmgBonusMlpVal : pool === 'ap' ? powerMeta.dmgBonusApVal : pool === 'map' ? powerMeta.dmgBonusMapVal : powerMeta.dmgBonusVal, 0)
-    : 0;
+  const powerDmgBonusEval = powerMeta
+    ? (isMlp ? powerMeta.dmgBonusMlpEval : pool === 'ap' ? powerMeta.dmgBonusApEval : pool === 'map' ? powerMeta.dmgBonusMapEval : powerMeta.dmgBonusEval)
+    : null;
+  const powerDmgBonus = powerDmgBonusEval ? toInt(powerDmgBonusEval.val, 0) : 0;
   const fxParts = isLob ? [] : activeDmgParts(S);
   const fxDmgBonus = isStamina ? 0 : fxParts.reduce((s, p) => s + p.val, 0);
   const verheerendX = isStamina ? 0 : findTagNumericVal(tags, /^verheerend\b/i);
@@ -970,6 +971,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     activePower,
     powerMeta,
     powerDmgBonus,
+    powerDmgBonusEval,
     pwDmgOut,
     isFixedDmg,
     fxDmgBonus,
@@ -1103,7 +1105,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
             op: sp.op === 'remove' ? 'remove' : 'apply',
             removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
             k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-            overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+            overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1)
           };
         });
       });
@@ -1364,7 +1366,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
             durN: sp.durN || 1,
             durOwner: sp.durOwner || 'target',
             overrideInternal: Boolean(sp.overrideInternal),
-            iniDir: sp.iniDir || 1,
+            iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1),
             checked,
             saveTest: hasSave ? sp.saveTest : null,
             saveSpecId
@@ -1498,7 +1500,7 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
           op: sp.op === 'remove' ? 'remove' : 'apply',
           removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
           k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+          overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1)
         };
       }));
       const guarded = guardStatusOpsNoConflict(rawEntries);
@@ -1631,7 +1633,7 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
             durN: sp.durN || 1,
             durOwner: sp.durOwner || 'target',
             overrideInternal: Boolean(sp.overrideInternal),
-            iniDir: sp.iniDir || 1,
+            iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1),
             checked,
             saveTest: hasSave ? sp.saveTest : null,
             saveSpecId
@@ -3472,7 +3474,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       <span><strong>${esc(calc.weaponName)}</strong>${calc.ammoName ? ` + ${esc(calc.ammoName)}` : ''}</span>
       ${oppDefChipHtml}
       <span>•</span>
-      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="st-txt-ok">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.pwDmgOut?.items||[]).map(pd=>` <strong class="st-txt-danger">${pd.val > 0 ? `+ ${pd.val}` : `− ${Math.abs(pd.val)}`} ${esc(pd.srcName)}</strong>`).join('')}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="st-txt-warn">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="st-txt-warn">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="st-txt-warn">(Geblockt • kein Krit)</span>' : ''}</span>
+      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="st-txt-ok">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="${calc.powerDmgBonusEval?.hasScalingMod ? 'st-txt-teal cursor-help' : 'text-acc'}" ${calc.powerDmgBonusEval?.isFormula ? `data-tip="${esc(`${calc.powerDmgBonusEval.breakdown}${calc.powerDmgBonusEval.scalingSummary ? `\nSkalierung:\n${calc.powerDmgBonusEval.scalingSummary}` : ''}`).replace(/\n/g,'&#10;')}"` : ''}>${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)}${calc.powerDmgBonusEval?.hasScalingMod ? '*' : ''} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.pwDmgOut?.items||[]).map(pd=>` <strong class="st-txt-danger">${pd.val > 0 ? `+ ${pd.val}` : `− ${Math.abs(pd.val)}`} ${esc(pd.srcName)}</strong>`).join('')}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="st-txt-warn">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="st-txt-warn">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="st-txt-warn">(Geblockt • kein Krit)</span>' : ''}</span>
     </div>
     ${critBannerHtml}
     ${blockedBannerHtml}
@@ -3666,7 +3668,7 @@ export function addParallelPoolToCombatHit(hitIdx = 0, requestedPool = ''){
   const isLob = isLobbyNeutralDice();
   const activePower = (!isLob && COMBAT.powerId) ? findPwItem(COMBAT.powerKind || 'power', COMBAT.powerId) : null;
   const pwRollIdx = Math.max(0, toInt(COMBAT.powerRollIdx, 0));
-  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
+  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx, { prepPaused: Boolean(D.prepPaused) }) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
   const baseWpId = (base.weaponId !== undefined && base.weaponId !== null) ? base.weaponId : COMBAT.weaponId;
   const baseShId = (base.shieldId !== undefined && base.shieldId !== null) ? base.shieldId : COMBAT.shieldId;

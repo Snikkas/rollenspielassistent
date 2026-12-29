@@ -5,10 +5,10 @@ import {
   $, esc, toInt, toFlt, fmtN, fmtSign, toRtfHtml, stripHtml, cardColorStyle, renderItemBadgeHtml
 } from '../utils.js';
 import {
-  renderSystemIconHtml, S, isMobileLayout, UI, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwTierTip, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
+  renderSystemIconHtml, S, isMobileLayout, UI, normIniDir, cycleIniDir, fmtIniDirLabel, getEnabledOptionalStatusKeys, getOrderedCompactStatusDefs, getPwTierKey, getPwTierTip, getPwMainArts, getPwTermTip, isReservedPwTerm, getPowerRollCount, isAlternateFormActive, isActiveFormSeparate, getActiveForm, getSheetDmgTypeList, getSheetMlpDmgTypeList
 } from '../state.js';
 import {
-  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus
+  getStatusEffValues, getReservedTotals, getEffectivePoolCap, getReservedSrcList, calcActiveMods, fmtSrcLines, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneArmorModEntries, getZoneGrpSummary, getTrCost, getResLabel, getAttrCol, getSecCol, getTrBonus, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApMax, getMapMax, getCresBase, getCresMax, getExtraSecBase, getBstAuto, hasBstOvr, getBstBase, getEffBst, getCharSizeList, getCharSizeInfo, formatPreparationLabel, getDefaultHitZoneSize, normHitZoneSize, findPwItem, formatPwUseCosts, getPowerActionRollMeta, parseStatusTokens, renderDynamicRtfHtml, getAllParsedEffectChips, getSkBonus, buildPowerScalingCtx
 } from '../calc.js';
 import {
   renderRtfToolbarHtml
@@ -88,18 +88,20 @@ export function renderStatusEffectCard(def){
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 tabular min-w-0 max-w-full">
-        ${def.hasIniChoice?`<div class="inline-flex rounded-lg p-0.5 st-subtle-box text-[11px] shrink-0" data-tip="Initiative-Wahl beim Aktivieren (+10 oder −10 Initiative pro Stapel)">
+        ${def.hasIniChoice?`<div class="inline-flex rounded-lg p-0.5 st-subtle-box text-[11px] shrink-0" data-tip="Initiative-Wahl beim Erhalt (+10, ±0 oder −10 Initiative pro Stapel)">
           <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="1" class="px-2 py-1 sm:py-0.5 rounded font-bold transition-colors ${v.iniDir>0?(on?'st-tone-warn border':'bg-acc-soft text-acc'):'t-mut hover:text-[var(--txt)]'}">+10 Ini</button>
+          <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="0" class="px-2 py-1 sm:py-0.5 rounded font-bold transition-colors ${v.iniDir===0?(on?'st-tone-warn border':'bg-acc-soft text-acc'):'t-mut hover:text-[var(--txt)]'}">±0</button>
           <button type="button" data-action="set-status-inidir" data-key="${def.k}" data-dir="-1" class="px-2 py-1 sm:py-0.5 rounded font-bold transition-colors ${v.iniDir<0?(on?'st-tone-warn border':'bg-acc-soft text-acc'):'t-mut hover:text-[var(--txt)]'}">−10 Ini</button>
         </div>`:''}
         <span id="stSumBadge_${def.k}" data-tip="${esc(def.desc)}" class="px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-help max-w-full break-words whitespace-normal leading-snug ${on?badgeCls:'st-tone-muted'}">${esc(statSummary)} • ${esc(advSummary)}</span>
       </div>
     </div>
     ${showIniPrompt?`<div class="p-2 rounded-lg border st-tone-warn flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
-      <span class="font-bold inline-flex items-center gap-1.5 min-w-0 break-words">${icon('zap','w-3.5 h-3.5')}<span>Auswahl-Abfrage (${esc(def.name)}): Initiative +10 oder −10 wählen?</span></span>
+      <span class="font-bold inline-flex items-center gap-1.5 min-w-0 break-words">${icon('zap','w-3.5 h-3.5')}<span>Auswahl-Abfrage (${esc(def.name)}): Initiative +${10*v.stacks}, ±0 oder −${10*v.stacks} wählen?</span></span>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir>0?'st-tone-warn':'opacity-85'}">+${10*v.stacks} Initiative</button>
-        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="-1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir<0?'st-tone-warn':'opacity-85'}">−${10*v.stacks} Initiative</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir>0?'st-tone-warn':'opacity-85'}">+${10*v.stacks} Ini</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="0" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir===0?'st-tone-warn':'opacity-85'}">±0 Ini</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${def.k}" data-dir="-1" class="btn py-1 sm:py-0.5 px-2.5 text-xs font-bold ${v.iniDir<0?'st-tone-warn':'opacity-85'}">−${10*v.stacks} Ini</button>
       </div>
     </div>`:''}
     <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t bdr-line text-[11px] tabular min-w-0">
@@ -133,15 +135,21 @@ export function renderPreparationSection(){
   const isCol=!compact&&isTab1SecCollapsed('prep');
   const kind=['attr','skill','action'].includes(UI.prepDraftKind)?UI.prepDraftKind:'attr';
   const sortedSkills=[...(S.skills||[])].filter(sk=>sk&&String(sk.name||'').trim()).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
+  const basisPowers=[...(S.powers||[])].filter(pw=>pw&&getPwTierKey(pw,false)==='basisaktion'&&String(pw.name||'').trim()).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
+  const learnedPowers=[...(S.powers||[])].filter(pw=>pw&&getPwTierKey(pw,false)!=='basisaktion'&&String(pw.name||'').trim()).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
   const selAttr=ATTRS.some(a=>a.k===UI.prepDraftAttr)?UI.prepDraftAttr:'PR';
   const selSkillId=sortedSkills.some(sk=>sk.id===UI.prepDraftSkillId)?UI.prepDraftSkillId:(sortedSkills[0]?.id||'');
+  const selActPowerId=String(UI.prepDraftActionPowerId||'');
   const actVal=String(UI.prepDraftAction||'');
+  const defDraftN=kind==='attr'?1:(kind==='skill'?2:(selActPowerId&&basisPowers.some(p=>p.id===selActPowerId)?1:2));
+  const draftN=Math.max(0,Math.min(10,toInt(UI.prepDraftN,defDraftN)));
   const prepIcon=(pk)=>pk==='attr'?icon('bolt','w-3 h-3'):pk==='skill'?icon('target','w-3 h-3'):icon('zap','w-3 h-3');
+  const prepDefN=(p)=>p?.kind==='attr'?1:(p?.kind==='skill'?2:(p?.actionTier==='basisaktion'?1:2));
   return `<section id="preparationSec" class="card t1-card space-y-2.5 ${hasAct?'border-l-2':''}" ${hasAct?'style="border-left-color:var(--st-info)"':''}>
     <div class="flex flex-wrap items-center justify-between gap-2 ${isCol?'':'border-b bdr-line pb-2'}">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${!compact?`<button type="button" data-action="toggle-t1-sec" data-sec="prep" aria-expanded="${!isCol}" data-tip="${isCol?'Vorbereiten ausklappen':'Vorbereiten einklappen'}" class="btn w-7 h-7 p-0 text-xs font-black shrink-0">${isCol?'▸':'▾'}</button>`:''}
-        <h3 class="text-sm sm:text-base font-extrabold inline-flex items-center gap-1.5 st-txt-info cursor-help" data-tip="Vorbereiten: Standard sind 2 Vorteile. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.">${icon('target','w-4 h-4')}<span>Vorbereiten</span></h3>
+        <h3 class="text-sm sm:text-base font-extrabold inline-flex items-center gap-1.5 st-txt-info cursor-help" data-tip="Vorbereiten: Hauptattribut / Basisaktion = 1 Vorteil · Fertigkeit / erlernte Aktion = 2 Vorteile. Gilt für Tests UND Skalierungen (max. 1 Instanz von Vorbereitet gleichzeitig).">${icon('target','w-4 h-4')}<span>Vorbereiten</span></h3>
         <span class="pill cursor-default text-[11px] py-0.5 px-2 tabular ${hasAct?'st-tone-info':''}">${list.length} aktiv</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -153,13 +161,14 @@ export function renderPreparationSection(){
       ?(hasAct
         ?`<div class="flex flex-wrap items-center gap-1.5">${list.map(p=>{
             const lbl=formatPreparationLabel(p);
-            return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border st-tone-info text-xs font-bold tabular" data-tip="${esc(`Vorbereitung: ${lbl} (+${Math.max(0,toInt(p.n,2))} Vorteile)`)}"><span>+${Math.max(0,toInt(p.n,2))}V</span>${prepIcon(p.kind)}<span>${esc(lbl)}</span><button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung verbrauchen" data-tip="Vorbereitung verbrauchen / entfernen" class="inline-flex items-center ml-0.5 hover:opacity-75">${icon('close','w-3 h-3')}</button></span>`;
+            const pn=Math.max(0,toInt(p.n,prepDefN(p)));
+            return `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border st-tone-info text-xs font-bold tabular" data-tip="${esc(`Vorbereitung: ${lbl} (+${pn} Test- & Skal.-Vorteil${pn===1?'':'e'})`)}"><span>+${pn}V</span>${prepIcon(p.kind)}<span>${esc(lbl)}</span><button type="button" data-action="prep-remove" data-id="${esc(p.id)}" aria-label="Vorbereitung verbrauchen" data-tip="Vorbereitung verbrauchen / entfernen" class="inline-flex items-center ml-0.5 hover:opacity-75">${icon('close','w-3 h-3')}</button></span>`;
           }).join('')}</div>`
         :`<div class="text-xs t-mut italic">Keine Vorbereitung aktiv. Zum Setzen auf Bearbeiten wechseln.</div>`)
       :(!isCol?`<div class="space-y-2.5">
         <div class="st-prep-seg" role="group" aria-label="Vorbereitungsart">
-          <button type="button" data-action="prep-set-kind" data-kind="attr" class="st-prep-seg-btn ${kind==='attr'?'is-active':''}">${icon('bolt','w-3 h-3')}<span>Attribut</span></button>
-          <button type="button" data-action="prep-set-kind" data-kind="skill" class="st-prep-seg-btn ${kind==='skill'?'is-active':''}">${icon('target','w-3 h-3')}<span>Fertigkeit</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="attr" class="st-prep-seg-btn ${kind==='attr'?'is-active':''}">${icon('bolt','w-3 h-3')}<span>Attribut (1V)</span></button>
+          <button type="button" data-action="prep-set-kind" data-kind="skill" class="st-prep-seg-btn ${kind==='skill'?'is-active':''}">${icon('target','w-3 h-3')}<span>Fertigkeit (2V)</span></button>
           <button type="button" data-action="prep-set-kind" data-kind="action" class="st-prep-seg-btn ${kind==='action'?'is-active':''}">${icon('zap','w-3 h-3')}<span>Aktion</span></button>
         </div>
         <div class="st-prep-form">
@@ -169,17 +178,25 @@ export function renderPreparationSection(){
               ?(sortedSkills.length
                 ?`<select id="selPrepSkill" data-prep-draft="skill" aria-label="Fertigkeit zum Vorbereiten" class="inp py-1.5 px-2 text-xs font-bold">${sortedSkills.map(sk=>`<option value="${esc(sk.id)}" ${selSkillId===sk.id?'selected':''}>${esc(sk.name)} (${sk.linkedAttr})</option>`).join('')}</select>`
                 :`<div class="flex-1 min-w-0 text-[11px] t-mut italic px-2 py-1">Keine Fertigkeiten im Tab 2 vorhanden.</div>`)
-              :`<input id="inpPrepAction" data-prep-draft="action" type="text" value="${esc(actVal)}" placeholder="Angesagte Aktion (optional)..." class="inp py-1.5 px-2 text-xs font-bold"/>`}
-          <label class="flex items-center gap-1 text-[11px] font-bold shrink-0">V<input id="inpPrepN" data-prep-draft="n" type="number" min="0" max="10" value="${Math.max(0,Math.min(10,toInt(UI.prepDraftN,2)))}" class="inp w-12 text-center font-black py-1 text-xs" data-tip="Vorteile dieser Vorbereitung. Standard 2."></label>
+              :`<div class="flex flex-col sm:flex-row gap-1.5 flex-1 min-w-0">
+                ${(basisPowers.length||learnedPowers.length)?`<select id="selPrepActionPower" data-prep-draft="actionPower" aria-label="Kraft oder Basisaktion wählen" class="inp py-1.5 px-2 text-xs font-bold flex-1 min-w-0">
+                  <option value="" ${!selActPowerId?'selected':''}>— Freie Aktion eingeben —</option>
+                  ${basisPowers.length?`<optgroup label="Basisaktionen (1 Vorteil)">${basisPowers.map(pw=>`<option value="${esc(pw.id)}" ${selActPowerId===pw.id?'selected':''}>${esc(pw.name)} (1V)</option>`).join('')}</optgroup>`:''}
+                  ${learnedPowers.length?`<optgroup label="Erlernte Aktionen &amp; Kräfte (2 Vorteile)">${learnedPowers.map(pw=>`<option value="${esc(pw.id)}" ${selActPowerId===pw.id?'selected':''}>${esc(pw.name)} (2V)</option>`).join('')}</optgroup>`:''}
+                </select>`:''}
+                ${!selActPowerId?`<input id="inpPrepAction" data-prep-draft="action" type="text" value="${esc(actVal)}" placeholder="Angesagte Aktion (optional)..." class="inp py-1.5 px-2 text-xs font-bold flex-1 min-w-0"/>`:''}
+              </div>`}
+          <label class="flex items-center gap-1 text-[11px] font-bold shrink-0">V<input id="inpPrepN" data-prep-draft="n" type="number" min="0" max="10" value="${draftN}" class="inp w-12 text-center font-black py-1 text-xs" data-tip="Vorteile dieser Vorbereitung (Basisaktion/Attribut = 1, erlernte Aktion/Fertigkeit = 2; z. B. +1 durch Sorgfältige Vorbereitung)."></label>
           <button type="button" data-action="prep-add" ${(kind==='skill'&&!sortedSkills.length)?'disabled':''} data-tip="Vorbereitung mit der eingetragenen Vorteilzahl aktivieren" class="btn btn-pri py-1.5 px-2.5 text-xs font-bold shrink-0 inline-flex items-center gap-1">${icon('plus','w-3.5 h-3.5')}<span>Setzen</span></button>
         </div>
         ${hasAct
           ?`<div class="space-y-1.5">
               ${list.map(p=>{
                 const lbl=formatPreparationLabel(p);
+                const pn=Math.max(0,toInt(p.n,prepDefN(p)));
                 return `<div class="subcard p-2 flex items-center justify-between gap-2 border st-tone-info min-w-0">
                   <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <input data-prep-n="${esc(p.id)}" type="number" min="0" max="10" value="${Math.max(0,toInt(p.n,2))}" class="inp w-12 text-center font-black py-1 text-xs shrink-0" data-tip="Vorteile überschreiben">
+                    <input data-prep-n="${esc(p.id)}" type="number" min="0" max="10" value="${pn}" class="inp w-12 text-center font-black py-1 text-xs shrink-0" data-tip="Vorteile überschreiben (gilt für Tests &amp; Skalierungen)">
                     ${prepIcon(p.kind)}
                     <span class="text-xs font-bold truncate min-w-0" style="color:var(--txt)" data-tip="${esc(lbl)}">${esc(lbl)}</span>
                   </div>
@@ -187,7 +204,7 @@ export function renderPreparationSection(){
                 </div>`;
               }).join('')}
             </div>`
-          :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Standard sind <strong class="st-txt-info">2 Vorteile</strong>. Die Zahl lässt sich pro Eintrag überschreiben. Pro Test zählt höchstens eine Vorbereitung.</div>`}
+          :`<div class="subcard p-2.5 text-[11px] t-mut leading-relaxed">Basisaktion / Hauptattribut: <strong class="st-txt-info">1 Vorteil</strong> · Erlernte Aktion / Fertigkeit: <strong class="st-txt-info">2 Vorteile</strong>. Gilt für <strong>Tests &amp; Skalierungen</strong> (max. 1 Instanz gleichzeitig).</div>`}
       </div>`:'')}
   </section>`;
 }
@@ -352,10 +369,11 @@ export function fmtCustomStatusModuleSummary(mod){
   if(!mod||!mod.type) return '';
   if(mod.type==='stat') return `📊 ${mod.target}: ${mod.signChoice?'±'+String(mod.val||'0').replace(/^[+-]/,''):mod.val}${mod.perStack?' /Stapel':''}`;
   if(mod.type==='roll_mod'){
-    const kLbl=mod.kind==='adv'?'Vorteil(e)':mod.kind==='dis'?'Nachteil(e)':mod.kind==='ignore_dis'?'Nachteil ign.':mod.kind==='th'?'Schwelle':'Wurf-Mod';
+    const kLbl=mod.kind==='adv'?'Test-Vorteil(e)':mod.kind==='dis'?'Test-Nachteil(e)':mod.kind==='scale_adv'?'Skal.-Vorteil(e)':mod.kind==='scale_dis'?'Skal.-Nachteil(e)':mod.kind==='both_adv'?'Test+Skal.-Vort.':mod.kind==='both_dis'?'Test+Skal.-Nacht.':mod.kind==='ignore_dis'?'Test-Nacht. ign.':mod.kind==='th'?'Schwelle':'Wurf-Mod';
+    const isPureScale=mod.kind==='scale_adv'||mod.kind==='scale_dis';
     const aks=Array.isArray(mod.attrKeys)&&mod.attrKeys.length?mod.attrKeys:(mod.attrKey?[mod.attrKey]:[]);
-    const scLbl=mod.scope==='hit'?'Treffer':mod.scope==='defense'?'Abwehr':mod.scope==='attr'?(aks.join('/')||'Attr'):mod.scope==='skill'?(mod.skillName||'Fert.'):'Alle';
-    const sitTxt=mod.situational?` [Situativ${mod.sitLabel?`: ${mod.sitLabel}`:''}]`:'';
+    const scLbl=isPureScale?(mod.scope==='attr'?(aks.join('/')||'Attr'):'Alle Attr.'):(mod.scope==='hit'?'Treffer':mod.scope==='defense'?'Abwehr':mod.scope==='attr'?(aks.join('/')||'Attr'):mod.scope==='skill'?(mod.skillName||'Fert.'):'Alle');
+    const sitTxt=(!isPureScale&&mod.situational)?` [Situativ${mod.sitLabel?`: ${mod.sitLabel}`:''}]`:'';
     return `🎲 ${mod.kind==='th'||mod.kind==='rollmod'?fmtSign(toInt(mod.val,0)):`+${Math.abs(toInt(mod.val,1))}`} ${kLbl}${mod.perStack?' /Stapel':''} (${scLbl})${sitTxt}`;
   }
   if(mod.type==='roll_twice') return `⚖️ 2× W100 (${mod.pick==='highest'?'Höherer':'Niedrigerer'} zählt)`;
@@ -502,7 +520,7 @@ function renderCompactStatusTile(def, M){
         <button type="button" data-action="step-status-stack" data-key="${esc(def.k)}" data-d="1" aria-label="Stapel plus 1" class="btn w-6 h-6 p-0 text-[11px] font-bold">+</button>
       </div>`:'<span></span>'}
       <div class="inline-flex items-center gap-1 shrink-0">
-        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${v.iniDir>0?-1:1}" data-tip="Initiative-Richtung wechseln (+10 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded border st-tone-warn text-[10px] font-bold">${v.iniDir>0?'+':'−'}${10*v.stacks} Ini</button>`:''}
+        ${def.hasIniChoice?`<button type="button" data-action="set-status-inidir" data-key="${esc(def.k)}" data-dir="${cycleIniDir(v.iniDir)}" data-tip="Initiative-Wahl umschalten (+10 / ±0 / −10 pro Stapel)" class="px-1.5 py-0.5 rounded border st-tone-warn text-[10px] font-bold">${fmtIniDirLabel(v.iniDir,v.stacks)}</button>`:''}
         ${!v.rulesPaused&&trigMods.length?`<button type="button" data-action="run-cust-st-triggers" data-key="${esc(def.k)}" aria-label="Trigger auslösen" data-tip="Trigger manuell auslösen" class="btn w-6 h-6 p-0 st-tone-warn">${icon('play','w-3 h-3')}</button>`:''}
         ${soMod?`<button type="button" data-action="roll-cust-st-shakeoff" data-key="${esc(def.k)}" aria-label="Abschütteln würfeln" data-tip="Abschütteln würfeln (${esc(soMod.attrKey||'WK')} vs. ${toInt(soMod.diff,50)})" class="btn w-6 h-6 p-0 btn-pri">${icon('dice','w-3 h-3')}</button>`:''}
       </div>
@@ -511,6 +529,7 @@ function renderCompactStatusTile(def, M){
       <span class="font-bold st-txt-warn">Ini?</span>
       <div class="inline-flex gap-1">
         <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="1" class="btn py-0 px-1.5 text-[10px] font-bold st-tone-warn">+${10*v.stacks}</button>
+        <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="0" class="btn py-0 px-1.5 text-[10px] font-bold st-tone-warn">±0</button>
         <button type="button" data-action="confirm-status-inidir" data-key="${esc(def.k)}" data-dir="-1" class="btn py-0 px-1.5 text-[10px] font-bold st-tone-warn">−${10*v.stacks}</button>
       </div>
     </div>`:''}
@@ -522,7 +541,7 @@ export function renderStatusEffectsSection(){
   const compact=isWidgetCompact('attributes','status');
   const baseList=STATUS_DEFS.filter(d=>!d.extended);
   const enabledOptKeys=new Set(getEnabledOptionalStatusKeys(S));
-  // Optionale System-Effekte (Unruhe, Nass, Schock) nur anzeigen, wenn für diesen Bogen aktiviert ODER gerade aktiv (Sicherheitsnetz)
+  // Optionale System-Effekte (Unruhe, Nass, Schock, Gepflegt, Getröstet, Wehrlos, Flink …) nur anzeigen, wenn für diesen Bogen aktiviert ODER gerade aktiv (Sicherheitsnetz)
   const visibleExtList=STATUS_DEFS.filter(d=>d.extended&&(enabledOptKeys.has(d.k)||Boolean(S.statusEffects?.[d.k]?.active)));
   const customList=Array.isArray(S.customStatusDefs)?S.customStatusDefs:[];
   const posList=baseList.filter(d=>d.isPos), negList=baseList.filter(d=>!d.isPos);
@@ -540,8 +559,9 @@ export function renderStatusEffectsSection(){
     }
     if(v.def.extended){
       const stackTxt=(v.def.stackable!==false&&v.stacks>1)?` ${v.stacks}×`:'';
+      const extChipCls=v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger';
       const tip=`${v.def.name}${stackTxt}: ${v.def.desc}\nKlicken zum Deaktivieren`;
-      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 !border-rose-500/50 !bg-rose-500/15 !st-txt-danger tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt} ✕</span></button>`;
+      return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(tip)}" class="tag inline-flex items-center gap-1 ${extChipCls} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${stackTxt} ✕</span></button>`;
     }
     return `<button type="button" data-action="toggle-status-eff" data-key="${v.def.k}" data-tip="${esc(v.def.name+' ('+v.stacks+'×): '+fmtSign(v.effStat)+' '+v.def.statLbl+', +'+v.effAdv+' '+(v.def.isPos?'Vort.':'Nacht.')+' auf '+v.def.attrs.join('/')+'\nKlicken zum Deaktivieren')}" class="tag inline-flex items-center gap-1 ${v.def.isPos?'!border-emerald-500/50 !bg-emerald-500/15 !st-txt-ok':'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger'} tabular cursor-pointer">${renderSystemIconHtml('status_' + v.def.k, 'w-3.5 h-3.5')}<span>${esc(v.def.name)}${v.stacks>1?` ${v.stacks}×`:''} ✕</span></button>`;
   };
@@ -1226,10 +1246,11 @@ export function tplAttributes(){
     const hasRules=Boolean(stripHtml(it.rules).trim());
     const effChips=hasEffects?getAllParsedEffectChips(it.effects):[];
     const effChipsHtml=effChips.length?`<div class="flex flex-wrap items-center gap-1 mt-1">${effChips.map(tk=>{
-      const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit', isAr=tk.chipType==='armor';
-      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !st-txt-warn':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !st-txt-mlp':'!border-emerald-400/60 !bg-emerald-500/15 !st-txt-ok'):isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !st-txt-mlp':'!border-cyan-400/60 !bg-cyan-500/15 !st-txt-info'):isDis?'!border-rose-500/45 !bg-rose-500/15 !st-txt-danger':isAdv?'!border-sky-400/50 !bg-sky-500/15 !st-txt-info':'!border-emerald-500/40 !bg-emerald-500/10 !st-txt-ok';
+      const isAdv=tk.chipType==='adv', isDis=tk.chipType==='dis', isScaleAdv=tk.chipType==='scale_adv', isScaleDis=tk.chipType==='scale_dis', isSt=tk.chipType==='status', isSit=tk.chipType==='sit', isAr=tk.chipType==='armor';
+      const cls=isSt?'!border-amber-400/60 !bg-amber-500/15 !st-txt-warn':isAr?(tk.kind==='gmrp'?'!border-indigo-400/60 !bg-indigo-500/15 !st-txt-mlp':'!border-emerald-400/60 !bg-emerald-500/15 !st-txt-ok'):isSit?(tk.kind==='dis'?'!border-fuchsia-400/60 !bg-fuchsia-500/15 !st-txt-mlp':'!border-cyan-400/60 !bg-cyan-500/15 !st-txt-info'):isScaleDis?'!border-rose-500/50 !bg-rose-500/15 !st-txt-danger':isScaleAdv?'!border-teal-400/55 !bg-teal-500/15 !st-txt-teal':isDis?'!border-rose-500/45 !bg-rose-500/15 !st-txt-danger':isAdv?'!border-sky-400/50 !bg-sky-500/15 !st-txt-info':'!border-emerald-500/40 !bg-emerald-500/10 !st-txt-ok';
       return `<span class="tag text-[10px] py-0 px-1.5 ${cls} tabular">${esc(tk.raw)}</span>`;
     }).join('')}</div>`:'';
+    const pinScaleCtx=buildPowerScalingCtx(it,M,S);
     const extraRollBtns=[];
     if(pwRollMeta&&rollCount>1){
       for(let rIdx=1;rIdx<rollCount;rIdx++){
@@ -1257,9 +1278,9 @@ export function tplAttributes(){
         ${gearCtrl}
       </div>
       <div class="space-y-1.5 text-xs leading-snug min-w-0">
-        ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M)}</div>`:''}
-        ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
-        ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M)}</div>`:''}
+        ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M,S,pinScaleCtx)}</div>`:''}
+        ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M,S,pinScaleCtx)}</div>${effChipsHtml}</div>`:''}
+        ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M,S,pinScaleCtx)}</div>`:''}
         ${(!hasDesc&&!hasEffects&&!hasRules)?`<div class="text-[11px] t-mut italic">Keine Kurzbeschreibung hinterlegt.</div>`:''}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t bdr-line">
@@ -1424,7 +1445,11 @@ export function tplAttributes(){
         const hasEffects=Boolean(stripHtml(it.effects).trim());
         const hasRules=Boolean(stripHtml(it.rules).trim());
         const effChips=hasEffects?getAllParsedEffectChips(it.effects):[];
-        const effChipsHtml=effChips.length?`<div class="flex flex-wrap items-center gap-1 mt-1">${effChips.map(tk=>`<span class="tag text-[10px] py-0 px-1.5 tabular">${esc(tk.raw)}</span>`).join('')}</div>`:'';
+        const effChipsHtml=effChips.length?`<div class="flex flex-wrap items-center gap-1 mt-1">${effChips.map(tk=>{
+          const cls=tk.chipType==='scale_dis'?'st-tone-danger':tk.chipType==='scale_adv'?'st-tone-teal':'';
+          return `<span class="tag text-[10px] py-0 px-1.5 ${cls} tabular">${esc(tk.raw)}</span>`;
+        }).join('')}</div>`:'';
+        const grpScaleCtx=buildPowerScalingCtx(it,M,S);
         const extraRolls=[];
         if(pwRollMeta&&rollCount>1){
           for(let rIdx=1;rIdx<rollCount;rIdx++){
@@ -1435,9 +1460,9 @@ export function tplAttributes(){
         }
         detailHtml=`<div class="dash-grp-row-detail space-y-1.5 text-xs">
           <div class="flex flex-wrap items-center gap-1">${tagPills.join('')}</div>
-          ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M)}</div>`:''}
-          ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M)}</div>${effChipsHtml}</div>`:''}
-          ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M)}</div>`:''}
+          ${hasDesc?`<div class="italic t-mut rtf-box break-words">${renderDynamicRtfHtml(it.desc,M,S,grpScaleCtx)}</div>`:''}
+          ${hasEffects?`<div class="${hasDesc?'pt-1 border-t bdr-line':''}"><div class="rtf-box break-words">${renderDynamicRtfHtml(it.effects,M,S,grpScaleCtx)}</div>${effChipsHtml}</div>`:''}
+          ${(!hasDesc&&!hasEffects&&hasRules)?`<div class="t-mut rtf-box break-words">${renderDynamicRtfHtml(it.rules,M,S,grpScaleCtx)}</div>`:''}
           ${(!hasDesc&&!hasEffects&&!hasRules)?`<div class="text-[11px] t-mut italic">Keine Kurzbeschreibung hinterlegt.</div>`:''}
           <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t bdr-line">
             <div class="flex flex-wrap items-center gap-1">${extraRolls.join('')}</div>
