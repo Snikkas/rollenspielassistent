@@ -62,7 +62,7 @@ import {
   openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, calcPowerOverdraftPlan, renderOverdraftBannerHtml, getFxPromptConfirmMeta, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
@@ -8748,6 +8748,26 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(el.dataset.fxRes&&UI.fxPrompt){
+    const p=UI.fxPrompt;
+    if(!p.res||typeof p.res!=='object') p.res={};
+    p.res[el.dataset.fxRes]=el.value;
+    const it=findPwItem(p.kind,p.id);
+    if(it){
+      const od=calcPowerOverdraftPlan(it,p.res,null,S);
+      const box=$('fxOverdraftBox');
+      if(box) box.innerHTML=renderOverdraftBannerHtml(od);
+      const okBtn=$('fxPromptOkBtn');
+      if(okBtn){
+        const meta=getFxPromptConfirmMeta(od,Boolean(p.actionBlocked&&!p.actionSkip&&!p.actionAccel),p.autoRollAfter);
+        okBtn.textContent=meta.label;
+        okBtn.disabled=Boolean(meta.disabled);
+        okBtn.className=`${meta.cls} py-1.5 px-3 text-xs font-black inline-flex items-center gap-1`;
+        okBtn.setAttribute('style',meta.style||'');
+      }
+    }
+    return;
+  }
   if(el.dataset.bstInp){
     const raw=String(el.value??'').trim(), M=calcActiveMods();
     if(raw===''||raw==='-'){
@@ -13140,6 +13160,12 @@ registerHooks({
         D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
         renderAll();
         executeAllPowerTests();
+        return;
+      }
+      if(info.autoRollAfter==='dual'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeDualWieldBothRolls();
         return;
       }
       if(info.autoRollAfter==='single'){

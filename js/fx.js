@@ -6,7 +6,7 @@ import {
   S, UI, CLOUD, DUEL, LIVE_TAB_ID, normIniDir, fmtIniDirLabel, getPwMainArts, getPwTermTip, findStatusDef, getAllStatusDefs, normCustomStatusDef, normXferEntry, normXferList, getStatusSpecKeys, getStatusSpecStacksForKey, getPowerRollSummaryList, getConflictingStatusKeysForSpec, guardStatusOpsNoConflict, isEnemySheet, getEnemyMeta, getCharOwner, canManageCampaign, canSeeEnemyInDice, resolveSheetCampaignId, canUserViewCampaignTarget, toast, logChron, save
 } from './state.js';
 import {
-  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods
+  findPwItem, getActivePwUseCosts, getResLabel, getEffectivePoolCap, invalidateModsCache, withPoolSync, parseStatusTokens, getReservablePwCosts, getAvailableUseResources, getSecCol, evalDynamicFormula, calcActiveMods, getAttrTot, getAdvDisForContext, getLpRegen, getMlpRegen, getStatusDamageMods, isApScaling, isMapScaling, getLpMax, getMlpMax
 } from './calc.js';
 import { applyCloudResourceDelta, applyCloudStatusOps, broadcastSheetStatuses, broadcastSheetResources, flushCloudSyncNow, sendLiveBroadcast, getCachedForeignSheet, publishLiveRoll, isOpenSheetMatching, isEditableOpenSheet } from './cloud.js';
 
@@ -890,12 +890,12 @@ export function pushFxToIni(sheet = S){
   hooks.syncFxToIni?.(sheet.charId, sheetFxPayload(sheet));
 }
 
-function spendCosts(it, overrides, skip){
+function groupPowerCosts(it, overrides){
   const costs = getActivePwUseCosts(it);
   const grouped = new Map();
   const hasOvr = Boolean(overrides && typeof overrides === 'object' && Object.keys(overrides).length > 0);
   const costsMatchOvr = hasOvr && costs.some(c => Object.prototype.hasOwnProperty.call(overrides, c.res));
-  if(it.fxAskRes && hasOvr && (!costs.length || !costsMatchOvr)){
+  if(it?.fxAskRes && hasOvr && (!costs.length || !costsMatchOvr)){
     Object.entries(overrides).forEach(([res, rawAmt]) => {
       const amt = Math.max(0, toInt(rawAmt, 0));
       grouped.set(res, (grouped.get(res) || 0) + amt);
@@ -906,21 +906,178 @@ function spendCosts(it, overrides, skip){
       grouped.set(c.res, (grouped.get(c.res) || 0) + amt);
     });
   }
+  return { costs, grouped };
+}
+
+export function calcPowerOverdraftPlan(it, overrides = null, skip = null, sheet = S){
+  const target = sheet || S;
+  const { grouped } = groupPowerCosts(it, overrides);
+  const M = calcActiveMods(target);
+  const entries = [];
   for(const [res, amt] of grouped){
-    if(skip && skip.has(res)) continue;
-    const cur = poolCurrent(res);
-    if(cur !== null && cur < amt) return { ok:false, msg:`Nicht genügend ${getResLabel(res)} (braucht ${amt}, hat ${cur}).` };
+    if(amt <= 0 || (skip && skip.has(res))) continue;
+    const cur = poolCurrent(res, target);
+    if(cur === null) continue;
+    const canOverdraft = (res === 'ap' && isApScaling(target)) || (res === 'map' && isMapScaling(target));
+    if(!canOverdraft && cur < amt){
+      return {
+        ok: false,
+        blockMsg: `Nicht genügend ${getResLabel(res, target)} (braucht ${amt}, hat ${cur}).`,
+        hasOverdraft: false,
+        entries: []
+      };
+    }
+    if(canOverdraft && cur < amt){
+      const avail = Math.max(0, cur);
+      const deficit = amt - avail;
+      const curAfter = Math.min(cur, 0);
+      const penalty = Math.max(1, Math.floor(deficit / 2));
+      const isAp = res === 'ap';
+      const hpKey = isAp ? 'lp' : 'mlp';
+      const hpField = isAp ? 'lpCurrent' : 'mlpCurrent';
+      const hpLbl = isAp ? 'LP' : 'mLP';
+      const exhKey = isAp ? 'erschoepfung' : 'ermuedung';
+      const exhName = isAp ? 'Erschöpfung' : 'Ermüdung';
+      const directHp = (skip && skip.has(hpKey)) ? 0 : (grouped.get(hpKey) || 0);
+      const hpBefore = Math.max(0, toInt(target.secondary?.[hpField], 0) - directHp);
+      const hpAfter = Math.max(0, hpBefore - penalty);
+      const hpMaxBefore = isAp ? getLpMax(M, target) : getMlpMax(M, target);
+      const hpMaxAfter = Math.max(0, hpMaxBefore - penalty);
+      const exhSt = target.statusEffects?.[exhKey];
+      const exhBefore = exhSt?.active ? Math.max(1, toInt(exhSt.stacks, 1)) : 0;
+      const exhAfter = exhBefore + penalty;
+      entries.push({
+        res,
+        resLbl: getResLabel(res, target),
+        cost: amt,
+        curBefore: cur,
+        curAfter,
+        deficit,
+        penalty,
+        hpKey,
+        hpField,
+        hpLbl,
+        hpBefore,
+        hpAfter,
+        hpMaxBefore,
+        hpMaxAfter,
+        exhKey,
+        exhName,
+        exhBefore,
+        exhAfter,
+        dangerZero: (hpBefore - penalty) <= 0
+      });
+    }
   }
+  return { ok: true, blockMsg: '', hasOverdraft: entries.length > 0, entries };
+}
+
+export function renderOverdraftBannerHtml(plan){
+  if(!plan) return '';
+  if(!plan.ok){
+    return `<div class="p-2.5 rounded-xl border st-tone-danger text-xs font-bold st-txt-danger">${esc(plan.blockMsg || 'Ressourcen reichen nicht aus.')}</div>`;
+  }
+  if(!plan.hasOverdraft) return '';
+  const rows = plan.entries.map(e => {
+    const zeroAlarm = e.dangerZero
+      ? `<div class="mt-1 px-2 py-1 rounded-lg border st-tone-danger bg-rose-500/20 font-black st-txt-danger">🚨 Achtung: Deine ${esc(e.hpLbl)} fallen auf 0 – unmittelbare Gefahr der Kampfunfähigkeit / Bewusstlosigkeit!</div>`
+      : '';
+    return `<div class="p-2 rounded-lg bg-[var(--surf)]/75 border bdr-line space-y-1 text-[11px] tabular">
+      <div class="flex flex-wrap items-center justify-between gap-1">
+        <span class="font-black">${esc(e.resLbl)}: ${e.curBefore} → ${e.curAfter} <span class="t-mut font-bold">(Kosten ${e.cost} · Überzug ${e.deficit})</span></span>
+        <span class="font-black st-txt-danger">−${e.penalty} ${esc(e.hpLbl)} &amp; +${e.penalty} ${esc(e.exhName)}</span>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-1 t-mut">
+        <span>${esc(e.hpLbl)}: <strong class="text-[var(--txt)]">${e.hpBefore} / ${e.hpMaxBefore}</strong> → <strong class="st-txt-danger">${e.hpAfter} / ${e.hpMaxAfter}</strong></span>
+        <span>${esc(e.exhName)}: ${e.exhBefore}× → <strong class="st-txt-danger">${e.exhAfter}×</strong></span>
+      </div>
+      ${zeroAlarm}
+    </div>`;
+  }).join('');
+  const recoveryLbls = [...new Set(plan.entries.map(e => e.hpLbl))].join(' / ');
+  return `<div class="p-2.5 rounded-xl border st-tone-danger space-y-2 text-xs">
+    <div class="font-black st-txt-danger inline-flex items-center gap-1.5">${icon('alertTriangle','w-4 h-4 shrink-0')}<span>Kraft überzieht ${esc(plan.entries.map(e => e.resLbl).join(' & '))} – Extreme Belastung!</span></div>
+    <p class="text-[11px] leading-snug">Dieser Einsatz wäre für deinen Charakter <strong>extrem anstrengend</strong> und treibt ihn selbst verschuldet in Richtung <strong>Kampfunfähigkeit / Bewusstlosigkeit</strong>.</p>
+    <div class="space-y-1.5">${rows}</div>
+    <p class="text-[10px] t-mut leading-snug">Hinweis: Die so reduzierten maximalen ${esc(recoveryLbls)} können üblicherweise erst durch eine <strong>erholsame Rast</strong> wieder freigegeben werden, damit sie ausheilbar sind.</p>
+  </div>`;
+}
+
+export function getFxPromptConfirmMeta(overdraftPlan, actOverflow = false, autoRollAfter = ''){
+  if(overdraftPlan && !overdraftPlan.ok){
+    return {
+      label: 'Nicht genügend Ressourcen',
+      style: '',
+      cls: 'btn opacity-50 cursor-not-allowed',
+      disabled: true,
+      isDanger: true
+    };
+  }
+  if(overdraftPlan?.hasOverdraft){
+    return {
+      label: autoRollAfter ? '⚠️ Trotzdem überziehen & würfeln' : '⚠️ Trotzdem überziehen & einsetzen',
+      style: 'background:var(--st-danger);border-color:color-mix(in srgb,var(--st-danger) 80%,#000);color:#fff',
+      cls: 'btn',
+      disabled: false,
+      isDanger: true
+    };
+  }
+  if(actOverflow){
+    return {
+      label: 'Trotzdem einsetzen (Override)',
+      style: 'background:var(--st-warn);border-color:color-mix(in srgb,var(--st-warn) 80%,#000);color:#0b0d12',
+      cls: 'btn',
+      disabled: false,
+      isDanger: false
+    };
+  }
+  return {
+    label: 'Einsetzen',
+    style: '',
+    cls: 'btn btn-pri',
+    disabled: false,
+    isDanger: false
+  };
+}
+
+function spendCosts(it, overrides, skip){
+  const { costs, grouped } = groupPowerCosts(it, overrides);
+  const plan = calcPowerOverdraftPlan(it, overrides, skip, S);
+  if(!plan.ok) return { ok:false, msg:plan.blockMsg };
+  const odByRes = new Map(plan.entries.map(e => [e.res, e]));
   const parts = [];
   for(const [res, amt] of grouped){
-    if(!amt || (skip && skip.has(res))) continue;
+    if(!amt || (skip && skip.has(res)) || odByRes.has(res)) continue;
     const cur = poolCurrent(res);
     if(cur !== null) setPool(res, cur - amt);
     const burned = Boolean(it.fxBurn) || costs.some(c => c.res === res && c.burn);
     if(burned) addBurn(res, amt, S, it.name || 'Kraft');
     parts.push(`−${amt} ${getResLabel(res)}${burned ? ' ausgebrannt' : ''}`);
   }
-  return { ok:true, parts };
+  if(plan.hasOverdraft){
+    const nm = String(it?.name || '').trim() || 'Kraft';
+    plan.entries.forEach(e => {
+      setPool(e.res, e.curAfter, S);
+      const burned = Boolean(it.fxBurn) || costs.some(c => c.res === e.res && c.burn);
+      const spentFromPool = Math.max(0, e.curBefore - e.curAfter);
+      if(burned && spentFromPool > 0) addBurn(e.res, spentFromPool, S, nm);
+      S.secondary[e.hpField] = Math.max(0, toInt(S.secondary[e.hpField], 0) - e.penalty);
+      if(!S.statusEffects) S.statusEffects = {};
+      if(!S.statusEffects[e.exhKey]){
+        S.statusEffects[e.exhKey] = { active:false, stacks:1, iniDir:1, statOvr:'', advOvr:'', source:'deploy', failCount:0, rulesPaused:false };
+      }
+      S.statusEffects[e.exhKey].active = true;
+      S.statusEffects[e.exhKey].stacks = e.exhAfter;
+      S.statusEffects[e.exhKey].source = 'deploy';
+      const txt = `−${e.cost} ${e.resLbl} (Überzug ${e.deficit} → −${e.penalty} ${e.hpLbl} & ${e.exhName} ${e.exhAfter}×)`;
+      parts.push(txt);
+      logChron(`⚠️ Überzug bei „${nm}“: ${e.resLbl} ${e.curBefore} → ${e.curAfter} (Defizit ${e.deficit}) → −${e.penalty} ${e.hpLbl} (${S.secondary[e.hpField]}/${e.hpMaxAfter}) & ${e.exhName} ${e.exhAfter}×.${e.dangerZero ? ` Achtung: ${e.hpLbl} auf 0!` : ''}`);
+    });
+    invalidateModsCache(S);
+    broadcastSheetStatuses(S);
+    broadcastSheetResources(S, { force: true });
+  }
+  return { ok:true, parts, overdraft: plan.hasOverdraft };
 }
 
 export function maybeReserveOnUse(it){
@@ -1066,11 +1223,12 @@ export function getActiveStatusSpecs(it){
   return Array.isArray(it?.fxStatusSpecs) ? it.fxStatusSpecs.filter(Boolean) : [];
 }
 
-export function needsDeployPrompt(it){
+export function needsDeployPrompt(it, overrides = null){
   if(!it) return false;
   const specs = getActiveStatusSpecs(it);
   const hasInteractiveStatus = specs.some(sp => sp.mode === 'choice' || sp.mode === 'any' || sp.target !== 'self' || sp.askStacks || sp.askDur);
-  return Boolean(it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0) || hasInteractiveStatus);
+  const od = calcPowerOverdraftPlan(it, overrides, null, S);
+  return Boolean(od.hasOverdraft || it.fxAskDmg || it.fxAskRes || it.fxXferOn || (it.fxHealOn && getActiveHealEffects(it).length > 0) || hasInteractiveStatus);
 }
 
 export function campaignTargets(){
@@ -1800,7 +1958,8 @@ export function finishDeploy(kind, id, opts = {}){
   save();
   toast(`⚡ „${nm}“ eingesetzt${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   const openDice = Boolean(it.actionRoll?.enabled);
-  hooks.afterDeploy?.(openDice ? { kind, id, rollIdx: toInt(opts.rollIdx, 0), autoRollAfter: String(opts.autoRollAfter || '') } : null);
+  const autoRollAfter = String(opts.autoRollAfter || '');
+  hooks.afterDeploy?.((openDice || autoRollAfter) ? { kind, id, rollIdx: toInt(opts.rollIdx, 0), autoRollAfter } : null);
   return { ok:true, openDice };
 }
 
@@ -2121,6 +2280,8 @@ export function renderFxPromptHtml(){
         </div>`)
     : '';
   const needOverrideBtn = actOverflow;
+  const overdraftPlan = calcPowerOverdraftPlan(it, it.fxAskRes ? p.res : null, null, S);
+  const confirmMeta = getFxPromptConfirmMeta(overdraftPlan, needOverrideBtn, p.autoRollAfter);
   const wehrlosBannerHtml = S.statusEffects?.wehrlos?.active
     ? `<div class="p-2.5 rounded-xl border st-tone-danger flex items-start gap-2 text-xs"><span class="st-txt-danger shrink-0 mt-0.5">${icon('alertTriangle','w-4 h-4')}</span><div class="min-w-0 leading-snug"><strong class="st-txt-danger">Wehrlos aktiv:</strong> Du kannst aktuell keine Aktionen einsetzen (Hinweis – Einsatz bleibt manuell möglich).</div></div>`
     : '';
@@ -2131,6 +2292,7 @@ export function renderFxPromptHtml(){
       ${wehrlosBannerHtml}
       ${actionBannerHtml}
       ${promptCostRows.length ? `<div class="space-y-1">${promptCostRows.map(c => `<label class="flex items-center justify-between gap-2 text-xs"><span>${esc(getResLabel(c.res))}</span><input data-fx-res="${esc(c.res)}" type="number" min="0" value="${esc(p.res[c.res] ?? c.amt)}" class="inp w-20 text-center font-black py-1 text-xs"></label>`).join('')}</div>` : ''}
+      <div id="fxOverdraftBox">${renderOverdraftBannerHtml(overdraftPlan)}</div>
       ${it.fxAskDmg ? `<label class="flex items-center justify-between gap-2 text-xs"><span>Schadensbonus</span><input data-fx-dmg="1" type="number" value="${esc(p.dmg || '0')}" class="inp w-20 text-center font-black py-1 text-xs"></label>` : ''}
       ${statusBlocksHtml}
       ${it.fxXferOn ? (() => {
@@ -2178,7 +2340,7 @@ export function renderFxPromptHtml(){
       </div>` : ''}
       <div class="flex justify-end gap-2">
         <button type="button" data-action="fx-prompt-cancel" class="btn py-1.5 px-3 text-xs">Abbrechen</button>
-        <button type="button" data-action="fx-prompt-ok" class="btn ${needOverrideBtn ? '' : 'btn-pri'} py-1.5 px-3 text-xs font-black inline-flex items-center gap-1" ${needOverrideBtn ? 'style="background:var(--st-warn);border-color:color-mix(in srgb,var(--st-warn) 80%,#000);color:#0b0d12"' : ''}>${needOverrideBtn ? `${icon('zap','w-3.5 h-3.5')}<span>Trotzdem einsetzen (Override)</span>` : 'Einsetzen'}</button>
+        <button type="button" id="fxPromptOkBtn" data-action="fx-prompt-ok" ${confirmMeta.disabled ? 'disabled' : ''} class="${confirmMeta.cls} py-1.5 px-3 text-xs font-black inline-flex items-center gap-1" ${confirmMeta.style ? `style="${confirmMeta.style}"` : ''}>${esc(confirmMeta.label)}</button>
       </div>
     </form>
   </div>`;

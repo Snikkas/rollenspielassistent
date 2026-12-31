@@ -322,9 +322,11 @@ export function renderExtendedStatusEffectCard(def){
   const on=v.active, isPos=Boolean(def.isPos);
   const timerFx=on?getStatusActiveTimer(def.k):null;
   const isStackable=def.stackable!==false;
+  const hasStat=Boolean(def.statKey);
   const hasAdv=(Boolean(def.allTestsAdv)||(Array.isArray(def.attrs)&&def.attrs.length>0))&&toInt(def.baseAdv,0)>0;
   const scopeTxt=def.allTestsAdv?'alle Tests':(def.attrs||[]).join('/');
-  const advSummary=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${scopeTxt})`:(def.summaryBadge||'');
+  const statSummary=hasStat?`${fmtSign(v.effStat)} ${def.statLbl} (frei nach erholsamer Rast)`:'';
+  const advSummary=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${scopeTxt})`:(statSummary||def.summaryBadge||'');
   const stCardCls=`st-status-card ${on?(isPos?'is-pos':'is-neg'):''}`;
   const btnOnCls=isPos?'btn-ok':'btn-err';
   const sumOnCls=isPos?'st-tone-ok':'st-tone-danger';
@@ -358,12 +360,17 @@ export function renderExtendedStatusEffectCard(def){
       <button type="button" data-action="step-status-stack" data-key="${def.k}" data-d="1" class="btn w-8 h-8 sm:w-6 sm:h-6 p-0 text-xs">+</button>
       <input id="stStackInp_${def.k}" data-st-stacks="${def.k}" type="text" inputmode="numeric" value="${v.stacks}" data-tip="Stapel-Anzahl direkt eingeben" class="inp w-14 md:w-10 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px]"/>
     </div>`:''}
-    ${hasAdv?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t bdr-line text-[11px] tabular">
-      <label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${scopeTxt} (Standard: +${v.autoAdv})">
+    ${(hasStat||hasAdv)?`<div class="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t bdr-line text-[11px] tabular">
+      ${hasStat?`<label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${esc(def.statLbl)} (Standard: ${fmtSign(v.autoStat)})">
+        <span class="font-bold ${isPos?'st-txt-ok':'st-txt-danger'}">${esc(def.statLbl)}:</span>
+        <input id="stStatOvr_${def.k}" data-st-ovr="${def.k}:stat" type="text" inputmode="numeric" value="${fmtSign(v.effStat)}" class="inp w-16 md:w-12 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasStatOvr?'st-tone-warn':(isPos?'st-txt-ok':'st-txt-danger')}"/>
+        <button type="button" id="stStatRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="stat" data-tip="Manueller Overwrite aktiv – Klicken für Standard (${fmtSign(v.autoStat)})" class="text-[10px] font-bold st-txt-warn hover:underline ${v.hasStatOvr?'':'hidden'}">(${fmtSign(v.autoStat)})</button>
+      </label>`:''}
+      ${hasAdv?`<label class="inline-flex items-center gap-1" data-tip="Manueller Overwrite für ${isPos?'Vorteile':'Nachteile'} auf ${scopeTxt} (Standard: +${v.autoAdv})">
         <span class="font-bold ${isPos?'st-txt-ok':'st-txt-danger'}">${isPos?'Vort.':'Nacht.'}:</span>
         <input id="stAdvOvr_${def.k}" data-st-ovr="${def.k}:adv" type="text" inputmode="numeric" value="+${v.effAdv}" class="inp w-16 md:w-12 text-center font-bold !py-1 md:!py-0.5 !px-1 text-[11px] ${v.hasAdvOvr?'st-tone-warn':(isPos?'st-txt-ok':'st-txt-danger')}"/>
         <button type="button" id="stAdvRst_${def.k}" data-action="reset-status-ovr" data-key="${def.k}" data-field="adv" data-tip="Manueller Overwrite aktiv – Klicken für Standard (+${v.autoAdv})" class="text-[10px] font-bold st-txt-warn hover:underline ${v.hasAdvOvr?'':'hidden'}">(+${v.autoAdv})</button>
-      </label>
+      </label>`:''}
     </div>`:''}
   </div>`;
 }
@@ -495,6 +502,8 @@ function renderCompactStatusTile(def, M){
   const tipLines=[def.name];
   if(!isCustom&&!def.extended){
     tipLines.push(`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${def.appliesToScaling?'Test-/Skal.-':''}${def.isPos?'Vort.':'Nacht.'} (${def.attrs.join('/')})`);
+  }else if(!isCustom&&def.extended&&def.statKey){
+    tipLines.push(`${fmtSign(v.effStat)} ${def.statLbl} (frei nach erholsamer Rast)`);
   }
   if(def.desc) tipLines.push(def.desc);
   if(timerFx) tipLines.push(`Laufzeit: ${fxLeftLabel(timerFx)}`);
@@ -692,7 +701,7 @@ export function tplAttributes(){
   };
 
   const mkRow=(lbl,f,tip)=>`<tr><td class="text-left text-xs font-extrabold t-mut cursor-help" data-tip="${tip}">${lbl}</td>${ATTRS.map(a=>`<td class="ac-cell" style="--ac:${getAttrCol(a.k)}"><input data-at="${a.k}:${f}" type="text" inputmode="numeric" value="${esc(S.attributes[a.k][f])}" class="inp w-full text-center font-bold py-1 px-1"/></td>`).join('')}<td class="text-right text-xs font-extrabold t-mut">${lbl}</td></tr>`;
-  const resBadge=(resKey)=>{const cap=getEffectivePoolCap(resKey,M);const burned=toInt(S.burned?.[resKey],0);const why=(S.burnedWhy?.[resKey]||[]).filter(Boolean);const burnTip=`Ausgebrannt: ${burned} ${getResLabel(resKey)}${why.length?`\nDurch: ${why.join(', ')}`:''}\nWeg bei erholsamer Rast oder Antippen.`;const burn=burned?`<button type="button" data-action="clear-burn" data-res="${esc(resKey)}" data-tip="${esc(burnTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-rose-400/50 bg-rose-500/15 st-txt-danger tabular shrink-0">🔥 ${burned}</button>`:'';if(cap.reserved<=0)return burn;const srcs=getReservedSrcList(resKey);const bTip=`Reserviert: −${cap.reserved} ${getResLabel(resKey)} (Frei max. ${cap.effMax} von ${cap.fullMax})${srcs.length?`\n• ${srcs.join('\n• ')}`:''}`;return `<span data-tip="${esc(bTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 st-txt-warn cursor-help tabular shrink-0 whitespace-nowrap">🔒 ${cap.reserved}</span>${burn}`;};
+  const resBadge=(resKey)=>{const cap=getEffectivePoolCap(resKey,M);const burned=toInt(S.burned?.[resKey],0);const why=(S.burnedWhy?.[resKey]||[]).filter(Boolean);const burnTip=`Ausgebrannt: ${burned} ${getResLabel(resKey)}${why.length?`\nDurch: ${why.join(', ')}`:''}\nWeg bei erholsamer Rast oder Antippen.`;const burn=burned?`<button type="button" data-action="clear-burn" data-res="${esc(resKey)}" data-tip="${esc(burnTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-rose-400/50 bg-rose-500/15 st-txt-danger tabular shrink-0">🔥 ${burned}</button>`:'';const exhAmt=resKey==='lp'?(M.exhaustionLp||0):resKey==='mlp'?(M.fatigueMlp||0):0;const exhBadge=exhAmt>0?`<span data-tip="${esc(`${resKey==='lp'?'Erschöpfung':'Ermüdung'}: Max-${resKey==='lp'?'LP':'mLP'} um ${exhAmt} reduziert (üblicherweise erst nach erholsamer Rast wieder voll ausheilbar).`)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border ${resKey==='lp'?'st-tone-danger':'st-tone-mlp'} cursor-help tabular shrink-0 whitespace-nowrap">💤 −${exhAmt}</span>`:'';if(cap.reserved<=0)return exhBadge+burn;const srcs=getReservedSrcList(resKey);const bTip=`Reserviert: −${cap.reserved} ${getResLabel(resKey)} (Frei max. ${cap.effMax} von ${cap.fullMax})${srcs.length?`\n• ${srcs.join('\n• ')}`:''}`;return `${exhBadge}<span data-tip="${esc(bTip)}" class="px-1.5 py-0.5 rounded text-[10px] font-black border border-amber-400/60 bg-amber-500/20 st-txt-warn cursor-help tabular shrink-0 whitespace-nowrap">🔒 ${cap.reserved}</span>${burn}`;};
   const fmtSecSubLabel=(key)=>{
     const rf=resolveSecFormula(key,M);
     const isScaling=(key==='ap'&&isApScaling(S))||(key==='map'&&isMapScaling(S));

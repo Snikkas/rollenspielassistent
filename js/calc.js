@@ -1555,7 +1555,7 @@ export function calcActiveMods(sheet=S){
     }
     M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${label})`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope,attrKey:fx.adv.attrKey||'',skillId:fx.adv.skillId||'',skillName:fx.adv.skillName||'',label,srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
   });
-  M.statusLp=0; M.statusMlp=0;
+  M.statusLp=0; M.statusMlp=0; M.exhaustionLp=0; M.fatigueMlp=0;
   STATUS_DEFS.forEach(def=>{
     const v=getStatusEffValues(def.k,target);
     if(!v.active) return;
@@ -1568,6 +1568,14 @@ export function calcActiveMods(sheet=S){
       }else if(def.statKey==='mlp'){
         M.mlpMax+=v.effStat;
         M.statusMlp+=v.effStat;
+        M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='lpMaxCap'){
+        M.lpMax+=v.effStat;
+        if(v.effStat<0) M.exhaustionLp+=Math.abs(v.effStat);
+        M.src.lpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='mlpMaxCap'){
+        M.mlpMax+=v.effStat;
+        if(v.effStat<0) M.fatigueMlp+=Math.abs(v.effStat);
         M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
       }else if(def.statKey==='dmgInPhys'){
         M.statusDmgIn.push({val:v.effStat,pool:'lp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
@@ -3648,6 +3656,19 @@ export function performFullRest(opts = {}){
   const blockMlpByStatus=Array.isArray(preM.blockRestMlp)&&preM.blockRestMlp.length>0?preM.blockRestMlp:[];
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
+  let exhCleared=0, fatCleared=0;
+  if(S.statusEffects?.erschoepfung?.active){
+    exhCleared=Math.max(1,toInt(S.statusEffects.erschoepfung.stacks,1));
+    S.statusEffects.erschoepfung.active=false;
+    S.statusEffects.erschoepfung.stacks=1;
+    S.statusEffects.erschoepfung.statOvr='';
+  }
+  if(S.statusEffects?.ermuedung?.active){
+    fatCleared=Math.max(1,toInt(S.statusEffects.ermuedung.stacks,1));
+    S.statusEffects.ermuedung.active=false;
+    S.statusEffects.ermuedung.stacks=1;
+    S.statusEffects.ermuedung.statOvr='';
+  }
   invalidateModsCache(S);
   const M=calcActiveMods(), lpRegBase=getLpRegen(M), mlpRegBase=getMlpRegen(M);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
@@ -3721,6 +3742,10 @@ export function performFullRest(opts = {}){
   if(endedBefore.length) fxParts.push(`vor Rast beendet: ${endedBefore.join(', ')}`);
   if(endedAfter.length) fxParts.push(`nach Rast beendet: ${endedAfter.join(', ')}`);
   const fxTxt=fxParts.length?` • ⏱ ${fxParts.join(' | ')}`:'';
+  const exhParts=[];
+  if(exhCleared>0) exhParts.push(`Erschöpfung (${exhCleared}×)`);
+  if(fatCleared>0) exhParts.push(`Ermüdung (${fatCleared}×)`);
+  const exhTxt=exhParts.length?` • ${exhParts.join(' & ')} freigegeben`:'';
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
@@ -3738,14 +3763,14 @@ export function performFullRest(opts = {}){
     :(blockMlpByStatus.length
       ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})${getroestetTxt}`
       :`+${mlpHeal} mLP (${mlpReg}${getroestetApplied?' · 2× Getröstet':''} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})${getroestetTxt}`);
-  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${fxTxt}.`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${exhTxt}${resTxt}${fxTxt}.`);
   if(!opts?.silent){
     save(); hooks.renderHeader?.(); hooks.renderMain?.();
     toast(hasUnruhe
-      ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`
-      :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`);
+      ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${exhTxt}${resTxt}${fxTxt}!`
+      :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${exhTxt}${resTxt}${fxTxt}!`);
   }
-  return { endedBefore, endedAfter, gepflegtApplied, getroestetApplied, lpHeal, mlpHeal };
+  return { endedBefore, endedAfter, gepflegtApplied, getroestetApplied, lpHeal, mlpHeal, exhCleared, fatCleared };
 }
 export const getIniBase=(sheet=S)=>resolveSecFormula('ini',null,sheet,{useBaseAttrs:true}).value+toInt(sheet.secondary.iniMod);
 export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return resolveSecFormula('ini',mods,sheet).value+toInt(sheet.secondary.iniMod)+mods.ini;};
@@ -3765,21 +3790,27 @@ export function withPoolSync(fn){
   const M1=calcActiveMods(),oL=getLpMax(M1),oM=getMlpMax(M1),oA=getApMax(M1),oMA=getMapMax(M1),oC=getCresMax(M1);
   const oLc=getEffectivePoolCap('lp',M1).effMax,oMc=getEffectivePoolCap('mlp',M1).effMax,oAc=getEffectivePoolCap('ap',M1).effMax,oMAc=getEffectivePoolCap('map',M1).effMax,oCc=getEffectivePoolCap('cres',M1).effMax;
   const oStLp=M1.statusLp||0,oStMlp=M1.statusMlp||0;
+  const oExhLp=M1.exhaustionLp||0,oFatMlp=M1.fatigueMlp||0;
   const oEx={}, oExc={}; (S.extraSecList||[]).forEach(x=>{oEx[x.id]=getExtraSecMax(x,M1);oExc[x.id]=getEffectivePoolCap('ex_'+x.id,M1).effMax;});
   fn();
   invalidateModsCache(S);
   const M2=calcActiveMods();
   const capLp=getEffectivePoolCap('lp',M2), capMlp=getEffectivePoolCap('mlp',M2), capAp=getEffectivePoolCap('ap',M2), capMap=getEffectivePoolCap('map',M2), capCres=getEffectivePoolCap('cres',M2);
   const dStLp=(M2.statusLp||0)-oStLp, dStMlp=(M2.statusMlp||0)-oStMlp;
+  const dExhLp=(M2.exhaustionLp||0)-oExhLp, dFatMlp=(M2.fatigueMlp||0)-oFatMlp;
   if(dStLp!==0){
     const nxt=toInt(S.secondary.lpCurrent)+dStLp;
     S.secondary.lpCurrent=capLp.reserved>0?Math.min(nxt,capLp.effMax):nxt;
+  }else if(dExhLp!==0){
+    if(dExhLp>0 && toInt(S.secondary.lpCurrent,0)>capLp.effMax) S.secondary.lpCurrent=capLp.effMax;
   }else if(S.secondary.lpCurrent===oL||S.secondary.lpCurrent===oLc){
     S.secondary.lpCurrent=capLp.reserved>0?capLp.effMax:getLpMax(M2);
   }
   if(dStMlp!==0){
     const nxt=toInt(S.secondary.mlpCurrent)+dStMlp;
     S.secondary.mlpCurrent=capMlp.reserved>0?Math.min(nxt,capMlp.effMax):nxt;
+  }else if(dFatMlp!==0){
+    if(dFatMlp>0 && toInt(S.secondary.mlpCurrent,0)>capMlp.effMax) S.secondary.mlpCurrent=capMlp.effMax;
   }else if(S.secondary.mlpCurrent===oM||S.secondary.mlpCurrent===oMc){
     S.secondary.mlpCurrent=capMlp.reserved>0?capMlp.effMax:getMlpMax(M2);
   }

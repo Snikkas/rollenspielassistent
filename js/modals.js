@@ -4096,6 +4096,10 @@ export function renderRestAssistModalHtml(){
   const lpReg=blockLp?0:(baseLpReg*(gepflegtOn?2:1));
   const mlpReg=blockMlp?0:(baseMlpReg*(getroestetOn?2:1));
   const lpCap=getEffectivePoolCap('lp',M), mlpCap=getEffectivePoolCap('mlp',M), apCap=getEffectivePoolCap('ap',M), mapCap=getEffectivePoolCap('map',M);
+  const exhOn=Boolean(S.statusEffects?.erschoepfung?.active), exhSt=exhOn?Math.max(1,toInt(S.statusEffects?.erschoepfung?.stacks,1)):0;
+  const fatOn=Boolean(S.statusEffects?.ermuedung?.active), fatSt=fatOn?Math.max(1,toInt(S.statusEffects?.ermuedung?.stacks,1)):0;
+  const lpCapAfterRest=lpCap.effMax+(M.exhaustionLp||0);
+  const mlpCapAfterRest=mlpCap.effMax+(M.fatigueMlp||0);
   const unruheOn=Boolean(S.statusEffects?.unruhe?.active), unruheSt=unruheOn?Math.max(1,toInt(S.statusEffects?.unruhe?.stacks,1)):0;
   const burnedList=Object.entries(S.burned||{}).filter(([,n])=>toInt(n,0)>0);
   const fxPreview=previewRestExpiringEffects(isFull?'rest':'pause',S);
@@ -4104,12 +4108,14 @@ export function renderRestAssistModalHtml(){
     ?`<div class="flex flex-wrap gap-1.5 text-[11px] font-extrabold tabular">
         ${blockLp
           ?`<span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">Keine LP-Reg. (${esc(M.blockRestLp.join(', '))})</span>`
-          :`<span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">+${lpReg} LP (max. ${lpCap.effMax})${gepflegtOn?' · 2× Gepflegt':''}</span>`}
+          :`<span class="px-2 py-0.5 rounded-md border border-rose-400/45 bg-rose-500/12 st-txt-danger">+${lpReg} LP (max. ${lpCapAfterRest})${gepflegtOn?' · 2× Gepflegt':''}</span>`}
         ${unruheOn
           ?`<span class="px-2 py-0.5 rounded-md border border-purple-400/55 bg-purple-500/18 st-txt-mlp">🌙 Unruhe ${unruheSt}×: −2 mLP, −1 Stapel (keine mLP-Reg.)</span>`
           :(blockMlp
             ?`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">Keine mLP-Reg. (${esc(M.blockRestMlp.join(', '))})</span>`
-            :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">+${mlpReg} mLP (max. ${mlpCap.effMax})${getroestetOn?' · 2× Getröstet':''}</span>`)}
+            :`<span class="px-2 py-0.5 rounded-md border border-indigo-400/45 bg-indigo-500/12 st-txt-mlp">+${mlpReg} mLP (max. ${mlpCapAfterRest})${getroestetOn?' · 2× Getröstet':''}</span>`)}
+        ${exhOn?`<span class="px-2 py-0.5 rounded-md border st-tone-ok">💤 Erschöpfung (${exhSt}×) freigegeben → Max-LP ${lpCapAfterRest}</span>`:''}
+        ${fatOn?`<span class="px-2 py-0.5 rounded-md border st-tone-ok">💤 Ermüdung (${fatSt}×) freigegeben → Max-mLP ${mlpCapAfterRest}</span>`:''}
         ${gepflegtOn?`<span class="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/12 st-txt-ok">Gepflegt (${gepflegtSt}×): ${blockLp?'bleibt erhalten (LP-Reg. blockiert)':'2× LP-Reg. & Wundheilung, −1 Stapel'}</span>`:''}
         ${getroestetOn?`<span class="px-2 py-0.5 rounded-md border border-sky-400/50 bg-sky-500/12 st-txt-info">Getröstet (${getroestetSt}×): ${(unruheOn||blockMlp)?'bleibt erhalten (mLP-Reg. blockiert)':'2× mLP-Reg. & Traumaheilung, −1 Stapel'}</span>`:''}
         <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 st-txt-warn">AP → ${apCap.effMax}</span>
@@ -4120,6 +4126,7 @@ export function renderRestAssistModalHtml(){
         <span class="px-2 py-0.5 rounded-md border border-amber-400/45 bg-amber-500/12 st-txt-warn">AP → ${apCap.effMax}</span>
         <span class="px-2 py-0.5 rounded-md border border-sky-400/45 bg-sky-500/12 st-txt-info">mAP → ${mapCap.effMax}</span>
         ${burnedList.length?`<span class="px-2 py-0.5 rounded-md border bdr-line bg-[var(--st-subtle)] t-mut">🔥 Ausgebrannt bleibt bis zur Erholsamen Rast</span>`:''}
+        ${(exhOn||fatOn)?`<span class="px-2 py-0.5 rounded-md border bdr-line bg-[var(--st-subtle)] t-mut">💤 Erschöpfung/Ermüdung bleiben bis zur Erholsamen Rast</span>`:''}
       </div>`;
 
   const timingHtml=(fxPreview.before.length||fxPreview.after.length)?`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
