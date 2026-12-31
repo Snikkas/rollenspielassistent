@@ -101,7 +101,7 @@ export function renderSidebar() {
       </button>
     </div>
 
-    <div class="sb-scroll">
+    <div class="sb-scroll" data-scroll-key="appSidebar">
       <nav class="sb-sec" aria-label="Bereiche">
         <a href="?home=1" data-action="open-home" class="sb-item${homeOn ? ' is-active' : ''}"${tip('Startseite')} aria-current="${homeOn ? 'page' : 'false'}">
           ${icon('home', 'w-4 h-4')}
@@ -191,8 +191,18 @@ export function renderSidebar() {
   `;
 
   if (mount.dataset.sig !== html) {
+    const prevSbScroll = mount.querySelector('.sb-scroll')?.scrollTop || 0;
     mount.dataset.sig = html;
     mount.innerHTML = html;
+    if (prevSbScroll > 0) {
+      const nextSb = mount.querySelector('.sb-scroll');
+      if (nextSb) {
+        nextSb.scrollTop = prevSbScroll;
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { if (nextSb.isConnected) nextSb.scrollTop = prevSbScroll; });
+        }
+      }
+    }
   }
 }
 

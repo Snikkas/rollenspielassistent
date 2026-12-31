@@ -247,13 +247,9 @@ function renderMain(){
 function renderCampDrawer(){
   const mount=$('campDrawerMount');
   if(!mount) return;
-  const prevBody=mount.querySelector('.st-drawer-body');
-  const prevScrollTop=prevBody?prevBody.scrollTop:0;
+  const snap=mount.childElementCount>0?captureScrollState(mount):null;
   mount.innerHTML=renderCampaignDrawerMountHtml();
-  if(prevScrollTop>0){
-    const nextBody=mount.querySelector('.st-drawer-body');
-    if(nextBody) nextBody.scrollTop=prevScrollTop;
-  }
+  if(snap) restoreScrollState(mount,snap,{preserveWindow:false});
 }
 
 function renderAll(userSave=true){

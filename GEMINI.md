@@ -38,6 +38,7 @@
 - Bestehende gespeicherte Charakterbögen, Cloud-Daten (`scherbensturm-chars`) und `localStorage`-Keys müssen zu 100 % abwärtskompatibel bleiben. Keine Datenfelder stillschweigend umbenennen oder löschen.
 - Keine bestehenden Funktionen entfernen oder einschränken.
 - Berücksichtige immer Desktop, Tablet sowie Smartphone (Hoch- und Querformat, iOS-Zoom-Schutz `font-size: 16px`, Safe-Area-Insets, keine doppelten Scrollbars).
+- **Scroll-Position in scrollbaren Menüs & Sidebars (STRIKT):** Beim Anklicken von Menüpunkten, Kategorie-Toggles, Filtern oder Tabs innerhalb eines scrollbaren Menüs, einer Seitenleiste oder Auswahlliste (z. B. `.st-wiki-sidebar`, `.sb-scroll`, `.st-pwlib-list`, `.cn-sidebar-list`, `.st-drawer-body`) darf die Scrollbar dieses Menüs NIEMALS nach oben springen. Vor jedem DOM-/innerHTML-Update muss `scrollTop` (per stabilem `data-scroll-key` + `captureScrollState`/`restoreScrollState` inkl. `requestAnimationFrame` oder per in-place-Update) gesichert und exakt wiederhergestellt werden; Fokus-Wiederherstellungen nutzen `{ preventScroll: true }`.
 - Prüfe jede geänderte JS-Datei (bzw. extrahierte `<script>`-Blöcke) vor jedem Commit zwingend mit `node --check` (bzw. `npm run check` / `npm run test:all`).
 
 ## 4. Lokale Auftragsdatei
