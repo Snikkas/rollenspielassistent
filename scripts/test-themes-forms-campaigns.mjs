@@ -753,6 +753,74 @@ export async function resolve(specifier, context, nextResolve) {
     passed++;
     console.log('✓ 1-Klick-Datenrettung: Scan & Wiederherstellung von Kampagnen, Charakteren, NPCs & Kampagnenkarten inkl. Admin-Panel');
   }
+  // 8. Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, bestückt, Ansicht/Bearbeiten & Formen)
+  {
+    const { tplPowers } = await import('../js/tabs/powers.js');
+    const { getTabLayout } = await import('../js/widgets.js');
+    const { makePower, makeAugment, makeSection } = stateMod;
+    globalThis.window.innerWidth = 1280;
+    CLOUD.viewingRemote = false;
+    UI.pwShowAllForms = false;
+    UI.pwFilterTypes = [];
+    UI.pwFilterArts = [];
+    UI.pwFilterActionSubs = [];
+    UI.pwFilterTiers = [];
+    UI.pwFilterTags = [];
+
+    // Fall A: Leerer Bogen
+    setS(defaultState());
+    UI.pwMode = 'view';
+    const emptyHtml = tplPowers();
+    assert.ok(emptyHtml.includes('Noch keine Sektionen, Kräfte oder Augmente vorhanden.'));
+
+    // Fall B: Bestückter Bogen (Ansicht & Bearbeiten)
+    const sheet = defaultState();
+    const sec = makeSection('');
+    sec.name = 'Kampf';
+    sheet.powerSections.push(sec);
+    const pwUnsec = makePower('');
+    pwUnsec.name = 'Feuerball';
+    const pwSec = makePower(sec.id);
+    pwSec.name = 'Schutzschild';
+    sheet.powers.push(pwUnsec, pwSec);
+    const augLinked = makeAugment(pwSec.id, '');
+    augLinked.name = 'Dauer+';
+    const augFree = makeAugment('', '');
+    augFree.name = 'Fokus';
+    sheet.augments.push(augLinked, augFree);
+    setS(sheet);
+
+    UI.pwMode = 'view';
+    getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'view'; });
+    const viewHtml = tplPowers();
+    assert.ok(viewHtml.includes('Feuerball'));
+    assert.ok(viewHtml.includes('Schutzschild'));
+    assert.ok(viewHtml.includes('Kampf'));
+    assert.ok(viewHtml.includes('Dauer+'));
+    assert.ok(viewHtml.includes('Fokus'));
+
+    UI.pwMode = 'edit';
+    getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'edit'; });
+    const editHtml = tplPowers();
+    assert.ok(editHtml.includes('data-pwf='));
+    assert.ok(editHtml.includes('Feuerball'));
+    assert.ok(editHtml.includes('Schutzschild'));
+
+    // Fall C: Formen-Filterung (allHiddenByForm === true)
+    toggleFormsEnabled(true);
+    const wolf = createCharacterForm({ name: 'Wolf', switchNow: true });
+    assert.ok(wolf && wolf.id);
+    stateMod.S.powers.forEach(p => { p.formIds = ['base']; });
+    stateMod.S.augments.forEach(a => { if (!a.parentPowerId) a.formIds = ['base']; });
+    UI.pwMode = 'view';
+    getTabLayout('powers', stateMod.S).items.forEach(it => { it.mode = 'view'; });
+    const formHiddenHtml = tplPowers();
+    assert.ok(formHiddenHtml.includes('Keine Kräfte für Form'));
+    assert.ok(!formHiddenHtml.includes('Feuerball'));
+
+    passed++;
+    console.log('✓ Kräfte-Tab (Tab 3): Rendert ohne TDZ-Fehler (leer, Ansicht/Bearbeiten & Formen-Filterung)');
+  }
 }
 
 console.log(`\nAlle ${passed} Tests erfolgreich bestanden!`);
