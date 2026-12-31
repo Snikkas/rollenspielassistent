@@ -954,7 +954,7 @@ export function renderHeader(){
     if(lobbyMenuOpen){const nb=document.querySelector('[data-action="open-lobby-ctx-menu"]');if(nb)CTX_MENU.anchorEl=nb;}
     renderSidebar();
     hooks.renderStudioDock?.();
-    syncSheetPresenceLifecycle();
+    try{syncSheetPresenceLifecycle();}catch(err){console.error('[renderHeader] Presence/Room-Sync fehlgeschlagen:',err);}
     return;
   }
   const P=calcProg(), hasAv=Boolean(S.profile.avatar), pwTot=S.powers.length+S.augments.length, sheetIsEnemy=isEnemySheet(S), charDispName=String(S.profile.name||'').trim()||(sheetIsEnemy?'Unbenannter NPC':'Unbenannter Held');
@@ -1090,7 +1090,7 @@ export function renderHeader(){
   renderSidebar();
   hooks.renderStudioDock?.();
   hooks.applySheetReadOnlyLock?.();
-  syncSheetPresenceLifecycle();
+  try{syncSheetPresenceLifecycle();}catch(err){console.error('[renderHeader] Presence/Room-Sync fehlgeschlagen:',err);}
 }
 
 export const getColTargetObj=()=>UI.colTarget==='pw'?findPwItem(UI.colPwKind,UI.colPwId):UI.colTarget==='sec-folder'?S.powerSections.find(s=>s.id===UI.colPwId):UI.colTarget==='sksec-folder'?S.skillSections.find(s=>s.id===UI.colPwId):UI.colTarget==='invsec-folder'?(S.invSections||[]).find(s=>s.id===UI.colPwId):UI.colTarget==='sk-item'?S.skills.find(s=>s.id===UI.colPwId):UI.colTarget==='eq'?findEqItem(UI.colPwKind,UI.colPwId):UI.colTarget==='chrsec'?S.chrSecMeta?.[UI.colPwId]:UI.colTarget==='camp'?getCampaigns().find(c=>c.id===UI.colPwId):UI.colTarget==='eqsec'?S.equipSecMeta?.[UI.colPwId]:null;

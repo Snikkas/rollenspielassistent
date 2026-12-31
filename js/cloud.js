@@ -3535,6 +3535,19 @@ export async function flushBeforeCharacterSwitch(nextCharId=''){
   }
 }
 
+const RETRYABLE_LOAD_STATUSES=new Set([408,429,502,503,504]);
+function waitAbortable(ms,signal){
+  return new Promise((resolve)=>{
+    if(signal?.aborted){resolve(false);return;}
+    const onAbort=()=>{clearTimeout(t);resolve(false);};
+    const t=setTimeout(()=>{
+      if(signal) signal.removeEventListener('abort',onAbort);
+      resolve(true);
+    },ms);
+    if(signal) signal.addEventListener('abort',onAbort,{once:true});
+  });
+}
+
 export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=false){
   const targetId=String(id||'').trim();
   if(!targetId) return false;
@@ -3551,25 +3564,72 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
   },20000):null;
   CLOUD.loadingCharId=targetId;
   updateSheetLoadingDOM();
+  let data=null;
+  let res=null;
   try{
-    if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!CLOUD.viewingRemote&&(targetId!==S.charId||asViewOnly)){
-      await flushBeforeCharacterSwitch(targetId);
-      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+    try{
+      if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&!CLOUD.viewingRemote&&(targetId!==S.charId||asViewOnly)){
+        await flushBeforeCharacterSwitch(targetId);
+        if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+      }
+      const inflightForTarget=pendingSaveByCharId.get(targetId);
+      if(inflightForTarget){
+        await Promise.race([inflightForTarget,new Promise(r=>setTimeout(r,3500))]);
+        if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+      }
+      const url=`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`;
+      const retryDelays=[450,900];
+      let lastFetchErr=null;
+      for(let attempt=0;attempt<=retryDelays.length;attempt++){
+        if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+        try{
+          res=await cloudFetch(url,{
+            headers:getSheetAuthHeaders(),
+            cache:'no-store',
+            ...(ctrl?{signal:ctrl.signal}:{})
+          });
+          if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+          const rawText=await res.text();
+          if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+          let parsed=null;
+          try{
+            parsed=rawText?JSON.parse(rawText):null;
+          }catch(parseErr){
+            parsed=null;
+          }
+          if(parsed&&typeof parsed==='object'){
+            data=parsed;
+            if(!RETRYABLE_LOAD_STATUSES.has(res.status)||attempt>=retryDelays.length) break;
+          }else{
+            if(res.ok||RETRYABLE_LOAD_STATUSES.has(res.status)){
+              lastFetchErr=new Error('Ungültige Server-Antwort');
+              if(attempt>=retryDelays.length) throw lastFetchErr;
+            }else{
+              data={error:`Serverfehler (HTTP ${res.status})`};
+              break;
+            }
+          }
+        }catch(fetchErr){
+          if(fetchErr?.name==='AbortError'||mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) throw fetchErr;
+          lastFetchErr=fetchErr;
+          if(attempt>=retryDelays.length) throw fetchErr;
+        }
+        const okWait=await waitAbortable(retryDelays[attempt],ctrl?.signal);
+        if(!okWait||mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+      }
+      if(!res||!data||typeof data!=='object'){
+        throw lastFetchErr||new Error('Leere Server-Antwort');
+      }
+    }catch(err){
+      if(timedOut&&mySeq===sheetLoadSeq){
+        toast('⚠️ Zeitüberschreitung beim Laden des Charakterbogens. Bitte erneut versuchen.');
+        return false;
+      }
+      if(err?.name==='AbortError'||mySeq!==sheetLoadSeq) return false;
+      toast('⚠️ Server aktuell nicht erreichbar – Charakterbogen konnte nicht geladen werden. Bitte erneut versuchen.');
+      return false;
     }
-    const inflightForTarget=pendingSaveByCharId.get(targetId);
-    if(inflightForTarget){
-      await Promise.race([inflightForTarget,new Promise(r=>setTimeout(r,3500))]);
-      if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
-    }
-    const url=`${getCloudEndpoint()}?id=${encodeURIComponent(targetId)}`;
-    const res=await cloudFetch(url,{
-      headers:getSheetAuthHeaders(),
-      cache:'no-store',
-      ...(ctrl?{signal:ctrl.signal}:{})
-    });
-    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
-    const data=await res.json();
-    if(mySeq!==sheetLoadSeq||ctrl?.signal?.aborted) return false;
+
     if(!res.ok||data.error){if(!autoFallbackView)toast(`⚠️ ${data.error||'Charakter konnte nicht geladen werden.'}`);return false;}
     const isEnemy=Boolean(data.sheetType==='enemy'||data._summary?.sheetType==='enemy'||isEnemySheet(targetId));
     if(isEnemy){
@@ -3595,45 +3655,71 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
     if(!asViewOnly&&!allowedToEdit){
       asViewOnly=true;
     }
-    if(asViewOnly){
-      CLOUD.viewingRemote=true; CLOUD.remoteCharId=targetId; UI.layoutEditMode=false;
-      mergeLoaded(data);
-      const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
-      S._liveRev=loadedRev;
-      resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}&view=1`);}catch(e){}
-      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-      noteOpenSheetLiveRev(S.charId,loadedRev);
-      hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
-      toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
-    }else{
-      if(owner&&!allowedToEdit){
-        toast(`🔒 Dieser Charakter gehört „${owner}“. Bitte als „${owner}“ anmelden.`);
-        return false;
-      }
-      CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
-      mergeLoaded(data);
-      const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
-      S._liveRev=loadedRev;
-      S.activeTab=getSavedTabForChar(S.charId,data.activeTab);
-      saveLastActiveTab(S.charId,S.activeTab);
-      if(owner&&!S.owner) S.owner=owner;
-      resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
-      try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}`);}catch(e){}
-      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-      noteOpenSheetLiveRev(S.charId,loadedRev);
-      hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
-      toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
-    }
-    return true;
-  }catch(err){
-    if(timedOut&&mySeq===sheetLoadSeq){
-      toast('⚠️ Zeitüberschreitung beim Laden des Charakterbogens. Bitte erneut versuchen.');
+    if(!asViewOnly&&owner&&!allowedToEdit){
+      toast(`🔒 Dieser Charakter gehört „${owner}“. Bitte als „${owner}“ anmelden.`);
       return false;
     }
-    if(err?.name==='AbortError'||mySeq!==sheetLoadSeq) return false;
-    toast('⚠️ Verbindung zur Cloud-Lobby fehlgeschlagen.');
-    return false;
+    const prevView={
+      inLobby:Boolean(UI.inLobby),
+      inHome:Boolean(UI.inHome),
+      sheetLoaded:Boolean(UI.sheetLoaded),
+      viewingRemote:Boolean(CLOUD.viewingRemote),
+      remoteCharId:String(CLOUD.remoteCharId||'')
+    };
+    try{
+      if(asViewOnly){
+        CLOUD.viewingRemote=true; CLOUD.remoteCharId=targetId; UI.layoutEditMode=false;
+        mergeLoaded(data);
+        const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
+        S._liveRev=loadedRev;
+        resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:data._summary?.updatedAt||''});
+        try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}&view=1`);}catch(e){}
+        UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+        noteOpenSheetLiveRev(S.charId,loadedRev);
+        hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
+        toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
+      }else{
+        CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        mergeLoaded(data);
+        const loadedRev=Math.max(toInt(data._liveRev,0),toInt(data._summary?.liveRev,0));
+        S._liveRev=loadedRev;
+        S.activeTab=getSavedTabForChar(S.charId,data.activeTab);
+        saveLastActiveTab(S.charId,S.activeTab);
+        if(owner&&!S.owner) S.owner=owner;
+        resetCloudSyncState({status:'saved',metaCharId:S.charId,metaSig:computeCharMetaSignature(S),lastSyncTs:data._summary?.updatedAt||stamp()});
+        try{window.history.replaceState({},'',`${window.location.pathname}?char=${encodeURIComponent(targetId)}`);}catch(e){}
+        UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+        noteOpenSheetLiveRev(S.charId,loadedRev);
+        hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
+        toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
+      }
+      return true;
+    }catch(renderErr){
+      console.error('[loadCloudCharacter] Render-Fehler:',renderErr);
+      const mainEl=typeof document!=='undefined'?$('mainMount'):null;
+      const staleView=String(mainEl?.dataset?.lastViewKey||'');
+      if(staleView==='lobby'||staleView==='home'){
+        let recovered=false;
+        try{
+          hooks.renderMain?.();
+          const nextView=String($('mainMount')?.dataset?.lastViewKey||'');
+          recovered=nextView.startsWith('sheet:');
+        }catch(retryRenderErr){
+          console.error('[loadCloudCharacter] Render-Retry fehlgeschlagen:',retryRenderErr);
+        }
+        if(!recovered){
+          UI.inLobby=prevView.inLobby;
+          UI.inHome=prevView.inHome;
+          UI.sheetLoaded=prevView.sheetLoaded;
+          CLOUD.viewingRemote=prevView.viewingRemote;
+          CLOUD.remoteCharId=prevView.remoteCharId;
+          try{hooks.renderHeader?.();}catch(_){}
+          try{hooks.renderMain?.();}catch(_){}
+        }
+      }
+      toast('⚠️ Charakterbogen konnte nicht vollständig dargestellt werden. Bitte erneut öffnen.');
+      return false;
+    }
   }finally{
     if(timer!==null) clearTimeout(timer);
     if(mySeq===sheetLoadSeq){

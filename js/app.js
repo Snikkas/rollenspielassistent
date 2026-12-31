@@ -246,7 +246,17 @@ function renderAll(userSave=true){
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
-  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderStudioDock();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
+  const safeSub=(label,fn)=>{try{fn();}catch(err){console.error(`[renderAll] ${label} fehlgeschlagen:`,err);}};
+  applyTheme();renderHeader();renderMain();
+  safeSub('renderDice',()=>renderDice());
+  safeSub('renderLiveDice',()=>renderLiveDice());
+  safeSub('renderInitiativeWindow',()=>renderInitiativeWindow());
+  safeSub('renderCampNotes',()=>renderCampNotes());
+  safeSub('renderStudioDock',()=>renderStudioDock());
+  safeSub('renderModal',()=>renderModal(true));
+  safeSub('renderFxPrompt',()=>renderFxPrompt());
+  safeSub('syncOwnCharToInitiative',()=>syncOwnCharToInitiative());
+  safeSub('save',()=>save(userSave));
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
     requestAnimationFrame(()=>{if(window.scrollY!==prevWinY||window.scrollX!==prevWinX)window.scrollTo(prevWinX,prevWinY);});
@@ -6689,7 +6699,7 @@ document.addEventListener('click',async e=>{
     case 'cloud-exit-view': {
       cancelPendingSheetLoad();
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
@@ -13080,6 +13090,10 @@ async function startAuthenticatedSession({ usePendingIntent = true } = {}){
     applyTheme();
     renderAll(false);
     loadCloudCharacter(intent.reqCharId,intent.reqViewOnly,!intent.reqViewOnly).then((ok)=>{
+      if(!ok&&S.charId!==intent.reqCharId){
+        toast('⚠️ Der angeforderte Charakterbogen konnte nicht vom Server geladen werden.');
+        return;
+      }
       if(ok&&intent.reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===intent.reqCharId){
         const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
         if(pubPg) S.activeCampNoteId=pubPg.id;
