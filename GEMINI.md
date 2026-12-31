@@ -43,3 +43,13 @@
 ## 4. Lokale Auftragsdatei
 - `feedback.txt`, `Feedback.txt` und `Feeedback.txt` im Projektordner sind lokale Aufträge an den Agenten. Niemals committen.
 - Die Webanwendung darf diese Datei nicht lesen oder voraussetzen. Fehlt sie oder liegt sie woanders, bricht nichts: nach dem Pfad fragen und nur den genannten Auftrag umsetzen.
+
+## 5. Regelsystem-Wiki & Token-Schutz (STRIKT)
+- **Außerhalb von Wiki- oder Regelwerk-Aufgaben:** Den Ordner `data/wiki/` **komplett ignorieren** (weder auflisten noch lesen noch per `grep`/`rg` durchsuchen).
+- **`data/wiki/search-bundle.json` NIEMALS lesen:** Das ist eine rein automatisch erzeugte Browser-Laufzeitdatei für die Volltextsuche (spart Tokens!).
+- **Graph-First-Pflicht bei Wiki-/Regel-Aufgaben:**
+  1. Suche **immer zuerst ausschließlich** in `data/wiki/graph.json` (z. B. per gezieltem `rg`), da dort pro Zeile genau ein Artikel-Knoten mit `title`, `tags`, `aliases`, `summary`, `linksOut`, `linksIn` und `glossaryRefs` steht (OHNE Volltext!).
+  2. Lies und bearbeite danach **ausschließlich die 1–3 konkret betroffenen Dateien** in `data/wiki/articles/` (bzw. gezielt `data/wiki/glossary.json`).
+  3. Führe nach jeder Änderung an Artikeln oder Glossar **`npm run build:wiki`** aus, damit `graph.json` und `search-bundle.json` aktuell sind und `0` defekte `[[Wikilinks]]` vorliegen (ohne `search-bundle.json` selbst einzulesen).
+- **Hybrid-Betrieb (Git + Live-Cloud):** Live-Änderungen von Admins werden im Netlify-Blob `_wiki_rules_` als Overlay über der Git-Basis gespeichert (inkl. serverseitigem Audit-Log). Über den Admin-Export können Live-Änderungen jederzeit als Markdown/JSON zurück ins Repo übernommen werden.
+
