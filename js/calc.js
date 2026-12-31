@@ -47,7 +47,11 @@ export function getStatusEffValues(k,sheet=S){
 }
 
 export const cresName=(sheet=S)=>String(sheet.customRes?.name||'').trim()||'Benutzerdefiniert';
-export const makeExtraSec=(idx=1)=>({id:uid(),name:`Ressource ${idx}`,current:3,max:3,color:COL_PRESETS[(idx+5)%COL_PRESETS.length]||'#34d399'});
+export const DEFAULT_SEC_FORMULAS={lp:'(KO + ST) / 5',mlp:'(AU + WK) / 5',ini:'WA - IN',apScaling:'(ST + KO) / 2',mapScaling:'(AU + WK) / 2'};
+export const isApScaling=(sheet=S)=>sheet?.secondary?.apMode==='scaling';
+export const isMapScaling=(sheet=S)=>sheet?.secondary?.mapMode==='scaling';
+export const applySecRound=(val,round='floor')=>round==='ceil'?Math.ceil(val):round==='round'?Math.round(val):Math.floor(val);
+export const makeExtraSec=(idx=1)=>({id:uid(),name:`Ressource ${idx}`,current:3,max:3,mod:0,color:COL_PRESETS[(idx+5)%COL_PRESETS.length]||'#34d399'});
 export const getExtraSecName=ex=>String(ex?.name||'').trim()||'Ressource';
 export const getResLabel=(k,sheet=S)=>{
   const ks=String(k||'');
@@ -221,6 +225,15 @@ export function getPwBuilderToken(it,sortedSkillsOpt=null,M=null,sheet=S){
   if(it.bldMode==='dyn'){
     const spec=buildDynFormulaSpec(it,M||calcActiveMods(sheet),sheet);
     return spec.evalRes.ok?spec.token:'';
+  }
+  if(it.bldMode==='formula'){
+    const tgt=String(it.bldFormTarget||'lp').trim()||'lp';
+    const lbl=getSecFormulaTargetLabel(tgt,sheet);
+    const expr=String(it.bldFormExpr||'').replace(/[\[\]]/g,'').trim();
+    if(!lbl||!expr) return '';
+    const round=['floor','round','ceil'].includes(it.bldFormRound)?it.bldFormRound:'floor';
+    const rSuf=round==='ceil'?' (aufrunden)':round==='round'?' (runden)':'';
+    return `[Formel ${lbl}${rSuf}: ${expr}]`;
   }
   if(it.bldMode==='armor'){
     const rawAmt=String(it.bldArmorAmt??'+1').trim().replace(/−/g,'-');
@@ -430,11 +443,18 @@ export function buildPowerScalingCtx(it,M=null,sheet=S,opts={}){
   };
 }
 let _eqFormulaEvalDepth=0;
+const _secFormulaEvalStack=new Set();
 export function getDynamicVarEntries(M=null,sheet=S,opts={}){
   const mods=M||calcActiveMods(sheet);
   const skipArmor=Boolean(opts?.skipArmorVars)||_eqFormulaEvalDepth>0;
   const ignoreScaling=Boolean(opts?.ignoreScaling);
+  const useBaseAttrs=Boolean(opts?.useBaseAttrs);
   const scalingCtx=opts?.scalingCtx||null;
+  const skipSec=new Set(_secFormulaEvalStack);
+  if(opts?.skipSecKeys){
+    if(opts.skipSecKeys instanceof Set) opts.skipSecKeys.forEach(k=>skipSec.add(k));
+    else if(Array.isArray(opts.skipSecKeys)) opts.skipSecKeys.forEach(k=>skipSec.add(k));
+  }
   const entries=[], seen=new Set();
   const addVar=(name,val,scaling=null)=>{
     const k=String(name||'').trim();
@@ -445,23 +465,48 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
     entries.push({name:k,low,val:Number.isFinite(val)?val:0,scaling});
   };
   ATTRS.forEach(a=>{
-    if(ignoreScaling){
+    if(useBaseAttrs){
+      addVar(a.k,getAttrBase(a.k,sheet),null);
+    }else if(ignoreScaling){
       addVar(a.k,getAttrTot(a.k,mods,sheet),null);
     }else{
       const sc=getScalingAdvForAttr(a.k,mods,sheet,scalingCtx||{});
       addVar(a.k,sc.effVal,sc);
     }
   });
-  addVar('LP-Max',getLpMax(mods,sheet));
-  addVar('LP',getLpMax(mods,sheet));
-  addVar('mLP-Max',getMlpMax(mods,sheet));
-  addVar('mLP',getMlpMax(mods,sheet));
-  addVar('AP-Max',getApMax(mods,sheet));
-  addVar('AP',getApMax(mods,sheet));
-  addVar('mAP-Max',getMapMax(mods,sheet));
-  addVar('mAP',getMapMax(mods,sheet));
-  addVar('Ini',getIniTot(mods,sheet));
-  addVar('Initiative',getIniTot(mods,sheet));
+  const secOk=(sk)=>{
+    if(skipSec.has(sk)) return false;
+    if(skipSec.size>0){
+      const chk=resolveSecFormula(sk,useBaseAttrs?null:mods,sheet,{useBaseAttrs});
+      if(chk&&!chk.ok) return false;
+    }
+    return true;
+  };
+  if(secOk('lp')){
+    const lpV=useBaseAttrs?getLpBase(sheet):getLpMax(mods,sheet);
+    addVar('LP-Max',lpV);
+    addVar('LP',lpV);
+  }
+  if(secOk('mlp')){
+    const mlpV=useBaseAttrs?getMlpBase(sheet):getMlpMax(mods,sheet);
+    addVar('mLP-Max',mlpV);
+    addVar('mLP',mlpV);
+  }
+  if(secOk('ap')){
+    const apV=useBaseAttrs?getApBase(sheet):getApMax(mods,sheet);
+    addVar('AP-Max',apV);
+    addVar('AP',apV);
+  }
+  if(secOk('map')){
+    const mapV=useBaseAttrs?getMapBase(sheet):getMapMax(mods,sheet);
+    addVar('mAP-Max',mapV);
+    addVar('mAP',mapV);
+  }
+  if(secOk('ini')){
+    const iniV=useBaseAttrs?getIniBase(sheet):getIniTot(mods,sheet);
+    addVar('Ini',iniV);
+    addVar('Initiative',iniV);
+  }
   addVar('BSt',getEffBst(mods,sheet));
   addVar('Stufe',toInt(sheet.progression?.level,1));
   addVar('Level',toInt(sheet.progression?.level,1));
@@ -491,11 +536,14 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
     addVar('mRP',mRsTot);
     addVar('mRS',mRsTot);
   }
-  const cn=cresName(sheet), cnMax=getCresMax(mods,sheet);
-  addVar(`${cn}-Max`,cnMax);
-  addVar(cn,cnMax);
+  if(secOk('cres')){
+    const cn=cresName(sheet), cnMax=useBaseAttrs?getCresBase(sheet):getCresMax(mods,sheet);
+    addVar(`${cn}-Max`,cnMax);
+    addVar(cn,cnMax);
+  }
   (sheet.extraSecList||[]).forEach(ex=>{
-    const nm=getExtraSecName(ex), mx=getExtraSecMax(ex,mods,sheet);
+    if(!secOk('ex_'+ex.id)) return;
+    const nm=getExtraSecName(ex), mx=useBaseAttrs?getExtraSecBase(ex,sheet):getExtraSecMax(ex,mods,sheet);
     addVar(`${nm}-Max`,mx);
     addVar(nm,mx);
   });
@@ -1222,6 +1270,154 @@ export function parseRegenModTokens(text){
   }
   return out;
 }
+export const RE_SEC_FORMULA_BR=/\[Formel\s+([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
+export function getSecFormulaTargetLabel(key,sheet=S){
+  const k=String(key||'').trim();
+  if(k==='lp') return 'LP-Max';
+  if(k==='mlp') return 'mLP-Max';
+  if(k==='ini') return 'Initiative';
+  if(k==='ap') return 'AP-Max';
+  if(k==='map') return 'mAP-Max';
+  if(k==='cres') return `${cresName(sheet)}-Max`;
+  if(k.startsWith('ex_')){
+    const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===k);
+    return ex?`${getExtraSecName(ex)}-Max`:'';
+  }
+  return '';
+}
+export function resolveSecFormulaTargetKey(rawTarget,sheet=S){
+  let s=String(rawTarget||'').trim();
+  if(!s) return null;
+  let round='floor';
+  const rm=s.match(/\(([^)]+)\)\s*$/);
+  if(rm){
+    const rl=rm[1].trim().toLowerCase();
+    if(rl==='aufrunden'||rl==='ceil') round='ceil';
+    else if(rl==='kaufmännisch'||rl==='kaufmaennisch'||rl==='runden'||rl==='round') round='round';
+    else if(rl==='abrunden'||rl==='floor') round='floor';
+    s=s.slice(0,rm.index).trim();
+  }
+  const low=s.toLowerCase();
+  if(low==='lp-max'||low==='lp'||low==='lebenspunkte') return {key:'lp',label:'LP-Max',round};
+  if(low==='mlp-max'||low==='mlp'||low==='mentale lebenspunkte') return {key:'mlp',label:'mLP-Max',round};
+  if(low==='ini'||low==='initiative') return {key:'ini',label:'Initiative',round};
+  if(low==='ap-max'||low==='ap'||low==='aktionspunkte') return {key:'ap',label:'AP-Max',round};
+  if(low==='map-max'||low==='map'||low==='mentale aktionspunkte') return {key:'map',label:'mAP-Max',round};
+  const cnLow=cresName(sheet).toLowerCase();
+  if(low===`${cnLow}-max`||low===cnLow||low==='cres') return {key:'cres',label:`${cresName(sheet)}-Max`,round};
+  const ex=(sheet.extraSecList||[]).find(x=>{const xn=getExtraSecName(x).toLowerCase();return low===`${xn}-max`||low===xn||s==='ex_'+x.id;});
+  if(ex) return {key:'ex_'+ex.id,label:`${getExtraSecName(ex)}-Max`,round};
+  return null;
+}
+export function parseSecFormulaTokens(text,sheet=S){
+  const src=maskDynFormulas(stripHtml(text));
+  const out=[];
+  let m;
+  RE_SEC_FORMULA_BR.lastIndex=0;
+  while((m=RE_SEC_FORMULA_BR.exec(src))!==null){
+    const tgt=resolveSecFormulaTargetKey(m[1],sheet);
+    const expr=String(m[2]||'').trim();
+    if(!tgt||!expr) continue;
+    out.push({
+      raw:m[0],
+      targetKey:tgt.key,
+      targetLabel:tgt.label,
+      expr,
+      round:tgt.round,
+      idx:m.index,
+      len:m[0].length,
+      isBracket:true,
+      chipType:'formula'
+    });
+  }
+  return out;
+}
+function getSecFormulaFallbackVal(key,mods,sheet,useBaseAttrs){
+  const attr=ak=>useBaseAttrs?getAttrBase(ak,sheet):getAttrTot(ak,mods,sheet);
+  if(key==='lp') return Math.floor((attr('KO')+attr('ST'))/5);
+  if(key==='mlp') return Math.floor((attr('AU')+attr('WK'))/5);
+  if(key==='ini') return attr('WA')-attr('IN');
+  if(key==='ap') return isApScaling(sheet)?Math.floor((attr('ST')+attr('KO'))/2):toInt(sheet?.secondary?.apMax,3);
+  if(key==='map') return isMapScaling(sheet)?Math.floor((attr('AU')+attr('WK'))/2):toInt(sheet?.secondary?.mapMax,3);
+  if(key==='cres') return toInt(sheet?.customRes?.max,3);
+  if(String(key).startsWith('ex_')){
+    const ex=(sheet?.extraSecList||[]).find(x=>'ex_'+x.id===key);
+    return toInt(ex?.max,3);
+  }
+  return 0;
+}
+export function resolveSecFormula(key,M=null,sheet=S,opts={}){
+  const target=sheet||S;
+  const k=String(key||'').trim();
+  const useBaseAttrs=Boolean(opts?.useBaseAttrs);
+  const manEntry=target.secFormulas?.[k];
+  const hasMan=Boolean(manEntry&&typeof manEntry==='object'&&String(manEntry.expr||'').trim());
+  const mods=M||(hasMan?null:calcActiveMods(target));
+  const pwEntry=(!useBaseAttrs&&!hasMan&&mods?.secFormulas?.[k])?mods.secFormulas[k]:null;
+  let expr='', round='floor', source='default', srcName='';
+  if(hasMan){
+    expr=String(manEntry.expr).trim();
+    round=['floor','round','ceil'].includes(manEntry.round)?manEntry.round:'floor';
+    source='manual';
+  }else if(pwEntry){
+    expr=String(pwEntry.expr||'').trim();
+    round=['floor','round','ceil'].includes(pwEntry.round)?pwEntry.round:'floor';
+    source='power';
+    srcName=String(pwEntry.srcName||'').trim();
+  }else if(k==='lp'){
+    expr=DEFAULT_SEC_FORMULAS.lp;
+  }else if(k==='mlp'){
+    expr=DEFAULT_SEC_FORMULAS.mlp;
+  }else if(k==='ini'){
+    expr=DEFAULT_SEC_FORMULAS.ini;
+  }else if(k==='ap'&&isApScaling(target)){
+    expr=DEFAULT_SEC_FORMULAS.apScaling;
+  }else if(k==='map'&&isMapScaling(target)){
+    expr=DEFAULT_SEC_FORMULAS.mapScaling;
+  }else{
+    return null;
+  }
+  const evalMods=mods||calcActiveMods(target);
+  if(_secFormulaEvalStack.has(k)){
+    const fb=getSecFormulaFallbackVal(k,evalMods,target,useBaseAttrs);
+    return {ok:false,error:'Rekursive Formel (Zyklus erkannt)',value:fb,rawValue:fb,expr,round,source,srcName,breakdown:''};
+  }
+  const nextSkip=new Set(_secFormulaEvalStack);
+  nextSkip.add(k);
+  let ev;
+  _secFormulaEvalStack.add(k);
+  try{
+    ev=evalDynamicFormula(expr,evalMods,target,{ignoreScaling:true,useBaseAttrs,skipSecKeys:nextSkip});
+  }finally{
+    _secFormulaEvalStack.delete(k);
+  }
+  if(!ev||!ev.ok||!Number.isFinite(ev.value)){
+    const fb=getSecFormulaFallbackVal(k,evalMods,target,useBaseAttrs);
+    return {ok:false,error:ev?.error||'Ungültige Formel',value:fb,rawValue:fb,expr,round,source,srcName,breakdown:''};
+  }
+  return {ok:true,error:'',value:applySecRound(ev.value,round),rawValue:ev.value,expr,round,source,srcName,breakdown:ev.breakdown||''};
+}
+export function previewSecFormula(key,expr,round='floor',M=null,sheet=S){
+  const target=sheet||S;
+  const k=String(key||'').trim();
+  const cleanExpr=String(expr||'').trim();
+  const r=['floor','round','ceil'].includes(round)?round:'floor';
+  if(!cleanExpr) return {ok:false,error:'Bitte eine Formel eingeben',value:null,rawValue:null,expr:'',round:r,breakdown:''};
+  const mods=M||calcActiveMods(target);
+  const nextSkip=new Set(_secFormulaEvalStack);
+  if(k) nextSkip.add(k);
+  let ev;
+  if(k) _secFormulaEvalStack.add(k);
+  try{
+    ev=evalDynamicFormula(cleanExpr,mods,target,{ignoreScaling:true,useBaseAttrs:false,skipSecKeys:nextSkip});
+  }finally{
+    if(k) _secFormulaEvalStack.delete(k);
+  }
+  if(!ev||!ev.ok||!Number.isFinite(ev.value)){
+    return {ok:false,error:ev?.error||'Ungültige Formel',value:null,rawValue:null,expr:cleanExpr,round:r,breakdown:''};
+  }
+  return {ok:true,error:'',value:applySecRound(ev.value,r),rawValue:ev.value,expr:cleanExpr,round:r,breakdown:ev.breakdown||''};
+}
 export function getAllParsedEffectChips(text,sheet=S){
   const stToks=parseStatusTokens(text);
   const sitToks=parseSitTokens(text,sheet).map(t=>({...t,chipType:'sit'}));
@@ -1229,10 +1425,11 @@ export function getAllParsedEffectChips(text,sheet=S){
   const arToks=parseZoneArmorTokens(text).map(t=>({...t,chipType:'armor'}));
   const dmgToks=parseDamageBonusTokens(text);
   const regToks=parseRegenModTokens(text);
-  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||scaleToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx)||dmgToks.some(k=>s<k.idx+k.len&&e>k.idx)||regToks.some(k=>s<k.idx+k.len&&e>k.idx);
+  const formToks=parseSecFormulaTokens(text,sheet);
+  const overlapsSpecial=(s,e)=>stToks.some(k=>s<k.idx+k.len&&e>k.idx)||sitToks.some(k=>s<k.idx+k.len&&e>k.idx)||scaleToks.some(k=>s<k.idx+k.len&&e>k.idx)||arToks.some(k=>s<k.idx+k.len&&e>k.idx)||dmgToks.some(k=>s<k.idx+k.len&&e>k.idx)||regToks.some(k=>s<k.idx+k.len&&e>k.idx)||formToks.some(k=>s<k.idx+k.len&&e>k.idx);
   const ad=parseAdvDisTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)).map(t=>({...t,chipType:t.kind==='dis'?'dis':'adv'}));
   const st=parseEffectTokens(text,sheet).filter(t=>!overlapsSpecial(t.idx,t.idx+t.len)&&!ad.some(a=>t.idx<a.idx+a.len&&t.idx+t.len>a.idx)).map(t=>({...t,chipType:'stat'}));
-  return [...st,...ad,...scaleToks,...sitToks,...arToks,...dmgToks,...regToks,...stToks].sort((a,b)=>a.idx-b.idx);
+  return [...st,...ad,...scaleToks,...sitToks,...arToks,...dmgToks,...regToks,...formToks,...stToks].sort((a,b)=>a.idx-b.idx);
 }
 let _modsCacheMap=new WeakMap(), _modsCacheQueued=false;
 export function invalidateModsCache(sheet=null){
@@ -1244,7 +1441,7 @@ export function calcActiveMods(sheet=S){
   const cached=_modsCacheMap.get(target);
   if(cached) return cached;
   const keys=['ST','KO','PR','GW','WA','IN','AU','WK','lpMax','mlpMax','lpRegen','mlpRegen','ini','apMax','mapMax','cresMax','spMod','woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy','bst','moveBase','armor','mentalArmor','testTh','critHit','critAll'];
-  const M={src:{},extraSec:{},advDis:[],scaleAdvDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],powerDmgOut:[],lpRegenMult:1,mlpRegenMult:1,lpRegenSet:null,mlpRegenSet:null,lpRegenOps:[],mlpRegenOps:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
+  const M={src:{},extraSec:{},secFormulas:{},advDis:[],scaleAdvDis:[],crits:[],customSit:[],zoneArmor:[],rollTwice:[],statusDmgOut:[],statusDmgIn:[],powerDmgOut:[],lpRegenMult:1,mlpRegenMult:1,lpRegenSet:null,mlpRegenSet:null,lpRegenOps:[],mlpRegenOps:[],statusRollMod:[],blockRestLp:[],blockRestMlp:[]}; keys.forEach(k=>{M[k]=0;M.src[k]=[];});
   (target.extraSecList||[]).forEach(x=>{M.extraSec[x.id]=0;M.src['ex_'+x.id]=[];});
   const add=(k,v,it,isAug)=>{if(!v)return;M[k]+=v;const nm=String(it.name||'').trim()||(isAug?'Unbenanntes Augment':'Unbenannte Kraft');M.src[k].push({val:v,name:nm,kind:isAug?'Augment':'Kraft'});};
   const cnLow=cresName(target).toLowerCase();
@@ -1285,8 +1482,12 @@ export function calcActiveMods(sheet=S){
       if(rt.target==='lp'||rt.target==='both') applyTo('lpRegen');
       if(rt.target==='mlp'||rt.target==='both') applyTo('mlpRegen');
     });
+    const formToks=parseSecFormulaTokens(it.effects,target);
+    formToks.forEach(ft=>{
+      M.secFormulas[ft.targetKey]={expr:ft.expr,round:ft.round,srcName:srcNm,srcKind:srcKd,raw:ft.raw};
+    });
     parseAdvDisTokens(it.effects,target).forEach(ad=>{if(ad.val)M.advDis.push({...ad,srcName:srcNm,srcKind:srcKd});});
-    const specialSpans=[...scaleToks,...arToks,...dmgToks,...regToks];
+    const specialSpans=[...scaleToks,...arToks,...dmgToks,...regToks,...formToks];
     parseEffectTokens(it.effects,target).filter(tk=>!specialSpans.some(a=>tk.idx<a.idx+a.len&&tk.idx+tk.len>a.idx)).forEach(({val,name})=>{
       const nl=name.toLowerCase(), nu=name.toUpperCase();
       if(M[nu]!==undefined&&nu.length===2) add(nu,val,it,isAug);
@@ -1362,7 +1563,7 @@ export function calcActiveMods(sheet=S){
     }
     M.advDis.push({raw:`+${n} ${fx.adv.kind==='dis'?'Nachteil':'Vorteil'} (${label})`,val:n,kind:fx.adv.kind==='dis'?'dis':'adv',scope,attrKey:fx.adv.attrKey||'',skillId:fx.adv.skillId||'',skillName:fx.adv.skillName||'',label,srcName:fx.name||'Effekt',srcKind:'Aktiver Effekt'});
   });
-  M.statusLp=0; M.statusMlp=0;
+  M.statusLp=0; M.statusMlp=0; M.exhaustionLp=0; M.fatigueMlp=0;
   STATUS_DEFS.forEach(def=>{
     const v=getStatusEffValues(def.k,target);
     if(!v.active) return;
@@ -1375,6 +1576,14 @@ export function calcActiveMods(sheet=S){
       }else if(def.statKey==='mlp'){
         M.mlpMax+=v.effStat;
         M.statusMlp+=v.effStat;
+        M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='lpMaxCap'){
+        M.lpMax+=v.effStat;
+        if(v.effStat<0) M.exhaustionLp+=Math.abs(v.effStat);
+        M.src.lpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
+      }else if(def.statKey==='mlpMaxCap'){
+        M.mlpMax+=v.effStat;
+        if(v.effStat<0) M.fatigueMlp+=Math.abs(v.effStat);
         M.src.mlpMax.push({val:v.effStat,name:srcNm,kind:'Statuseffekt'});
       }else if(def.statKey==='dmgInPhys'){
         M.statusDmgIn.push({val:v.effStat,pool:'lp',dmgTypes:'',srcName:srcNm,icon:v.effStat<0?'🛡️':'💥',statusKey:def.k});
@@ -2478,13 +2687,21 @@ export function buildAttrTip(k,M=null,sheet=S){
 }
 export function buildSecTip(key,M=null,sheet=S){
   const mods=M||calcActiveMods(sheet);
+  const fmtRoundSym=(expr,r)=>r==='ceil'?`⌈${expr}⌉`:r==='round'?`round(${expr})`:`⌊${expr}⌋`;
+  const fmtFormulaLine=(rf,signIt=false)=>{
+    const srcLbl=rf.source==='manual'?'Eigene Formel':rf.source==='power'?`Formel (${rf.srcName||'Kraft/Augment'})`:'Basis';
+    const valTxt=signIt?fmtSign(rf.value):String(rf.value);
+    const errLine=!rf.ok?`\n• ⚠️ Formel-Fehler: ${rf.error} (Fallback aktiv)`:'';
+    const brLine=rf.ok&&rf.breakdown?` [${rf.breakdown}]`:'';
+    return `• ${srcLbl} ${fmtRoundSym(rf.expr,rf.round)}: ${valTxt}${brLine}${errLine}`;
+  };
   if(key==='lp'){
-    const ko=getAttrTot('KO',mods,sheet),st=getAttrTot('ST',mods,sheet),base=Math.floor((ko+st)/5),mod=toInt(sheet.secondary.lpMod),tot=getLpMax(mods,sheet),sl=fmtSrcLines(mods,'lpMax');
-    return `LP-Max Gesamt: ${tot}\n• Basis ⌊(KO ${ko} + ST ${st}) / 5⌋: ${base}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('lp',mods,sheet)}`;
+    const rf=resolveSecFormula('lp',mods,sheet),mod=toInt(sheet.secondary.lpMod),tot=getLpMax(mods,sheet),sl=fmtSrcLines(mods,'lpMax');
+    return `LP-Max Gesamt: ${tot}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('lp',mods,sheet)}`;
   }
   if(key==='mlp'){
-    const au=getAttrTot('AU',mods,sheet),wk=getAttrTot('WK',mods,sheet),base=Math.floor((au+wk)/5),mod=toInt(sheet.secondary.mlpMod),tot=getMlpMax(mods,sheet),sl=fmtSrcLines(mods,'mlpMax');
-    return `mLP-Max Gesamt: ${tot}\n• Basis ⌊(AU ${au} + WK ${wk}) / 5⌋: ${base}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('mlp',mods,sheet)}`;
+    const rf=resolveSecFormula('mlp',mods,sheet),mod=toInt(sheet.secondary.mlpMod),tot=getMlpMax(mods,sheet),sl=fmtSrcLines(mods,'mlpMax');
+    return `mLP-Max Gesamt: ${tot}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('mlp',mods,sheet)}`;
   }
   if(key==='lpRegen'){
     const auto=getLpRegenAuto(mods,sheet),tot=getLpRegen(mods,sheet),ovr=hasLpRegenOvr(sheet),sl=fmtSrcLines(mods,'lpRegen');
@@ -2497,24 +2714,49 @@ export function buildSecTip(key,M=null,sheet=S){
     return `mLP-Regenerationsrate: ${tot} (Erholsame Rast: +${tot} mLP)\n• Basiswert: ${MLP_REGEN_BASE}${sl?`\n${sl}`:''}${ops?`\n${ops}`:''}${ovr?`\n• Manueller Overwrite aktiv (Automatisch: ${auto})`:''}`;
   }
   if(key==='ini'){
-    const wa=getAttrTot('WA',mods,sheet),inV=getAttrTot('IN',mods,sheet),base=wa-inV,mod=toInt(sheet.secondary.iniMod),tot=getIniTot(mods,sheet),sl=fmtSrcLines(mods,'ini');
-    return `Initiative Gesamt: ${fmtSign(tot)}\n• Basis (WA ${wa} − IN ${inV}): ${fmtSign(base)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}`;
+    const rf=resolveSecFormula('ini',mods,sheet),mod=toInt(sheet.secondary.iniMod),tot=getIniTot(mods,sheet),sl=fmtSrcLines(mods,'ini');
+    return `Initiative Gesamt: ${fmtSign(tot)}\n${fmtFormulaLine(rf,true)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}`;
   }
   if(key==='ap'){
-    const base=toInt(sheet.secondary.apMax,3),tot=base+mods.apMax,sl=fmtSrcLines(mods,'apMax');
-    return `AP-Max Gesamt: ${tot}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine('ap',mods,sheet)}`;
+    const scaling=isApScaling(sheet),rf=resolveSecFormula('ap',mods,sheet),tot=getApMax(mods,sheet),sl=fmtSrcLines(mods,'apMax');
+    const modeLine=`• Modus: ${scaling?'Attributsabhängig / Skalierend (Überzug auf LP möglich)':'Statisch'}`;
+    if(rf){
+      const mod=toInt(sheet.secondary.apMod,0);
+      return `AP-Max Gesamt: ${tot}\n${modeLine}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('ap',mods,sheet)}`;
+    }
+    const base=toInt(sheet.secondary.apMax,3);
+    return `AP-Max Gesamt: ${tot}\n${modeLine}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine('ap',mods,sheet)}`;
   }
   if(key==='map'){
-    const base=toInt(sheet.secondary.mapMax,3),tot=base+mods.mapMax,sl=fmtSrcLines(mods,'mapMax');
-    return `mAP-Max Gesamt: ${tot}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine('map',mods,sheet)}`;
+    const scaling=isMapScaling(sheet),rf=resolveSecFormula('map',mods,sheet),tot=getMapMax(mods,sheet),sl=fmtSrcLines(mods,'mapMax');
+    const modeLine=`• Modus: ${scaling?'Attributsabhängig / Skalierend (Überzug auf mLP möglich)':'Statisch'}`;
+    if(rf){
+      const mod=toInt(sheet.secondary.mapMod,0);
+      return `mAP-Max Gesamt: ${tot}\n${modeLine}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('map',mods,sheet)}`;
+    }
+    const base=toInt(sheet.secondary.mapMax,3);
+    return `mAP-Max Gesamt: ${tot}\n${modeLine}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine('map',mods,sheet)}`;
   }
   if(key==='cres'){
-    const cn=cresName(sheet),base=toInt(sheet.customRes.max,3),tot=getCresMax(mods,sheet),sl=fmtSrcLines(mods,'cresMax');
+    const cn=cresName(sheet),rf=resolveSecFormula('cres',mods,sheet),tot=getCresMax(mods,sheet),sl=fmtSrcLines(mods,'cresMax');
+    if(rf){
+      const mod=toInt(sheet.customRes?.mod,0);
+      return `${cn}-Max Gesamt: ${tot}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine('cres',mods,sheet)}`;
+    }
+    const base=toInt(sheet.customRes.max,3);
     return `${cn}-Max Gesamt: ${tot}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine('cres',mods,sheet)}`;
   }
   if(String(key||'').startsWith('ex_')){
     const ex=(sheet.extraSecList||[]).find(x=>'ex_'+x.id===key);
-    if(ex){const nm=getExtraSecName(ex),base=getExtraSecBase(ex),tot=getExtraSecMax(ex,mods,sheet),sl=fmtSrcLines(mods,key);return `${nm}-Max Gesamt: ${tot}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine(key,mods,sheet)}`;}
+    if(ex){
+      const nm=getExtraSecName(ex),rf=resolveSecFormula(key,mods,sheet),tot=getExtraSecMax(ex,mods,sheet),sl=fmtSrcLines(mods,key);
+      if(rf){
+        const mod=toInt(ex.mod,0);
+        return `${nm}-Max Gesamt: ${tot}\n${fmtFormulaLine(rf)}${mod?`\n• Manuelles Mod: ${fmtSign(mod)}`:''}${sl?`\n${sl}`:''}${fmtReservedTipLine(key,mods,sheet)}`;
+      }
+      const base=getExtraSecBase(ex,sheet);
+      return `${nm}-Max Gesamt: ${tot}\n• Basis-Maximum: ${base}${sl?`\n${sl}`:''}${fmtReservedTipLine(key,mods,sheet)}`;
+    }
   }
   if(key==='bst'){
     const auto=getBstAuto(sheet),base=getBstBase(sheet),tot=getEffBst(mods,sheet),ovr=hasBstOvr(sheet),sl=fmtSrcLines(mods,'bst');
@@ -3367,10 +3609,10 @@ export function getTrCost(k,i,sheet=S,attrsObj=null){
 }
 export const getAttrBase=(k,sheet=S)=>{const a=sheet.attributes[k];return toInt(a.vw)+toInt(a.pot)+getTrBonus(k,sheet)+toInt(a.mod);};
 export const getAttrTot=(k,M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrBase(k,sheet)+(mods[k]||0);};
-export const getLpBase=(sheet=S)=>Math.floor((getAttrBase('KO',sheet)+getAttrBase('ST',sheet))/5)+toInt(sheet.secondary.lpMod);
-export const getLpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.floor((getAttrTot('KO',mods,sheet)+getAttrTot('ST',mods,sheet))/5)+toInt(sheet.secondary.lpMod)+mods.lpMax;};
-export const getMlpBase=(sheet=S)=>Math.floor((getAttrBase('AU',sheet)+getAttrBase('WK',sheet))/5)+toInt(sheet.secondary.mlpMod);
-export const getMlpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.floor((getAttrTot('AU',mods,sheet)+getAttrTot('WK',mods,sheet))/5)+toInt(sheet.secondary.mlpMod)+mods.mlpMax;};
+export const getLpBase=(sheet=S)=>Math.max(0,resolveSecFormula('lp',null,sheet,{useBaseAttrs:true}).value+toInt(sheet.secondary.lpMod));
+export const getLpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.max(0,resolveSecFormula('lp',mods,sheet).value+toInt(sheet.secondary.lpMod)+mods.lpMax);};
+export const getMlpBase=(sheet=S)=>Math.max(0,resolveSecFormula('mlp',null,sheet,{useBaseAttrs:true}).value+toInt(sheet.secondary.mlpMod));
+export const getMlpMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return Math.max(0,resolveSecFormula('mlp',mods,sheet).value+toInt(sheet.secondary.mlpMod)+mods.mlpMax);};
 export const getLpRegenAuto=(M=null,sheet=S)=>{
   const mods=M||calcActiveMods(sheet);
   if(mods.lpRegenSet!==null&&mods.lpRegenSet!==undefined) return Math.max(0,toInt(mods.lpRegenSet,0));
@@ -3422,6 +3664,19 @@ export function performFullRest(opts = {}){
   const blockMlpByStatus=Array.isArray(preM.blockRestMlp)&&preM.blockRestMlp.length>0?preM.blockRestMlp:[];
   if(S.burned&&typeof S.burned==='object') S.burned={};
   if(S.burnedWhy&&typeof S.burnedWhy==='object') S.burnedWhy={};
+  let exhCleared=0, fatCleared=0;
+  if(S.statusEffects?.erschoepfung?.active){
+    exhCleared=Math.max(1,toInt(S.statusEffects.erschoepfung.stacks,1));
+    S.statusEffects.erschoepfung.active=false;
+    S.statusEffects.erschoepfung.stacks=1;
+    S.statusEffects.erschoepfung.statOvr='';
+  }
+  if(S.statusEffects?.ermuedung?.active){
+    fatCleared=Math.max(1,toInt(S.statusEffects.ermuedung.stacks,1));
+    S.statusEffects.ermuedung.active=false;
+    S.statusEffects.ermuedung.stacks=1;
+    S.statusEffects.ermuedung.statOvr='';
+  }
   invalidateModsCache(S);
   const M=calcActiveMods(), lpRegBase=getLpRegen(M), mlpRegBase=getMlpRegen(M);
   const hasUnruhe=Boolean(S.statusEffects?.unruhe?.active);
@@ -3495,6 +3750,10 @@ export function performFullRest(opts = {}){
   if(endedBefore.length) fxParts.push(`vor Rast beendet: ${endedBefore.join(', ')}`);
   if(endedAfter.length) fxParts.push(`nach Rast beendet: ${endedAfter.join(', ')}`);
   const fxTxt=fxParts.length?` • ⏱ ${fxParts.join(' | ')}`:'';
+  const exhParts=[];
+  if(exhCleared>0) exhParts.push(`Erschöpfung (${exhCleared}×)`);
+  if(fatCleared>0) exhParts.push(`Ermüdung (${fatCleared}×)`);
+  const exhTxt=exhParts.length?` • ${exhParts.join(' & ')} freigegeben`:'';
   const unruheStatusTxt=unruheStacksAfter>0
     ?`Unruhe ${unruheStacksBefore}× → ${unruheStacksAfter}×`
     :`Unruhe (${unruheStacksBefore}×) vollständig abgebaut`;
@@ -3512,25 +3771,25 @@ export function performFullRest(opts = {}){
     :(blockMlpByStatus.length
       ?`keine mLP-Regeneration (${blockMlpByStatus.join(', ')}; ${S.secondary.mlpCurrent}/${mlpCap})${getroestetTxt}`
       :`+${mlpHeal} mLP (${mlpReg}${getroestetApplied?' · 2× Getröstet':''} → ${S.secondary.mlpCurrent}/${mlpCap}${mlpInfo.reserved?` von ${mlpInfo.fullMax}`:''})${getroestetTxt}`);
-  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${resTxt}${fxTxt}.`);
+  logChron(`🌙 Erholsame Rast: ${lpLogPart}, ${mlpLogPart} sowie AP/mAP und ausgebrannte Ressourcen wiederhergestellt${exhTxt}${resTxt}${fxTxt}.`);
   if(!opts?.silent){
     save(); hooks.renderHeader?.(); hooks.renderMain?.();
     toast(hasUnruhe
-      ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`
-      :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${resTxt}${fxTxt}!`);
+      ?`🌙 Erholsame Rast (${unruheStatusTxt}): LP (${S.secondary.lpCurrent}/${lpCap}), −2 mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${exhTxt}${resTxt}${fxTxt}!`
+      :`🌙 Erholsame Rast: LP (${S.secondary.lpCurrent}/${lpCap}), mLP (${S.secondary.mlpCurrent}/${mlpCap}) & AP/mAP wiederhergestellt${exhTxt}${resTxt}${fxTxt}!`);
   }
-  return { endedBefore, endedAfter, gepflegtApplied, getroestetApplied, lpHeal, mlpHeal };
+  return { endedBefore, endedAfter, gepflegtApplied, getroestetApplied, lpHeal, mlpHeal, exhCleared, fatCleared };
 }
-export const getIniBase=(sheet=S)=>getAttrBase('WA',sheet)-getAttrBase('IN',sheet)+toInt(sheet.secondary.iniMod);
-export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getAttrTot('WA',mods,sheet)-getAttrTot('IN',mods,sheet)+toInt(sheet.secondary.iniMod)+mods.ini;};
-export const getApBase=(sheet=S)=>toInt(sheet.secondary.apMax,3);
-export const getApMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getApBase(sheet)+mods.apMax;};
-export const getMapBase=(sheet=S)=>toInt(sheet.secondary.mapMax,3);
-export const getMapMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getMapBase(sheet)+mods.mapMax;};
-export const getCresBase=(sheet=S)=>toInt(sheet.customRes.max,3);
-export const getCresMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getCresBase(sheet)+mods.cresMax;};
-export const getExtraSecBase=ex=>toInt(ex?.max,3);
-export const getExtraSecMax=(ex,M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return getExtraSecBase(ex)+(mods.extraSec?.[ex?.id]||0);};
+export const getIniBase=(sheet=S)=>resolveSecFormula('ini',null,sheet,{useBaseAttrs:true}).value+toInt(sheet.secondary.iniMod);
+export const getIniTot=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);return resolveSecFormula('ini',mods,sheet).value+toInt(sheet.secondary.iniMod)+mods.ini;};
+export const getApBase=(sheet=S)=>{const rf=resolveSecFormula('ap',null,sheet,{useBaseAttrs:true});return rf?Math.max(0,rf.value+toInt(sheet.secondary.apMod,0)):toInt(sheet.secondary.apMax,3);};
+export const getApMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);const rf=resolveSecFormula('ap',mods,sheet);return rf?Math.max(0,rf.value+toInt(sheet.secondary.apMod,0)+mods.apMax):Math.max(0,toInt(sheet.secondary.apMax,3)+mods.apMax);};
+export const getMapBase=(sheet=S)=>{const rf=resolveSecFormula('map',null,sheet,{useBaseAttrs:true});return rf?Math.max(0,rf.value+toInt(sheet.secondary.mapMod,0)):toInt(sheet.secondary.mapMax,3);};
+export const getMapMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);const rf=resolveSecFormula('map',mods,sheet);return rf?Math.max(0,rf.value+toInt(sheet.secondary.mapMod,0)+mods.mapMax):Math.max(0,toInt(sheet.secondary.mapMax,3)+mods.mapMax);};
+export const getCresBase=(sheet=S)=>{const rf=resolveSecFormula('cres',null,sheet,{useBaseAttrs:true});return rf?Math.max(0,rf.value+toInt(sheet.customRes?.mod,0)):toInt(sheet.customRes.max,3);};
+export const getCresMax=(M=null,sheet=S)=>{const mods=M||calcActiveMods(sheet);const rf=resolveSecFormula('cres',mods,sheet);return rf?Math.max(0,rf.value+toInt(sheet.customRes?.mod,0)+mods.cresMax):Math.max(0,toInt(sheet.customRes.max,3)+mods.cresMax);};
+export const getExtraSecBase=(ex,sheet=S)=>{const rf=ex?resolveSecFormula('ex_'+ex.id,null,sheet,{useBaseAttrs:true}):null;return rf?Math.max(0,rf.value+toInt(ex?.mod,0)):toInt(ex?.max,3);};
+export const getExtraSecMax=(ex,M=null,sheet=S)=>{if(!ex)return 0;const mods=M||calcActiveMods(sheet);const rf=resolveSecFormula('ex_'+ex.id,mods,sheet);return rf?Math.max(0,rf.value+toInt(ex?.mod,0)+(mods.extraSec?.[ex?.id]||0)):Math.max(0,toInt(ex?.max,3)+(mods.extraSec?.[ex?.id]||0));};
 export const getBstAuto=(sheet=S)=>Math.max(0,Math.floor(toFlt(sheet.movements?.[0]?.base,5)/5));
 export const hasBstOvr=(sheet=S)=>sheet.bstOvr!==undefined&&sheet.bstOvr!==null&&String(sheet.bstOvr).trim()!=='';
 export const getBstBase=(sheet=S)=>hasBstOvr(sheet)?toInt(sheet.bstOvr,getBstAuto(sheet)):getBstAuto(sheet);
@@ -3539,21 +3798,27 @@ export function withPoolSync(fn){
   const M1=calcActiveMods(),oL=getLpMax(M1),oM=getMlpMax(M1),oA=getApMax(M1),oMA=getMapMax(M1),oC=getCresMax(M1);
   const oLc=getEffectivePoolCap('lp',M1).effMax,oMc=getEffectivePoolCap('mlp',M1).effMax,oAc=getEffectivePoolCap('ap',M1).effMax,oMAc=getEffectivePoolCap('map',M1).effMax,oCc=getEffectivePoolCap('cres',M1).effMax;
   const oStLp=M1.statusLp||0,oStMlp=M1.statusMlp||0;
+  const oExhLp=M1.exhaustionLp||0,oFatMlp=M1.fatigueMlp||0;
   const oEx={}, oExc={}; (S.extraSecList||[]).forEach(x=>{oEx[x.id]=getExtraSecMax(x,M1);oExc[x.id]=getEffectivePoolCap('ex_'+x.id,M1).effMax;});
   fn();
   invalidateModsCache(S);
   const M2=calcActiveMods();
   const capLp=getEffectivePoolCap('lp',M2), capMlp=getEffectivePoolCap('mlp',M2), capAp=getEffectivePoolCap('ap',M2), capMap=getEffectivePoolCap('map',M2), capCres=getEffectivePoolCap('cres',M2);
   const dStLp=(M2.statusLp||0)-oStLp, dStMlp=(M2.statusMlp||0)-oStMlp;
+  const dExhLp=(M2.exhaustionLp||0)-oExhLp, dFatMlp=(M2.fatigueMlp||0)-oFatMlp;
   if(dStLp!==0){
     const nxt=toInt(S.secondary.lpCurrent)+dStLp;
     S.secondary.lpCurrent=capLp.reserved>0?Math.min(nxt,capLp.effMax):nxt;
+  }else if(dExhLp!==0){
+    if(dExhLp>0 && toInt(S.secondary.lpCurrent,0)>capLp.effMax) S.secondary.lpCurrent=capLp.effMax;
   }else if(S.secondary.lpCurrent===oL||S.secondary.lpCurrent===oLc){
     S.secondary.lpCurrent=capLp.reserved>0?capLp.effMax:getLpMax(M2);
   }
   if(dStMlp!==0){
     const nxt=toInt(S.secondary.mlpCurrent)+dStMlp;
     S.secondary.mlpCurrent=capMlp.reserved>0?Math.min(nxt,capMlp.effMax):nxt;
+  }else if(dFatMlp!==0){
+    if(dFatMlp>0 && toInt(S.secondary.mlpCurrent,0)>capMlp.effMax) S.secondary.mlpCurrent=capMlp.effMax;
   }else if(S.secondary.mlpCurrent===oM||S.secondary.mlpCurrent===oMc){
     S.secondary.mlpCurrent=capMlp.reserved>0?capMlp.effMax:getMlpMax(M2);
   }

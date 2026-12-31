@@ -1582,11 +1582,17 @@ export function tplLobbyScreen(){
                 </div>
                 <div class="min-w-0">
                   <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">${UI.authMode==='register'?'PASSWORT (MIND. 8 ZEICHEN)':'PASSWORT'}</label>
-                  <input id="inpLobbyPass" type="password" autocomplete="${UI.authMode==='register'?'new-password':'current-password'}" enterkeyhint="${UI.authMode==='register'?'next':'go'}" placeholder="${UI.authMode==='register'?'Mind. 8 Zeichen...':'Passwort...'}" class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                  <div class="st-pass-wrap">
+                    <input id="inpLobbyPass" type="password" autocomplete="${UI.authMode==='register'?'new-password':'current-password'}" enterkeyhint="${UI.authMode==='register'?'next':'go'}" placeholder="${UI.authMode==='register'?'Mind. 8 Zeichen...':'Passwort...'}" class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                    <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+                  </div>
                 </div>
                 ${UI.authMode==='register'?`<div class="min-w-0">
                   <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">WIEDERHOLEN</label>
-                  <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${CLOUD.inviteRequired!==false&&CLOUD.hasAnyUsers!==false?'next':'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                  <div class="st-pass-wrap">
+                    <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${CLOUD.inviteRequired!==false&&CLOUD.hasAnyUsers!==false?'next':'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-2.5 text-xs sm:text-sm font-semibold"/>
+                    <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+                  </div>
                 </div>`:''}
                 ${UI.authMode==='register'&&CLOUD.inviteRequired!==false&&CLOUD.hasAnyUsers!==false?`<div class="min-w-0">
                   <label for="inpLobbyInvite" class="block text-[10px] font-bold t-mut mb-1">EINLADUNGSCODE</label>
@@ -1623,12 +1629,13 @@ export function tplLobbyScreen(){
         const styleParts=[];
         if(isHex(c.bgColor)) styleParts.push(`border-color:color-mix(in srgb,${c.bgColor} ${isAct?'80%':'42%'},var(--bdr))`,isAct?`background:color-mix(in srgb,${c.bgColor} 22%,var(--surf2))`:'');
         const titleStyle=isHex(c.color)?`style="color:${esc(c.color)}"`:'';
-        return `<a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.isAdmin?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${styleParts.filter(Boolean).length?`style="${styleParts.filter(Boolean).join(';')}"`:''} data-tip="${esc(label)} (${cCnt})" class="st-camp-pill${isAct?' is-active':''}">
+        return `<a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.currentUser?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${styleParts.filter(Boolean).length?`style="${styleParts.filter(Boolean).join(';')}"`:''} data-tip="${esc(label)} (${cCnt}) — Ziehen für eigene Reihenfolge" class="st-camp-pill${isAct?' is-active':''}">
           ${c.img?`<img src="${esc(c.img)}" alt="" class="w-4 h-4 rounded object-cover shrink-0"/>`:(isDef?icon('globe','w-3.5 h-3.5'):`<span class="sb-camp-dot" ${dotCol?`style="--camp-c:${esc(dotCol)}"`:''} aria-hidden="true"></span>`)}
           <span class="truncate max-w-[180px]" ${titleStyle}>${esc(label)}</span>
           <span class="st-camp-pill-cnt">${cCnt}</span>
         </a>`;
       }).join('')}
+      ${CLOUD.currentUser&&visibleCampaigns.length>1?`<button type="button" data-action="open-camp-sort" aria-label="Kampagnen persönlich sortieren" data-tip="Eigene Kampagnen-Reihenfolge festlegen (gilt nur für dich)" class="st-camp-pill !border-dashed">${icon('sliders','w-3.5 h-3.5')}<span class="hidden sm:inline">Sortieren</span></button>`:''}
       ${CLOUD.isAdmin?`<button type="button" data-action="camp-new-open" class="st-camp-pill !border-dashed" data-tip="Neue Kampagne erstellen (Nur Admin)">${icon('plus','w-3.5 h-3.5')}<span>Kampagne</span></button>`:''}
     </div>
 
@@ -1730,9 +1737,30 @@ export function tplLobbyScreen(){
       <!-- Aktiver Sub-Tab-Inhalt -->
       <div class="min-w-0">${tabBodyHtml}</div>
     </section>
-
-    ${renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCampGMs, campAllowedUsers, availCampUsers)}
   </div>`;
+}
+
+export function renderCampaignDrawerMountHtml(){
+  if(!UI.inLobby||UI.sheetLoaded||!UI.campDrawerOpen||!CLOUD.currentUser) return '';
+  const regUsers=Object.keys(CLOUD.registry.users||{}).sort((a,b)=>a.localeCompare(b,'de'));
+  const allCampaigns=getCampaigns();
+  const knownUsers=sortAlpha([
+    ...regUsers,
+    ...Object.values(CLOUD.registry.claims||{}),
+    ...allCampaigns.flatMap(c=>c.allowedUsers||[]),
+    ...(CLOUD.currentUser?[CLOUD.currentUser]:[])
+  ]);
+  const visibleCampaigns=getAccessibleCampaigns(CLOUD.currentUser);
+  const activeCamp=visibleCampaigns.find(c=>c.id===CLOUD.activeCampaignId)||visibleCampaigns[0]||allCampaigns[0];
+  if(!activeCamp||!(CLOUD.isAdmin||canManageCampaign(activeCamp))) return '';
+  const activeCampId=activeCamp.id;
+  const campAllowedUsers=Array.isArray(activeCamp.allowedUsers)?activeCamp.allowedUsers:[];
+  const availCampUsers=knownUsers.filter(u=>!campAllowedUsers.some(au=>au.toLowerCase()===u.toLowerCase()));
+  const campGmUsers=Array.isArray(activeCamp.gmUsers)?activeCamp.gmUsers:[];
+  const availCampGMs=knownUsers.filter(u=>!campGmUsers.some(g=>g.toLowerCase()===u.toLowerCase()));
+  const heroList=CLOUD.list.filter(ch=>ch&&!isEnemySheet(ch.id));
+  const campCharList=heroList.filter(ch=>getCharCampaignId(ch.id)===activeCampId&&isCharLobbyVisible(ch.id));
+  return renderCampaignDrawerHtml(activeCamp, campCharList, campGmUsers, availCampGMs, campAllowedUsers, availCampUsers);
 }
 
 export function refreshLobbyCharsGridDOM(){

@@ -330,11 +330,17 @@ function authFormHtml() {
         </div>
         <div class="min-w-0">
           <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">${isReg ? 'PASSWORT (MIND. 8 ZEICHEN)' : 'PASSWORT'}</label>
-          <input id="inpLobbyPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" enterkeyhint="${isReg ? 'next' : 'go'}" placeholder="${isReg ? 'Mindestens 8 Zeichen...' : 'Passwort...'}" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpLobbyPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" enterkeyhint="${isReg ? 'next' : 'go'}" placeholder="${isReg ? 'Mindestens 8 Zeichen...' : 'Passwort...'}" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye', 'w-4 h-4')}</button>
+          </div>
         </div>
         ${isReg ? `<div class="min-w-0">
           <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">PASSWORT WIEDERHOLEN</label>
-          <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${needInvite ? 'next' : 'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${needInvite ? 'next' : 'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye', 'w-4 h-4')}</button>
+          </div>
         </div>` : ''}
         ${needInvite ? `<div class="min-w-0">
           <label for="inpLobbyInvite" class="block text-[10px] font-bold t-mut mb-1">EINLADUNGSCODE</label>
@@ -906,6 +912,20 @@ export function applyUserAccountFields(nextU, locUser, remUser, push) {
   if (push && locOrder) nextU.charOrder = locOrder.map(x => String(x || '')).filter(Boolean);
   else if (remOrder) nextU.charOrder = remOrder.map(x => String(x || '')).filter(Boolean);
   else if (locOrder) nextU.charOrder = locOrder.map(x => String(x || '')).filter(Boolean);
+  const locCampOrder = Array.isArray(locUser?.campOrder) ? locUser.campOrder : null;
+  const remCampOrder = Array.isArray(remUser?.campOrder) ? remUser.campOrder : null;
+  if (locCampOrder || remCampOrder) {
+    const locTs = Math.max(0, toInt(locUser?.campOrderUpdatedAtMs, 0));
+    const remTs = Math.max(0, toInt(remUser?.campOrderUpdatedAtMs, 0));
+    const pickLoc = (locCampOrder && !remCampOrder)
+      ? true
+      : (!locCampOrder && remCampOrder)
+        ? false
+        : (locTs > remTs || (locTs === remTs && push));
+    const chosen = (pickLoc ? locCampOrder : remCampOrder).map(x => String(x || '').trim()).filter(Boolean);
+    nextU.campOrder = [...new Set(chosen)];
+    nextU.campOrderUpdatedAtMs = pickLoc ? locTs : remTs;
+  }
 }
 
 function normStat(raw) {

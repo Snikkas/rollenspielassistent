@@ -1029,6 +1029,40 @@ export function applyFormAppearanceToSheet(sheet,formTheme){
     tabs:clone(norm.tabs)
   };
 }
+export function normSecFormulas(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)) return {};
+  const out={};
+  Object.entries(raw).forEach(([k,v])=>{
+    const key=String(k||'').trim();
+    if(!key||!v||typeof v!=='object') return;
+    const expr=String(v.expr||'').trim().slice(0,240);
+    if(!expr) return;
+    const round=['floor','round','ceil'].includes(v.round)?v.round:'floor';
+    out[key]={expr,round};
+  });
+  return out;
+}
+export function normSecondaryObj(rawSec,fbSec={}){
+  const rs=(rawSec&&typeof rawSec==='object')?rawSec:{};
+  const fb=(fbSec&&typeof fbSec==='object')?fbSec:{};
+  return {
+    lpCurrent:toInt(rs.lpCurrent,toInt(fb.lpCurrent,8)),
+    lpMod:toInt(rs.lpMod,0),
+    lpRegenOvr:rs.lpRegenOvr!==undefined&&rs.lpRegenOvr!==null&&String(rs.lpRegenOvr).trim()!==''?String(Math.max(0,toInt(rs.lpRegenOvr,5))):'',
+    iniMod:toInt(rs.iniMod,0),
+    mlpCurrent:toInt(rs.mlpCurrent,toInt(fb.mlpCurrent,8)),
+    mlpMod:toInt(rs.mlpMod,0),
+    mlpRegenOvr:rs.mlpRegenOvr!==undefined&&rs.mlpRegenOvr!==null&&String(rs.mlpRegenOvr).trim()!==''?String(Math.max(0,toInt(rs.mlpRegenOvr,5))):'',
+    apCurrent:toInt(rs.apCurrent,3),
+    apMax:toInt(rs.apMax,3),
+    apMode:rs.apMode==='scaling'?'scaling':'static',
+    apMod:toInt(rs.apMod,0),
+    mapCurrent:toInt(rs.mapCurrent,3),
+    mapMax:toInt(rs.mapMax,3),
+    mapMode:rs.mapMode==='scaling'?'scaling':'static',
+    mapMod:toInt(rs.mapMod,0)
+  };
+}
 export function captureSheetFormFields(sheet=S){
   const t=sheet||S;
   return {
@@ -1037,6 +1071,7 @@ export function captureSheetFormFields(sheet=S){
     avatar:String(t.profile?.avatar||''),
     attributes:clone(t.attributes||{}),
     secondary:clone(t.secondary||{}),
+    secFormulas:normSecFormulas(t.secFormulas),
     charSize:clone(t.charSize||{level:0,ovr:'',customLevels:[]}),
     thresholds:clone(t.thresholds||{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10}),
     bst:toInt(t.bst,1),
@@ -1070,19 +1105,8 @@ export function normFormEntry(raw,fallbackSheet,customPals=[]){
   const isBase=Boolean(r.isBase||r.id==='base');
   const id=isBase?'base':(String(r.id||'').trim()||uid());
   const rawSec=(r.secondary&&typeof r.secondary==='object')?r.secondary:fb.secondary;
-  const secondary={
-    lpCurrent:toInt(rawSec.lpCurrent,toInt(fb.secondary.lpCurrent,8)),
-    lpMod:toInt(rawSec.lpMod,0),
-    lpRegenOvr:rawSec.lpRegenOvr!==undefined&&rawSec.lpRegenOvr!==null&&String(rawSec.lpRegenOvr).trim()!==''?String(Math.max(0,toInt(rawSec.lpRegenOvr,5))):'',
-    iniMod:toInt(rawSec.iniMod,0),
-    mlpCurrent:toInt(rawSec.mlpCurrent,toInt(fb.secondary.mlpCurrent,8)),
-    mlpMod:toInt(rawSec.mlpMod,0),
-    mlpRegenOvr:rawSec.mlpRegenOvr!==undefined&&rawSec.mlpRegenOvr!==null&&String(rawSec.mlpRegenOvr).trim()!==''?String(Math.max(0,toInt(rawSec.mlpRegenOvr,5))):'',
-    apCurrent:toInt(rawSec.apCurrent,3),
-    apMax:toInt(rawSec.apMax,3),
-    mapCurrent:toInt(rawSec.mapCurrent,3),
-    mapMax:toInt(rawSec.mapMax,3)
-  };
+  const secondary=normSecondaryObj(rawSec,fb.secondary);
+  const secFormulas=r.secFormulas!==undefined?normSecFormulas(r.secFormulas):normSecFormulas(fb.secFormulas);
   const rawSz=(r.charSize&&typeof r.charSize==='object')?r.charSize:fb.charSize;
   const szLvl=toInt(rawSz.level,0);
   const szOvr=rawSz.ovr!==undefined&&rawSz.ovr!==null&&String(rawSz.ovr).trim()!==''?String(toInt(rawSz.ovr,szLvl)):'';
@@ -1145,6 +1169,7 @@ export function normFormEntry(raw,fallbackSheet,customPals=[]){
     concept:String(r.concept??fb.concept),
     attributes:normFormAttributes(r.attributes,fb.attributes),
     secondary,
+    secFormulas,
     charSize,
     thresholds,
     bst:toInt(r.bst,fb.bst),
@@ -1350,6 +1375,7 @@ export function syncActiveFormSnapshot(sheet=S){
   af.concept=snap.concept;
   af.attributes=snap.attributes;
   af.secondary=snap.secondary;
+  af.secFormulas=snap.secFormulas;
   af.charSize=snap.charSize;
   af.thresholds=snap.thresholds;
   af.bst=snap.bst;
@@ -1441,8 +1467,9 @@ export function defaultState(){
     attrColors:{...DEF_ATTR_COLS},secColors:{...DEF_SEC_COLS},
     artList:[...DEF_MAIN_ARTS],actionSubList:[...DEF_ACTION_SUBS],pwTagList:[...DEF_PW_TAGS],useResList:[...DEF_USERES],dmgTypeList:[...DEF_DMG_TYPES],mlpDmgTypeList:[...DEF_MLP_DMG_TYPES],customStats:[],
     weaponTagList:clone(DEF_WEAPON_TAGS),armorTagList:clone(DEF_ARMOR_TAGS),ammoTagList:[],
-    attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,mapCurrent:3,mapMax:3},
-    customRes:{name:'Benutzerdefiniert',current:3,max:3,color:'#c084fc'},extraSecList:[],
+    attributes,secondary:{lpCurrent:8,lpMod:0,lpRegenOvr:'',iniMod:0,mlpCurrent:8,mlpMod:0,mlpRegenOvr:'',apCurrent:3,apMax:3,apMode:'static',apMod:0,mapCurrent:3,mapMax:3,mapMode:'static',mapMod:0},
+    secFormulas:{},
+    customRes:{name:'Benutzerdefiniert',current:3,max:3,mod:0,color:'#c084fc'},extraSecList:[],
     statusCollapsed:false,statusEffects:makeDefaultStatusEffects(),enabledOptionalStatuses:[],customStatusDefs:[],statusOrder:[],preparations:[],inspiration:0,inspirationActive:false,
     thresholds:{woundLight:4,woundMedium:7,woundHeavy:10,traumaLight:4,traumaMedium:7,traumaHeavy:10},thresholdsV2:true,
     wounds:[],
@@ -2702,9 +2729,89 @@ export function canClearLiveDice(campOrId=getActiveLiveCampaignId(),username=CLO
   const isGmInCamp=isGlobalGM(u)&&(inCampGmList||isUserInCampaign(c,u));
   return Boolean(inCampGmList||isGmInCamp);
 }
+const CAMP_ORDER_LS_PREFIX='scherbensturm_camp_order_';
+function campOrderLsKey(username=CLOUD.currentUser){
+  const u=String(username||'').trim().toLowerCase();
+  return u?`${CAMP_ORDER_LS_PREFIX}${u}`:'';
+}
+function normCampOrderList(raw){
+  if(!Array.isArray(raw)) return [];
+  const out=[], seen=new Set();
+  raw.forEach(x=>{
+    const id=String(x||'').trim();
+    if(!id||seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  });
+  return out;
+}
+function readLocalCampOrder(username=CLOUD.currentUser){
+  const key=campOrderLsKey(username);
+  if(!key||typeof localStorage==='undefined') return null;
+  try{
+    const raw=localStorage.getItem(key);
+    if(!raw) return null;
+    const parsed=JSON.parse(raw);
+    if(Array.isArray(parsed)) return { order: normCampOrderList(parsed), updatedAtMs: 0 };
+    if(parsed&&typeof parsed==='object'){
+      return { order: normCampOrderList(parsed.order), updatedAtMs: Math.max(0,toInt(parsed.updatedAtMs,0)) };
+    }
+  }catch(_){}
+  return null;
+}
+function writeLocalCampOrder(orderIds,updatedAtMs,username=CLOUD.currentUser){
+  const key=campOrderLsKey(username);
+  if(!key) return;
+  try{
+    safeStorageSet(key,JSON.stringify({order:normCampOrderList(orderIds),updatedAtMs:Math.max(0,toInt(updatedAtMs,0))}));
+  }catch(_){}
+}
+export function getUserCampaignOrder(username=CLOUD.currentUser){
+  const u=String(username||'').trim();
+  if(!u) return [];
+  const uk=findUserKeyByName(u);
+  const rec=uk?CLOUD.registry?.users?.[uk]:null;
+  const recOrder=Array.isArray(rec?.campOrder)?normCampOrderList(rec.campOrder):null;
+  const recTs=Math.max(0,toInt(rec?.campOrderUpdatedAtMs,0));
+  const loc=readLocalCampOrder(u);
+  if(recOrder!==null&&(!loc||recTs>=loc.updatedAtMs)) return recOrder;
+  if(loc) return loc.order;
+  return [];
+}
+export function setUserCampaignOrder(orderIds,username=CLOUD.currentUser){
+  const u=String(username||'').trim();
+  if(!u) return [];
+  const clean=normCampOrderList(orderIds);
+  const now=Date.now();
+  writeLocalCampOrder(clean,now,u);
+  const uk=findUserKeyByName(u);
+  if(uk&&CLOUD.registry?.users?.[uk]&&!CLOUD.registry.users[uk]._deleted){
+    CLOUD.registry.users[uk].campOrder=clean;
+    CLOUD.registry.users[uk].campOrderUpdatedAtMs=now;
+    saveRegistryLocal();
+    hooks.syncCloudRegistry?.(true);
+  }
+  return clean;
+}
+export function resetUserCampaignOrder(username=CLOUD.currentUser){
+  return setUserCampaignOrder([],username);
+}
+export function sortCampaignsForUser(camps,username=CLOUD.currentUser){
+  const arr=Array.isArray(camps)?camps.slice():[];
+  const order=getUserCampaignOrder(username);
+  if(!order.length) return arr;
+  const idxMap=new Map(order.map((id,i)=>[id,i]));
+  return arr
+    .map((c,origIdx)=>({c,origIdx,rank:idxMap.has(c?.id)?idxMap.get(c.id):1e9}))
+    .sort((a,b)=>(a.rank!==b.rank)?(a.rank-b.rank):(a.origIdx-b.origIdx))
+    .map(x=>x.c);
+}
 export function getAccessibleCampaigns(username=CLOUD.currentUser){
-  const all=getActiveCampaigns(); if(CLOUD.isAdmin) return all;
-  return all.filter(c=>c.id==='default'||(username&&(isUserInCampaign(c,username)||isCampaignMainGM(c,username))));
+  const all=getActiveCampaigns();
+  const filtered=CLOUD.isAdmin
+    ?all
+    :all.filter(c=>c.id==='default'||(username&&(isUserInCampaign(c,username)||isCampaignMainGM(c,username))));
+  return sortCampaignsForUser(filtered,username);
 }
 export function getCreatableCampaigns(username=CLOUD.currentUser){
   if(!username&&!CLOUD.isAdmin) return [];
@@ -2751,6 +2858,13 @@ export function ensureUserRecord(username,rawObj,usedIds){
   if(usedIds instanceof Set) usedIds.add(userId);
   const normThemePrefs=(src.themePrefs&&typeof src.themePrefs==='object')?normalizeThemePrefs(src.themePrefs):null;
   const out={...src,userId,passHash,createdAt,avatar,nameHistory};
+  if(Array.isArray(src.campOrder)){
+    out.campOrder=normCampOrderList(src.campOrder);
+    out.campOrderUpdatedAtMs=Math.max(0,toInt(src.campOrderUpdatedAtMs,0));
+  }else{
+    delete out.campOrder;
+    delete out.campOrderUpdatedAtMs;
+  }
   if(normThemePrefs) out.themePrefs=normThemePrefs;
   else delete out.themePrefs;
   delete out._deleted;
@@ -3223,7 +3337,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
   const customStatusDefs=normCustomStatusDefs(raw.customStatusDefs);
   const iniAutoMode=raw.iniAutoMode==='manual'?'manual':'deploy_only';
   const { phase: _legacyPhase, restActions: _legacyRestActions, ...rawClean } = raw;
-  const sheet={...def,...rawClean,version:11,charId:cid,activeTab:restoredTab,iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:{...def.secondary,...(raw.secondary||{})},customRes:{...def.customRes,...(raw.customRes||{})},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
+  const sheet={...def,...rawClean,version:11,charId:cid,activeTab:restoredTab,iniAutoMode,owner:String(raw.owner||''),campaignId:rawCampId,sheetType:rawSheetType,enemyMeta:normalizeEnemyMeta(chosenEnemyMeta),cloudAutoSync:Boolean(raw.cloudAutoSync),profile:{...def.profile,...(raw.profile||{})},secondary:normSecondaryObj(raw.secondary,def.secondary),secFormulas:normSecFormulas(raw.secFormulas),customRes:{...def.customRes,...(raw.customRes||{}),mod:toInt(raw.customRes?.mod,0)},statusCollapsed:Boolean(raw.statusCollapsed),customStatusDefs,statusEffects:normStatusEffects(raw.statusEffects,customStatusDefs),inspiration:Math.max(0,toInt(raw.inspiration,0)),inspirationActive:Boolean(raw.inspirationActive),thresholds:normTh,thresholdsV2:true,wounds:normWoundsList(raw.wounds),combatNotes:{...def.combatNotes,...(raw.combatNotes||{})},progression:{...def.progression,...(raw.progression||{})},bio:{...def.bio,...(raw.bio||{})},equipNotes:raw.equipNotes??raw.equipFreeNotes??''};
   sheet.preparations=Array.isArray(raw.preparations)
     ?raw.preparations.filter(p=>p&&typeof p==='object').map(p=>{
         const kind=['attr','skill','action'].includes(p.kind)?p.kind:'action';
@@ -3254,7 +3368,7 @@ function normalizeSheetObject(raw, { isForeign = false } = {}){
     }
     sheet.charSize={level:szLvl,ovr:szOvr,customLevels:[...seenSz.values()].sort((a,b)=>a.level-b.level)};
   }
-  sheet.extraSecList=Array.isArray(raw.extraSecList)?raw.extraSecList.filter(x=>x&&typeof x==='object').map((x,i)=>({id:x.id||uid(),name:String(x.name||`Ressource ${i+1}`),current:toInt(x.current,3),max:toInt(x.max,3),color:isHex(x.color)?x.color:(COL_PRESETS[(i+6)%COL_PRESETS.length]||'#34d399')})):[];
+  sheet.extraSecList=Array.isArray(raw.extraSecList)?raw.extraSecList.filter(x=>x&&typeof x==='object').map((x,i)=>({id:x.id||uid(),name:String(x.name||`Ressource ${i+1}`),current:toInt(x.current,3),max:toInt(x.max,3),mod:toInt(x.mod,0),color:isHex(x.color)?x.color:(COL_PRESETS[(i+6)%COL_PRESETS.length]||'#34d399')})):[];
   sheet.attrColors={...DEF_ATTR_COLS}; if(raw.attrColors) Object.keys(DEF_ATTR_COLS).forEach(k=>{if(isHex(raw.attrColors[k]))sheet.attrColors[k]=raw.attrColors[k];});
   sheet.secColors={...DEF_SEC_COLS}; if(raw.secColors) Object.keys(DEF_SEC_COLS).forEach(k=>{if(isHex(raw.secColors[k]))sheet.secColors[k]=raw.secColors[k];});
   sheet.artList=[...DEF_MAIN_ARTS];

@@ -3123,7 +3123,7 @@ export function executeDualWieldBothRolls(opts = {}){
 
   if(!opts._fromExecuteDiceRoll && effPw){
     if(D.autoSpendPwCost !== false && !D.pwCostAlreadySpent && needsDeployPrompt(effPw.item)){
-      beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'single' });
+      beginDeploy(effPw.kind, effPw.item.id, { rollIdx: effPw.rollIdx || 0, autoRollAfter: 'dual' });
       return;
     }
     const actCheck = consumeDiceRollAction(effPw, opts);

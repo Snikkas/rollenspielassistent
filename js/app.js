@@ -8,10 +8,10 @@ import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, getAccessibleCampaigns, setUserCampaignOrder, resetUserCampaignOrder, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
@@ -59,10 +59,10 @@ import {
   icon
 } from './icons.js';
 import {
-  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
+  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, calcPowerOverdraftPlan, renderOverdraftBannerHtml, getFxPromptConfirmMeta, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
@@ -134,7 +134,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -208,6 +208,7 @@ function renderMain(){
     mainEl.innerHTML=renderHomeHtml();
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -217,6 +218,7 @@ function renderMain(){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -227,6 +229,7 @@ function renderMain(){
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
   if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
   applySheetReadOnlyLock();
+  renderCampDrawer();
   if(snap) restoreScrollState(mainEl,snap);
   else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
   if(sameView){
@@ -238,6 +241,18 @@ function renderMain(){
   if(UI.openPwMenu) repositionOpenPwMenus();
 }
 
+function renderCampDrawer(){
+  const mount=$('campDrawerMount');
+  if(!mount) return;
+  const prevBody=mount.querySelector('.st-drawer-body');
+  const prevScrollTop=prevBody?prevBody.scrollTop:0;
+  mount.innerHTML=renderCampaignDrawerMountHtml();
+  if(prevScrollTop>0){
+    const nextBody=mount.querySelector('.st-drawer-body');
+    if(nextBody) nextBody.scrollTop=prevScrollTop;
+  }
+}
+
 function renderAll(userSave=true){
   if(UI.mapOpen){ setPageFavicon('map'); return; }
   const mainEl=$('mainMount');
@@ -246,7 +261,17 @@ function renderAll(userSave=true){
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
-  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderStudioDock();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
+  const safeSub=(label,fn)=>{try{fn();}catch(err){console.error(`[renderAll] ${label} fehlgeschlagen:`,err);}};
+  applyTheme();renderHeader();renderMain();
+  safeSub('renderDice',()=>renderDice());
+  safeSub('renderLiveDice',()=>renderLiveDice());
+  safeSub('renderInitiativeWindow',()=>renderInitiativeWindow());
+  safeSub('renderCampNotes',()=>renderCampNotes());
+  safeSub('renderStudioDock',()=>renderStudioDock());
+  safeSub('renderModal',()=>renderModal(true));
+  safeSub('renderFxPrompt',()=>renderFxPrompt());
+  safeSub('syncOwnCharToInitiative',()=>syncOwnCharToInitiative());
+  safeSub('save',()=>save(userSave));
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
     requestAnimationFrame(()=>{if(window.scrollY!==prevWinY||window.scrollX!==prevWinX)window.scrollTo(prevWinX,prevWinY);});
@@ -291,37 +316,48 @@ function syncLiveCalculations(deferSave=false){
     if($('chip_mlpMax'))$('chip_mlpMax').innerHTML=modChip(mlpDiff);
     if($('tip_val_mlpMax_hdr'))$('tip_val_mlpMax_hdr').dataset.tip=mlpTip;
     const iniBase=getIniBase(), ini=getIniTot(M), iniDiff=ini-iniBase, it=$('val_iniTot'), is=$('val_iniSub');
+    const iniRf=resolveSecFormula('ini',M);
     if(it){if(document.activeElement!==it)it.value=ini;it.dataset.tip=iniTip;}
     if($('inp_iniMod')&&document.activeElement!==$('inp_iniMod'))$('inp_iniMod').value=S.secondary.iniMod;
     if($('val_iniOrig')){$('val_iniOrig').textContent=`(${iniBase})`;$('val_iniOrig').dataset.tip=iniTip;$('val_iniOrig').classList.toggle('hidden',!iniDiff);}
     if($('chip_ini'))$('chip_ini').innerHTML=modChip(iniDiff);
     if($('tip_ini_hdr'))$('tip_ini_hdr').dataset.tip=iniTip;
-    if(is) is.textContent=`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
-    const apBase=getApBase(), apMax=getApMax(M);
+    if(is) is.textContent=iniRf&&iniRf.source!=='default'?`${iniRf.breakdown||iniRf.expr}${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`:`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
+    const apBase=getApBase(), apMax=getApMax(M), apDiff=apMax-apBase;
     if($('inp_apCurrent')&&document.activeElement!==$('inp_apCurrent'))$('inp_apCurrent').value=S.secondary.apCurrent;
     if($('inp_apMax')){if(document.activeElement!==$('inp_apMax'))$('inp_apMax').value=apMax;$('inp_apMax').dataset.tip=apTip;}
+    if($('inp_apMod')&&document.activeElement!==$('inp_apMod'))$('inp_apMod').value=S.secondary.apMod||0;
     if($('tip_apMax_hdr'))$('tip_apMax_hdr').dataset.tip=apTip;
-    if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(M.apMax);
-    if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!M.apMax);}
-    const mapBase=getMapBase(), mapMax=getMapMax(M);
+    if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(apDiff);
+    if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!apDiff);}
+    const mapBase=getMapBase(), mapMax=getMapMax(M), mapDiff=mapMax-mapBase;
     if($('inp_mapCurrent')&&document.activeElement!==$('inp_mapCurrent'))$('inp_mapCurrent').value=S.secondary.mapCurrent;
     if($('inp_mapMax')){if(document.activeElement!==$('inp_mapMax'))$('inp_mapMax').value=mapMax;$('inp_mapMax').dataset.tip=mapTip;}
+    if($('inp_mapMod')&&document.activeElement!==$('inp_mapMod'))$('inp_mapMod').value=S.secondary.mapMod||0;
     if($('tip_mapMax_hdr'))$('tip_mapMax_hdr').dataset.tip=mapTip;
-    if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(M.mapMax);
-    if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!M.mapMax);}
-    const cresBase=getCresBase(), cresMax=getCresMax(M);
+    if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(mapDiff);
+    if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!mapDiff);}
+    const cresBase=getCresBase(), cresMax=getCresMax(M), cresDiff=cresMax-cresBase;
     if($('cresNameInp'))$('cresNameInp').dataset.tip=cresTip;
     if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
     if($('inp_cresMax')){if(document.activeElement!==$('inp_cresMax'))$('inp_cresMax').value=cresMax;$('inp_cresMax').dataset.tip=cresTip;}
-    if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(M.cresMax);
-    if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!M.cresMax);}
+    if($('inp_cresMod')&&document.activeElement!==$('inp_cresMod'))$('inp_cresMod').value=S.customRes.mod||0;
+    if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(cresDiff);
+    if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!cresDiff);}
+    if($('val_compact_lp_max'))$('val_compact_lp_max').textContent=lpMax;
+    if($('val_compact_mlp_max'))$('val_compact_mlp_max').textContent=mlpMax;
+    if($('val_compact_ap_max'))$('val_compact_ap_max').textContent=apMax;
+    if($('val_compact_map_max'))$('val_compact_map_max').textContent=mapMax;
+    if($('val_compact_cres_max'))$('val_compact_cres_max').textContent=cresMax;
     (S.extraSecList||[]).forEach(ex=>{
-      const exKey='ex_'+ex.id,exBase=getExtraSecBase(ex),exEff=M.extraSec?.[ex.id]||0,exMax=exBase+exEff,exTip=buildSecTip(exKey,M);
+      const exKey='ex_'+ex.id,exBase=getExtraSecBase(ex),exMax=getExtraSecMax(ex,M),exDiff=exMax-exBase,exTip=buildSecTip(exKey,M);
       if($(`exName_${ex.id}`))$(`exName_${ex.id}`).dataset.tip=exTip;
       if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
       if($(`inp_ex_${ex.id}_max`)){if(document.activeElement!==$(`inp_ex_${ex.id}_max`))$(`inp_ex_${ex.id}_max`).value=exMax;$(`inp_ex_${ex.id}_max`).dataset.tip=exTip;}
-      if($(`chip_ex_${ex.id}Max`))$(`chip_ex_${ex.id}Max`).innerHTML=modChip(exEff);
-      if($(`val_ex_${ex.id}_eff`)){$(`val_ex_${ex.id}_eff`).textContent=`(${exBase})`;$(`val_ex_${ex.id}_eff`).dataset.tip=exTip;$(`val_ex_${ex.id}_eff`).classList.toggle('hidden',!exEff);}
+      if($(`inp_ex_${ex.id}_mod`)&&document.activeElement!==$(`inp_ex_${ex.id}_mod`))$(`inp_ex_${ex.id}_mod`).value=ex.mod||0;
+      if($(`chip_ex_${ex.id}Max`))$(`chip_ex_${ex.id}Max`).innerHTML=modChip(exDiff);
+      if($(`val_ex_${ex.id}_eff`)){$(`val_ex_${ex.id}_eff`).textContent=`(${exBase})`;$(`val_ex_${ex.id}_eff`).dataset.tip=exTip;$(`val_ex_${ex.id}_eff`).classList.toggle('hidden',!exDiff);}
+      if($(`val_compact_${exKey}_max`))$(`val_compact_${exKey}_max`).textContent=exMax;
     });
     ['woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy'].forEach(k=>{
       const bx=$(`thBox_${k}`), ef=$(`thEff_${k}`), inp=$(`thInp_${k}`), b=toInt(S.thresholds[k],0), em=M[k]||0, eff=b+em;
@@ -1661,7 +1697,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'switch-qtab': S.quickTab=el.dataset.qtab; renderMain(); save(false); break;
-    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],oldL=getLpMax(),oldM=getMlpMax(),nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;a.tr=TR_DEFS.map(b=>b.i<=nx);if(S.secondary.lpCurrent===oldL)S.secondary.lpCurrent=getLpMax();if(S.secondary.mlpCurrent===oldM)S.secondary.mlpCurrent=getMlpMax();logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
+    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;withPoolSync(()=>{a.tr=TR_DEFS.map(b=>b.i<=nx);});logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
     case 'toggle-tr-grp': {const k=el.dataset.attr;if(!S.chrTrExpanded)S.chrTrExpanded={};S.chrTrExpanded[k]=!S.chrTrExpanded[k];renderMain();save(false);break;}
     case 'toggle-all-tr-grp': {const v=el.dataset.val==='1';if(!S.chrTrExpanded)S.chrTrExpanded={};ATTRS.forEach(a=>{S.chrTrExpanded[a.k]=v;});renderMain();save(false);break;}
     case 'gift-tr-attr': {
@@ -1790,6 +1826,8 @@ document.addEventListener('click',async e=>{
       const tgt=String(el.dataset.target||UI.colTarget||'').trim();
       let msg='';
       withPoolSync(()=>{
+        const M0=calcActiveMods();
+        const rf0=resolveSecFormula(tgt,M0);
         if(tgt==='lp'){
           S.secondary.lpMod=0; S.secondary.lpRegenOvr='';
         }else if(tgt==='mlp'){
@@ -1797,29 +1835,107 @@ document.addEventListener('click',async e=>{
         }else if(tgt==='ini'){
           S.secondary.iniMod=0;
         }else if(tgt==='ap'){
-          S.secondary.apMax=3;
+          if(rf0) S.secondary.apMod=0;
+          else{ S.secondary.apMax=3; S.secondary.apMod=0; }
         }else if(tgt==='map'){
-          S.secondary.mapMax=3;
+          if(rf0) S.secondary.mapMod=0;
+          else{ S.secondary.mapMax=3; S.secondary.mapMod=0; }
         }else if(tgt==='cres'){
-          S.customRes.max=3;
+          if(rf0) S.customRes.mod=0;
+          else{ S.customRes.max=3; S.customRes.mod=0; }
         }else if(tgt.startsWith('ex_')){
           const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
-          if(ex) ex.max=3;
+          if(ex){
+            if(rf0) ex.mod=0;
+            else{ ex.max=3; ex.mod=0; }
+          }
         }
       });
       const M2=calcActiveMods();
       if(tgt==='lp') msg=`LP-Maximum neu berechnet: ${getLpMax(M2)} (LP-Regen: ${getLpRegen(M2)})`;
       else if(tgt==='mlp') msg=`mLP-Maximum neu berechnet: ${getMlpMax(M2)} (mLP-Regen: ${getMlpRegen(M2)})`;
       else if(tgt==='ini') msg=`Initiative neu berechnet: ${fmtSign(getIniTot(M2))}`;
-      else if(tgt==='ap') msg=`AP-Maximum auf Standard zurückgesetzt: ${getApMax(M2)}`;
-      else if(tgt==='map') msg=`mAP-Maximum auf Standard zurückgesetzt: ${getMapMax(M2)}`;
-      else if(tgt==='cres') msg=`${cresName()}-Maximum auf Standard zurückgesetzt: ${getCresMax(M2)}`;
+      else if(tgt==='ap') msg=`AP-Maximum neu berechnet: ${getApMax(M2)}`;
+      else if(tgt==='map') msg=`mAP-Maximum neu berechnet: ${getMapMax(M2)}`;
+      else if(tgt==='cres') msg=`${cresName()}-Maximum neu berechnet: ${getCresMax(M2)}`;
       else if(tgt.startsWith('ex_')){
         const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
-        if(ex) msg=`${getExtraSecName(ex)}-Maximum auf Standard zurückgesetzt: ${getExtraSecMax(ex,M2)}`;
+        if(ex) msg=`${getExtraSecName(ex)}-Maximum neu berechnet: ${getExtraSecMax(ex,M2)}`;
       }
       renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
       if(msg) toast(`↺ ${msg}`);
+      break;
+    }
+    case 'set-sec-mode': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      const mode=el.dataset.mode==='scaling'?'scaling':'static';
+      if(tgt!=='ap'&&tgt!=='map') break;
+      withPoolSync(()=>{
+        if(tgt==='ap') S.secondary.apMode=mode;
+        else S.secondary.mapMode=mode;
+      });
+      const M2=calcActiveMods();
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`${tgt==='ap'?'AP':'mAP'}-Modus: ${mode==='scaling'?'Attributsabhängig / Skalierend':'Statisch (Standard = 3)'} (Max: ${tgt==='ap'?getApMax(M2):getMapMax(M2)})`);
+      break;
+    }
+    case 'set-sec-mode-both': {
+      const mode=el.dataset.mode==='scaling'?'scaling':'static';
+      withPoolSync(()=>{
+        S.secondary.apMode=mode;
+        S.secondary.mapMode=mode;
+      });
+      const M2=calcActiveMods();
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`AP & mAP auf ${mode==='scaling'?'Skalierend':'Statisch'} umgestellt (AP: ${getApMax(M2)}, mAP: ${getMapMax(M2)})`);
+      break;
+    }
+    case 'ins-sec-formula-var': {
+      const inp=$('inpSecFormulaExpr'), v=String(el.dataset.var||'').trim();
+      if(!inp||!v) break;
+      const start=typeof inp.selectionStart==='number'?inp.selectionStart:inp.value.length;
+      const end=typeof inp.selectionEnd==='number'?inp.selectionEnd:inp.value.length;
+      const before=inp.value.slice(0,start), after=inp.value.slice(end);
+      inp.value=`${before}${v}${after}`;
+      inp.focus();
+      try{inp.setSelectionRange(start+v.length,start+v.length);}catch(e){}
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      break;
+    }
+    case 'save-sec-formula': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      const expr=String($('inpSecFormulaExpr')?.value||'').trim();
+      const round=['floor','round','ceil'].includes($('selSecFormulaRound')?.value)?$('selSecFormulaRound').value:'floor';
+      if(!tgt) break;
+      if(!expr){
+        withPoolSync(()=>{
+          if(S.secFormulas&&typeof S.secFormulas==='object') delete S.secFormulas[tgt];
+        });
+        renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+        toast('↺ Eigene Formel entfernt – Standardberechnung wieder aktiv.');
+        break;
+      }
+      const prev=previewSecFormula(tgt,expr,round,calcActiveMods(),S);
+      if(!prev.ok){
+        toast(`⚠️ Ungültige Formel: ${prev.error}`);
+        break;
+      }
+      withPoolSync(()=>{
+        if(!S.secFormulas||typeof S.secFormulas!=='object') S.secFormulas={};
+        S.secFormulas[tgt]={expr,round};
+      });
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`✓ Formel gespeichert (${tgt==='ini'?fmtSign(prev.value):prev.value})`);
+      break;
+    }
+    case 'reset-sec-formula': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      if(!tgt) break;
+      withPoolSync(()=>{
+        if(S.secFormulas&&typeof S.secFormulas==='object') delete S.secFormulas[tgt];
+      });
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast('↺ Standardformel wiederhergestellt.');
       break;
     }
     case 'reset-col':
@@ -3043,7 +3159,7 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
         const rawM=el.dataset.mode;
-        const mode=['skill','dyn','sit','armor','dmg','regen','stat'].includes(rawM)?rawM:(it.bldMode==='skill'?'stat':'skill');
+        const mode=['skill','dyn','formula','sit','armor','dmg','regen','stat'].includes(rawM)?rawM:(it.bldMode==='skill'?'stat':'skill');
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
@@ -3073,6 +3189,10 @@ document.addEventListener('click',async e=>{
             if(!['add','mult','set'].includes(it.bldRegenOp)) it.bldRegenOp='add';
             if(!['lp','mlp','both'].includes(it.bldRegenPool)) it.bldRegenPool='lp';
             if(it.bldRegenVal===undefined||it.bldRegenVal===null||String(it.bldRegenVal).trim()==='') it.bldRegenVal=it.bldRegenOp==='mult'?'2':it.bldRegenOp==='set'?'0':'+1';
+          }else if(mode==='formula'){
+            if(!String(it.bldFormTarget||'').trim()) it.bldFormTarget='lp';
+            if(it.bldFormExpr===undefined||it.bldFormExpr===null||!String(it.bldFormExpr).trim()) it.bldFormExpr='(KO + ST) / 4';
+            if(!['floor','round','ceil'].includes(it.bldFormRound)) it.bldFormRound='floor';
           }else if(mode==='dyn'){
             if(!String(it.bldDynVar||'').trim()) it.bldDynVar='WA';
             if(it.bldDynFactor===undefined||it.bldDynFactor===null) it.bldDynFactor='/2';
@@ -5435,6 +5555,48 @@ document.addEventListener('click',async e=>{
       renderMain();
       break;
     }
+    case 'open-camp-sort': {
+      if(!CLOUD.currentUser) break;
+      UI.modal='campSort';
+      renderModal();
+      break;
+    }
+    case 'move-user-camp': {
+      if(!CLOUD.currentUser) break;
+      const cid=String(el.dataset.id||'').trim();
+      const dir=toInt(el.dataset.dir,0);
+      if(!cid||!dir) break;
+      const camps=getAccessibleCampaigns(CLOUD.currentUser);
+      const ids=camps.map(c=>c.id);
+      const idx=ids.indexOf(cid);
+      const targetIdx=idx+dir;
+      if(idx<0||targetIdx<0||targetIdx>=ids.length) break;
+      const [moved]=ids.splice(idx,1);
+      ids.splice(targetIdx,0,moved);
+      setUserCampaignOrder(ids,CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      break;
+    }
+    case 'sort-user-camps-az': {
+      if(!CLOUD.currentUser) break;
+      const camps=getAccessibleCampaigns(CLOUD.currentUser).slice();
+      camps.sort((a,b)=>{
+        const la=a.id==='default'?(a.name||'Ohne Kampagne / Allgemein'):(a.name||'');
+        const lb=b.id==='default'?(b.name||'Ohne Kampagne / Allgemein'):(b.name||'');
+        return String(la).localeCompare(String(lb),'de');
+      });
+      setUserCampaignOrder(camps.map(c=>c.id),CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      toast('🗺️ Kampagnen alphabetisch sortiert (nur deine Ansicht).');
+      break;
+    }
+    case 'reset-user-camp-order': {
+      if(!CLOUD.currentUser) break;
+      resetUserCampaignOrder(CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      toast('↺ Standard-Reihenfolge wiederhergestellt (nur deine Ansicht).');
+      break;
+    }
     case 'open-lobby':
       if(!CLOUD.currentUser) break;
       closeMobileNav();
@@ -5986,6 +6148,17 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
+    case 'toggle-pass-vis': {
+      const targetId=String(el.dataset.target||'').trim();
+      const inp=targetId?$(targetId):null;
+      if(!inp) break;
+      const show=inp.type==='password';
+      inp.type=show?'text':'password';
+      el.setAttribute('aria-pressed',show?'true':'false');
+      el.setAttribute('aria-label',show?'Passwort verbergen':'Passwort im Klartext anzeigen');
+      el.innerHTML=icon(show?'eyeOff':'eye','w-4 h-4');
+      break;
+    }
     case 'user-logout':
     case 'admin-logout':
     case 'user-logout-all': {
@@ -6689,7 +6862,7 @@ document.addEventListener('click',async e=>{
     case 'cloud-exit-view': {
       cancelPendingSheetLoad();
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
@@ -8484,9 +8657,15 @@ document.addEventListener('input',e=>{
     const f=el.dataset.sec;
     withPoolSync(()=>{
       const M=calcActiveMods();
-      if(f==='apMax') S.secondary.apMax=toInt(el.value,0)-M.apMax;
-      else if(f==='mapMax') S.secondary.mapMax=toInt(el.value,0)-M.mapMax;
-      else S.secondary[f]=toInt(el.value,0);
+      if(f==='apMax'){
+        const rf=resolveSecFormula('ap',M);
+        if(rf) S.secondary.apMod=toInt(el.value,0)-rf.value-M.apMax;
+        else S.secondary.apMax=toInt(el.value,0)-M.apMax;
+      }else if(f==='mapMax'){
+        const rf=resolveSecFormula('map',M);
+        if(rf) S.secondary.mapMod=toInt(el.value,0)-rf.value-M.mapMax;
+        else S.secondary.mapMax=toInt(el.value,0)-M.mapMax;
+      }else S.secondary[f]=toInt(el.value,0);
     });
     ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(cf=>{const ci=$(`inp_${cf}`);if(ci&&document.activeElement!==ci)ci.value=S.secondary[cf];});
     syncLiveCalculations();return;
@@ -8495,9 +8674,9 @@ document.addEventListener('input',e=>{
     const k=el.dataset.secMax;
     withPoolSync(()=>{
       const M=calcActiveMods();
-      if(k==='lp'){const form=Math.floor((getAttrTot('KO',M)+getAttrTot('ST',M))/5);S.secondary.lpMod=toInt(el.value,0)-form-M.lpMax;}
-      else if(k==='mlp'){const form=Math.floor((getAttrTot('AU',M)+getAttrTot('WK',M))/5);S.secondary.mlpMod=toInt(el.value,0)-form-M.mlpMax;}
-      else if(k==='ini'){const form=getAttrTot('WA',M)-getAttrTot('IN',M);S.secondary.iniMod=toInt(el.value,0)-form-M.ini;}
+      if(k==='lp'){const rf=resolveSecFormula('lp',M);S.secondary.lpMod=toInt(el.value,0)-rf.value-M.lpMax;}
+      else if(k==='mlp'){const rf=resolveSecFormula('mlp',M);S.secondary.mlpMod=toInt(el.value,0)-rf.value-M.mlpMax;}
+      else if(k==='ini'){const rf=resolveSecFormula('ini',M);S.secondary.iniMod=toInt(el.value,0)-rf.value-M.ini;}
     });
     if($('inp_lpCurrent')&&document.activeElement!==$('inp_lpCurrent'))$('inp_lpCurrent').value=S.secondary.lpCurrent;
     if($('inp_mlpCurrent')&&document.activeElement!==$('inp_mlpCurrent'))$('inp_mlpCurrent').value=S.secondary.mlpCurrent;
@@ -8513,9 +8692,17 @@ document.addEventListener('input',e=>{
         syncCresRenameInTokens(prev,cur);
         el.dataset.prevCres=cur;
       }
-    }
-    else if(f==='max'){withPoolSync(()=>{const M=calcActiveMods();S.customRes.max=toInt(el.value,0)-M.cresMax;});if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;}
-    else S.customRes[f]=toInt(el.value,0);
+    }else if(f==='max'){
+      withPoolSync(()=>{
+        const M=calcActiveMods(), rf=resolveSecFormula('cres',M);
+        if(rf) S.customRes.mod=toInt(el.value,0)-rf.value-M.cresMax;
+        else S.customRes.max=toInt(el.value,0)-M.cresMax;
+      });
+      if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
+    }else if(f==='mod'){
+      withPoolSync(()=>{S.customRes.mod=toInt(el.value,0);});
+      if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
+    }else S.customRes[f]=toInt(el.value,0);
     syncLiveCalculations();return;
   }
   if(el.dataset.exsec){
@@ -8529,10 +8716,55 @@ document.addEventListener('input',e=>{
           syncCresRenameInTokens(prev,cur);
           el.dataset.prevExName=cur;
         }
-      }
-      else if(f==='max'){withPoolSync(()=>{const M=calcActiveMods();ex.max=toInt(el.value,0)-(M.extraSec?.[ex.id]||0);});if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;}
-      else ex.current=toInt(el.value,0);
+      }else if(f==='max'){
+        withPoolSync(()=>{
+          const M=calcActiveMods(), rf=resolveSecFormula('ex_'+ex.id,M);
+          if(rf) ex.mod=toInt(el.value,0)-rf.value-(M.extraSec?.[ex.id]||0);
+          else ex.max=toInt(el.value,0)-(M.extraSec?.[ex.id]||0);
+        });
+        if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
+      }else if(f==='mod'){
+        withPoolSync(()=>{ex.mod=toInt(el.value,0);});
+        if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
+      }else ex.current=toInt(el.value,0);
       syncLiveCalculations();
+    }
+    return;
+  }
+  if(el.id==='inpSecFormulaExpr'||el.id==='selSecFormulaRound'){
+    const tgt=String(el.dataset.secFormulaTarget||UI.colTarget||'').trim();
+    const expr=String($('inpSecFormulaExpr')?.value||'').trim();
+    const round=$('selSecFormulaRound')?.value||'floor';
+    const box=$('secFormulaLivePrev');
+    if(box){
+      if(!expr){
+        box.innerHTML='<span class="t-mut">Keine Formel aktiv (beim Speichern wird die Standardberechnung wiederhergestellt)</span>';
+      }else{
+        const res=previewSecFormula(tgt,expr,round,calcActiveMods(),S);
+        box.innerHTML=res.ok
+          ?`<span class="st-txt-ok font-extrabold">Vorschau: ${tgt==='ini'?fmtSign(res.value):res.value}</span>${res.breakdown?` <span class="t-mut">(${esc(res.breakdown)})</span>`:''}`
+          :`<span class="st-txt-danger font-extrabold">⚠️ ${esc(res.error)}</span>`;
+      }
+    }
+    return;
+  }
+  if(el.dataset.fxRes&&UI.fxPrompt){
+    const p=UI.fxPrompt;
+    if(!p.res||typeof p.res!=='object') p.res={};
+    p.res[el.dataset.fxRes]=el.value;
+    const it=findPwItem(p.kind,p.id);
+    if(it){
+      const od=calcPowerOverdraftPlan(it,p.res,null,S);
+      const box=$('fxOverdraftBox');
+      if(box) box.innerHTML=renderOverdraftBannerHtml(od);
+      const okBtn=$('fxPromptOkBtn');
+      if(okBtn){
+        const meta=getFxPromptConfirmMeta(od,Boolean(p.actionBlocked&&!p.actionSkip&&!p.actionAccel),p.autoRollAfter);
+        okBtn.textContent=meta.label;
+        okBtn.disabled=Boolean(meta.disabled);
+        okBtn.className=`${meta.cls} py-1.5 px-3 text-xs font-black inline-flex items-center gap-1`;
+        okBtn.setAttribute('style',meta.style||'');
+      }
     }
     return;
   }
@@ -8911,7 +9143,7 @@ document.addEventListener('input',e=>{
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
-        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel'||f==='bldArmorAmt'||f==='bldDmgAmt'||f==='bldRegenVal') updatePwBuilderChipDOM(kind,id);
+        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldFormExpr'||f==='bldSitLabel'||f==='bldArmorAmt'||f==='bldDmgAmt'||f==='bldRegenVal') updatePwBuilderChipDOM(kind,id);
         if(f==='desc'||f==='rules') updatePwDynPreviewDOM(kind,id);
         if(f==='useAmt') save();
         else saveSoon();
@@ -9770,7 +10002,7 @@ document.addEventListener('change',e=>{
         renderMain(); save();
         return;
       }
-      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'||f==='bldDmgSub'||f==='bldRegenPool'){
+      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'||f==='bldFormTarget'||f==='bldFormRound'||f==='bldDmgSub'||f==='bldRegenPool'){
         if(f==='bldDynTarget'&&['desc','effects','rules'].includes(el.value)){
           lastPwFieldById[id]=el.value;
           if(RTF_STATE.lastActiveRtfEl&&RTF_STATE.lastActiveRtfEl.dataset?.pwf?.startsWith(`${kind}:${id}:`)&&!RTF_STATE.lastActiveRtfEl.dataset.pwf.endsWith(`:${el.value}`)){
@@ -9785,6 +10017,11 @@ document.addEventListener('change',e=>{
         renderMain();save();
       }
     }
+    return;
+  }
+  if(el.id==='selSecFormulaRound'){
+    const inp=$('inpSecFormulaExpr');
+    if(inp) inp.dispatchEvent(new Event('input',{bubbles:true}));
     return;
   }
   if(el.dataset.addPwTag){
@@ -11270,7 +11507,7 @@ document.addEventListener('dragstart',e=>{
   if(cnPgEl){dragCnPageId=cnPgEl.dataset.dragCnpage;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragCnPageId);return;}
   const cnFldEl=e.target.closest('[data-drag-cnfolder]');
   if(cnFldEl){dragCnFolderId=cnFldEl.dataset.dragCnfolder;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragCnFolderId);return;}
-  const pw=e.target.closest('[data-drag-pw]'), ag=e.target.closest('[data-drag-aug]'), sec=e.target.closest('[data-drag-sec]'), sksec=e.target.closest('[data-drag-sksec]'), sk=e.target.closest('[data-drag-sk]'), cpw=e.target.closest('[data-drag-chr-pw]'), chs=e.target.closest('[data-drag-chrsec]'), invs=e.target.closest('[data-drag-invsec]'), invi=e.target.closest('[data-drag-invitem]'), eqs=e.target.closest('[data-drag-eqsec]'), eqi=e.target.closest('[data-drag-eqitem]'), cmp=CLOUD.isAdmin?e.target.closest('[data-drag-camp]'):null, tk=e.target.closest('[data-drag-tok]');
+  const pw=e.target.closest('[data-drag-pw]'), ag=e.target.closest('[data-drag-aug]'), sec=e.target.closest('[data-drag-sec]'), sksec=e.target.closest('[data-drag-sksec]'), sk=e.target.closest('[data-drag-sk]'), cpw=e.target.closest('[data-drag-chr-pw]'), chs=e.target.closest('[data-drag-chrsec]'), invs=e.target.closest('[data-drag-invsec]'), invi=e.target.closest('[data-drag-invitem]'), eqs=e.target.closest('[data-drag-eqsec]'), eqi=e.target.closest('[data-drag-eqitem]'), cmp=CLOUD.currentUser?e.target.closest('[data-drag-camp]'):null, tk=e.target.closest('[data-drag-tok]');
   if(pw){dragPwId=pw.dataset.dragPw;e.dataTransfer.setData('text/plain',dragPwId);}
   else if(ag){dragAugId=ag.dataset.dragAug;e.dataTransfer.setData('text/plain',dragAugId);}
   else if(sec){dragSecId=sec.dataset.dragSec;e.dataTransfer.setData('text/plain',dragSecId);}
@@ -11282,7 +11519,7 @@ document.addEventListener('dragstart',e=>{
   else if(invs){dragInvSecId=invs.dataset.dragInvsec;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragInvSecId);e.stopPropagation();}
   else if(eqs){dragEqSec=eqs.dataset.dragEqsec;e.dataTransfer.setData('text/plain',dragEqSec);}
   else if(eqi){dragEqItem=eqi.dataset.dragEqitem;e.dataTransfer.setData('text/plain',dragEqItem);}
-  else if(cmp&&CLOUD.isAdmin){dragCampId=cmp.dataset.dragCamp;e.dataTransfer.setData('text/plain',dragCampId);}
+  else if(cmp&&CLOUD.currentUser){dragCampId=cmp.dataset.dragCamp;e.dataTransfer.setData('text/plain',dragCampId);}
   else if(tk){const it=(tk.dataset.pwKind&&tk.dataset.pwId)?findPwItem(tk.dataset.pwKind,tk.dataset.pwId):null;const tok=it?getPwBuilderToken(it):(tk.dataset.dragTok||'');if(!tok){e.preventDefault();return;}dragToken=tok;tk.dataset.dragTok=tok;e.dataTransfer.setData('text/plain',dragToken);}
   if(isAnyDragging()){dragMouseY=e.clientY;startDragAutoScroll();}
 });
@@ -11619,7 +11856,7 @@ document.addEventListener('dragover',e=>{
   const chrSecBox=dragChrSec?e.target.closest('[data-chrsec]'):null;
   const eqSecBox=dragEqSec?e.target.closest('[data-eqsec]'):null;
   const eqItemBox=dragEqItem?e.target.closest('[data-eqitem]'):null;
-  const campTabBox=(dragCampId&&CLOUD.isAdmin)?e.target.closest('[data-camp-tab]'):null;
+  const campTabBox=(dragCampId&&CLOUD.currentUser)?e.target.closest('[data-camp-tab]'):null;
   const ta=dragToken?(/^\{\{[\s\S]*\}\}$/.test(dragToken)?e.target.closest('[data-pwf$=":desc"],[data-pwf$=":effects"],[data-pwf$=":rules"]'):e.target.closest('[id^="eff_"]')):null;
   if(grp||secBox||skSecBox||agCard||skRow||cpwRow||chrSecBox||eqSecBox||eqItemBox||campTabBox||ta){
     e.preventDefault();
@@ -12224,19 +12461,19 @@ document.addEventListener('drop',e=>{
     }
     dragEqItem=null;
   }else if(dragCampId){
-    const campTabBox=CLOUD.isAdmin?e.target.closest('[data-camp-tab]'):null;
+    const campTabBox=CLOUD.currentUser?e.target.closest('[data-camp-tab]'):null;
     if(campTabBox&&campTabBox.dataset.campTab&&campTabBox.dataset.campTab!==dragCampId){
       e.preventDefault();
-      const camps=getCampaigns();
-      const i1=camps.findIndex(c=>c.id===dragCampId), i2=camps.findIndex(c=>c.id===campTabBox.dataset.campTab);
+      const camps=getAccessibleCampaigns(CLOUD.currentUser);
+      const ids=camps.map(c=>c.id);
+      const i1=ids.indexOf(dragCampId), i2=ids.indexOf(campTabBox.dataset.campTab);
       if(i1>-1&&i2>-1){
-        const [moved]=camps.splice(i1,1);
-        camps.splice(i2,0,moved);
-        CLOUD.registry.campaigns=normalizeCampaigns(camps);
-        saveRegistryLocal();
+        const [movedId]=ids.splice(i1,1);
+        ids.splice(i2,0,movedId);
+        setUserCampaignOrder(ids,CLOUD.currentUser);
+        renderSidebar();
         renderMain();
-            syncCloudRegistry(true);
-        toast(`🗺️ Kampagne „${moved.name||'Kampagne'}“ verschoben!`);
+        toast('🗺️ Deine Kampagnen-Reihenfolge wurde gespeichert!');
       }
     }
     dragCampId=null;
@@ -12925,6 +13162,12 @@ registerHooks({
         executeAllPowerTests();
         return;
       }
+      if(info.autoRollAfter==='dual'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeDualWieldBothRolls();
+        return;
+      }
       if(info.autoRollAfter==='single'){
         D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
         renderAll();
@@ -13080,6 +13323,10 @@ async function startAuthenticatedSession({ usePendingIntent = true } = {}){
     applyTheme();
     renderAll(false);
     loadCloudCharacter(intent.reqCharId,intent.reqViewOnly,!intent.reqViewOnly).then((ok)=>{
+      if(!ok&&S.charId!==intent.reqCharId){
+        toast('⚠️ Der angeforderte Charakterbogen konnte nicht vom Server geladen werden.');
+        return;
+      }
       if(ok&&intent.reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===intent.reqCharId){
         const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
         if(pubPg) S.activeCampNoteId=pubPg.id;

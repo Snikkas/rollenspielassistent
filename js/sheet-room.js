@@ -645,6 +645,10 @@ function stopInternals() {
   clearTimeout(locusTimer);
   clearTimeout(renderHold);
   clearTimeout(pullTimer);
+  if (renderAf) {
+    try { cancelAnimationFrame(renderAf); } catch (e) {}
+    renderAf = 0;
+  }
   pullTimer = 0;
   pulling = false;
   pullAgain = false;
