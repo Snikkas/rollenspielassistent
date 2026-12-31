@@ -27,6 +27,7 @@
          - `e285511` / PR #90: Kampagnen-Wipe-Schutz → bereits in `beta` via PR #88
          - `da29db0` / PR #91: 1-Klick-Datenrettung → bereits in `beta` via PR #88
          - `fix/live-sheet-room-interactions` (Sheet-Room-/UI-Interaktions-Fix, Selbstheilung vergifteter Snapshots, Scroll-Reset & `UI.inHome`-Bereinigung) → bereits in `beta` via PR #86 (Hinweis: die verschärfte Teil-Snapshot-Prüfung auf `attributes`/`secondary` in `netlify/lib/sheet-room.mjs` auf `main` ist optional per Backport nach `beta` nachzuziehen)
+         - `fix/live-powers-tab-tdz` (TDZ-Fix für `allHiddenByForm` in `js/tabs/powers.js` inkl. Regressions-Test) → bereits in `beta` via `618d4ec`
        - **WARNUNG (Git-Merge-Base):** Ein direkter GitHub-Merge `beta` → `main` würde wegen der Git-Merge-Base den Rollback `d508b2f` behalten und Studio-Overhaul/2FA auf `main` wieder verwerfen oder unnötige Konflikte an den portierten Live-Hotfixes auslösen!
        - **WARNUNG (Netlify `AUTH_SECRET`):** Bevor das neue Design inkl. 2FA (`netlify/functions/auth.mjs`) auf `main` (Live) gemergt wird, muss auf der **Live-Netlify-Site** zwingend die Umgebungsvariable `AUTH_SECRET` (mind. 32 Zeichen, eigener Wert getrennt von Beta, siehe `ANLEITUNG_NETLIFY.txt`) hinterlegt sein – sonst sperrt `auth.mjs` auf Live den Login.
        - **Konfliktfreies Pflicht-Vorgehen beim nächsten großen Release `beta` → `main`:**
