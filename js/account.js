@@ -912,6 +912,20 @@ export function applyUserAccountFields(nextU, locUser, remUser, push) {
   if (push && locOrder) nextU.charOrder = locOrder.map(x => String(x || '')).filter(Boolean);
   else if (remOrder) nextU.charOrder = remOrder.map(x => String(x || '')).filter(Boolean);
   else if (locOrder) nextU.charOrder = locOrder.map(x => String(x || '')).filter(Boolean);
+  const locCampOrder = Array.isArray(locUser?.campOrder) ? locUser.campOrder : null;
+  const remCampOrder = Array.isArray(remUser?.campOrder) ? remUser.campOrder : null;
+  if (locCampOrder || remCampOrder) {
+    const locTs = Math.max(0, toInt(locUser?.campOrderUpdatedAtMs, 0));
+    const remTs = Math.max(0, toInt(remUser?.campOrderUpdatedAtMs, 0));
+    const pickLoc = (locCampOrder && !remCampOrder)
+      ? true
+      : (!locCampOrder && remCampOrder)
+        ? false
+        : (locTs > remTs || (locTs === remTs && push));
+    const chosen = (pickLoc ? locCampOrder : remCampOrder).map(x => String(x || '').trim()).filter(Boolean);
+    nextU.campOrder = [...new Set(chosen)];
+    nextU.campOrderUpdatedAtMs = pickLoc ? locTs : remTs;
+  }
 }
 
 function normStat(raw) {

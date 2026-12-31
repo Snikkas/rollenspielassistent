@@ -2702,9 +2702,89 @@ export function canClearLiveDice(campOrId=getActiveLiveCampaignId(),username=CLO
   const isGmInCamp=isGlobalGM(u)&&(inCampGmList||isUserInCampaign(c,u));
   return Boolean(inCampGmList||isGmInCamp);
 }
+const CAMP_ORDER_LS_PREFIX='scherbensturm_camp_order_';
+function campOrderLsKey(username=CLOUD.currentUser){
+  const u=String(username||'').trim().toLowerCase();
+  return u?`${CAMP_ORDER_LS_PREFIX}${u}`:'';
+}
+function normCampOrderList(raw){
+  if(!Array.isArray(raw)) return [];
+  const out=[], seen=new Set();
+  raw.forEach(x=>{
+    const id=String(x||'').trim();
+    if(!id||seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  });
+  return out;
+}
+function readLocalCampOrder(username=CLOUD.currentUser){
+  const key=campOrderLsKey(username);
+  if(!key||typeof localStorage==='undefined') return null;
+  try{
+    const raw=localStorage.getItem(key);
+    if(!raw) return null;
+    const parsed=JSON.parse(raw);
+    if(Array.isArray(parsed)) return { order: normCampOrderList(parsed), updatedAtMs: 0 };
+    if(parsed&&typeof parsed==='object'){
+      return { order: normCampOrderList(parsed.order), updatedAtMs: Math.max(0,toInt(parsed.updatedAtMs,0)) };
+    }
+  }catch(_){}
+  return null;
+}
+function writeLocalCampOrder(orderIds,updatedAtMs,username=CLOUD.currentUser){
+  const key=campOrderLsKey(username);
+  if(!key) return;
+  try{
+    safeStorageSet(key,JSON.stringify({order:normCampOrderList(orderIds),updatedAtMs:Math.max(0,toInt(updatedAtMs,0))}));
+  }catch(_){}
+}
+export function getUserCampaignOrder(username=CLOUD.currentUser){
+  const u=String(username||'').trim();
+  if(!u) return [];
+  const uk=findUserKeyByName(u);
+  const rec=uk?CLOUD.registry?.users?.[uk]:null;
+  const recOrder=Array.isArray(rec?.campOrder)?normCampOrderList(rec.campOrder):null;
+  const recTs=Math.max(0,toInt(rec?.campOrderUpdatedAtMs,0));
+  const loc=readLocalCampOrder(u);
+  if(recOrder!==null&&(!loc||recTs>=loc.updatedAtMs)) return recOrder;
+  if(loc) return loc.order;
+  return [];
+}
+export function setUserCampaignOrder(orderIds,username=CLOUD.currentUser){
+  const u=String(username||'').trim();
+  if(!u) return [];
+  const clean=normCampOrderList(orderIds);
+  const now=Date.now();
+  writeLocalCampOrder(clean,now,u);
+  const uk=findUserKeyByName(u);
+  if(uk&&CLOUD.registry?.users?.[uk]&&!CLOUD.registry.users[uk]._deleted){
+    CLOUD.registry.users[uk].campOrder=clean;
+    CLOUD.registry.users[uk].campOrderUpdatedAtMs=now;
+    saveRegistryLocal();
+    hooks.syncCloudRegistry?.(true);
+  }
+  return clean;
+}
+export function resetUserCampaignOrder(username=CLOUD.currentUser){
+  return setUserCampaignOrder([],username);
+}
+export function sortCampaignsForUser(camps,username=CLOUD.currentUser){
+  const arr=Array.isArray(camps)?camps.slice():[];
+  const order=getUserCampaignOrder(username);
+  if(!order.length) return arr;
+  const idxMap=new Map(order.map((id,i)=>[id,i]));
+  return arr
+    .map((c,origIdx)=>({c,origIdx,rank:idxMap.has(c?.id)?idxMap.get(c.id):1e9}))
+    .sort((a,b)=>(a.rank!==b.rank)?(a.rank-b.rank):(a.origIdx-b.origIdx))
+    .map(x=>x.c);
+}
 export function getAccessibleCampaigns(username=CLOUD.currentUser){
-  const all=getActiveCampaigns(); if(CLOUD.isAdmin) return all;
-  return all.filter(c=>c.id==='default'||(username&&(isUserInCampaign(c,username)||isCampaignMainGM(c,username))));
+  const all=getActiveCampaigns();
+  const filtered=CLOUD.isAdmin
+    ?all
+    :all.filter(c=>c.id==='default'||(username&&(isUserInCampaign(c,username)||isCampaignMainGM(c,username))));
+  return sortCampaignsForUser(filtered,username);
 }
 export function getCreatableCampaigns(username=CLOUD.currentUser){
   if(!username&&!CLOUD.isAdmin) return [];
@@ -2751,6 +2831,13 @@ export function ensureUserRecord(username,rawObj,usedIds){
   if(usedIds instanceof Set) usedIds.add(userId);
   const normThemePrefs=(src.themePrefs&&typeof src.themePrefs==='object')?normalizeThemePrefs(src.themePrefs):null;
   const out={...src,userId,passHash,createdAt,avatar,nameHistory};
+  if(Array.isArray(src.campOrder)){
+    out.campOrder=normCampOrderList(src.campOrder);
+    out.campOrderUpdatedAtMs=Math.max(0,toInt(src.campOrderUpdatedAtMs,0));
+  }else{
+    delete out.campOrder;
+    delete out.campOrderUpdatedAtMs;
+  }
   if(normThemePrefs) out.themePrefs=normThemePrefs;
   else delete out.themePrefs;
   delete out._deleted;

@@ -9,7 +9,7 @@ import {
 } from './ui-hooks.js';
 import { renderAccountStatsBody, isCharLobbyVisible } from './account.js';
 import {
-  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
+  renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, getAccessibleCampaigns, getUserCampaignOrder, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, renderDynamicRtfHtml
@@ -2731,6 +2731,36 @@ export function renderModalBody(m,fromRenderAll=false){
   }
   if(UI.modal==='accountStats'){
     m.innerHTML=modalShell('Statistiken','Spielzeit des eigenen Profils und optionale Stats je Charakter. Reset einzeln oder alles. Gelöschte Bögen verschwinden hier.',renderAccountStatsBody(),'<button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>','max-w-2xl');
+    return;
+  }
+  if(UI.modal==='campSort'){
+    const camps=getAccessibleCampaigns(CLOUD.currentUser);
+    const hasCustom=getUserCampaignOrder(CLOUD.currentUser).length>0;
+    const rowsHtml=camps.length
+      ?camps.map((c,idx)=>{
+        const isDef=c.id==='default';
+        const lbl=isDef?(c.name||'Ohne Kampagne / Allgemein'):(c.name||'Kampagne');
+        const dotCol=isHex(c.bgColor)?c.bgColor:(isHex(c.color)?c.color:'');
+        return `<div class="subcard p-2.5 flex items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <span class="text-[11px] font-bold t-mut w-5 text-center tabular shrink-0">${idx+1}.</span>
+            ${c.img?`<img src="${esc(c.img)}" alt="" class="w-6 h-6 rounded-md object-cover shrink-0"/>`:(isDef?icon('globe','w-4 h-4 t-mut shrink-0'):`<span class="sb-camp-dot" ${dotCol?`style="--camp-c:${esc(dotCol)}"`:''} aria-hidden="true"></span>`)}
+            <span class="font-bold text-xs sm:text-sm truncate">${esc(lbl)}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-action="move-user-camp" data-id="${esc(c.id)}" data-dir="-1" ${idx===0?'disabled':''} aria-label="${esc(lbl)} nach oben verschieben" class="btn min-w-[38px] min-h-[38px] sm:min-w-[32px] sm:min-h-[32px] p-0 inline-flex items-center justify-center">${icon('arrowUp','w-4 h-4')}</button>
+            <button type="button" data-action="move-user-camp" data-id="${esc(c.id)}" data-dir="1" ${idx===camps.length-1?'disabled':''} aria-label="${esc(lbl)} nach unten verschieben" class="btn min-w-[38px] min-h-[38px] sm:min-w-[32px] sm:min-h-[32px] p-0 inline-flex items-center justify-center">${icon('arrowDown','w-4 h-4')}</button>
+          </div>
+        </div>`;
+      }).join('')
+      :'<div class="text-xs t-mut py-4 text-center">Keine Kampagnen verfügbar.</div>';
+    m.innerHTML=modalShell(
+      'Kampagnen sortieren',
+      'Eigene Ansicht – gilt nur für dein Konto (Lobby, Seitenleiste & Startseite).',
+      `<div class="space-y-2">${rowsHtml}</div>`,
+      `<button type="button" data-action="sort-user-camps-az" class="btn py-1.5 px-3 text-xs">A–Z</button><button type="button" data-action="reset-user-camp-order" ${hasCustom?'':'disabled'} class="btn py-1.5 px-3 text-xs mr-auto">${icon('rotateCcw','w-3.5 h-3.5')}<span>Standard</span></button><button type="button" data-action="close-modal" class="btn btn-pri px-5">Fertig</button>`,
+      'max-w-lg'
+    );
     return;
   }
   if(UI.modal==='adminPanel'){

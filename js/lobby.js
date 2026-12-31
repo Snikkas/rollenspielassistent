@@ -1629,12 +1629,13 @@ export function tplLobbyScreen(){
         const styleParts=[];
         if(isHex(c.bgColor)) styleParts.push(`border-color:color-mix(in srgb,${c.bgColor} ${isAct?'80%':'42%'},var(--bdr))`,isAct?`background:color-mix(in srgb,${c.bgColor} 22%,var(--surf2))`:'');
         const titleStyle=isHex(c.color)?`style="color:${esc(c.color)}"`:'';
-        return `<a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.isAdmin?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${styleParts.filter(Boolean).length?`style="${styleParts.filter(Boolean).join(';')}"`:''} data-tip="${esc(label)} (${cCnt})" class="st-camp-pill${isAct?' is-active':''}">
+        return `<a href="?lobby=1&amp;camp=${encodeURIComponent(c.id)}" data-action="select-campaign-tab" data-id="${esc(c.id)}" data-camp-tab="${esc(c.id)}" ${CLOUD.currentUser?`draggable="true" data-drag-camp="${esc(c.id)}"`:''} ${styleParts.filter(Boolean).length?`style="${styleParts.filter(Boolean).join(';')}"`:''} data-tip="${esc(label)} (${cCnt}) — Ziehen für eigene Reihenfolge" class="st-camp-pill${isAct?' is-active':''}">
           ${c.img?`<img src="${esc(c.img)}" alt="" class="w-4 h-4 rounded object-cover shrink-0"/>`:(isDef?icon('globe','w-3.5 h-3.5'):`<span class="sb-camp-dot" ${dotCol?`style="--camp-c:${esc(dotCol)}"`:''} aria-hidden="true"></span>`)}
           <span class="truncate max-w-[180px]" ${titleStyle}>${esc(label)}</span>
           <span class="st-camp-pill-cnt">${cCnt}</span>
         </a>`;
       }).join('')}
+      ${CLOUD.currentUser&&visibleCampaigns.length>1?`<button type="button" data-action="open-camp-sort" aria-label="Kampagnen persönlich sortieren" data-tip="Eigene Kampagnen-Reihenfolge festlegen (gilt nur für dich)" class="st-camp-pill !border-dashed">${icon('sliders','w-3.5 h-3.5')}<span class="hidden sm:inline">Sortieren</span></button>`:''}
       ${CLOUD.isAdmin?`<button type="button" data-action="camp-new-open" class="st-camp-pill !border-dashed" data-tip="Neue Kampagne erstellen (Nur Admin)">${icon('plus','w-3.5 h-3.5')}<span>Kampagne</span></button>`:''}
     </div>
 
