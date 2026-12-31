@@ -330,11 +330,17 @@ function authFormHtml() {
         </div>
         <div class="min-w-0">
           <label for="inpLobbyPass" class="block text-[10px] font-bold t-mut mb-1">${isReg ? 'PASSWORT (MIND. 8 ZEICHEN)' : 'PASSWORT'}</label>
-          <input id="inpLobbyPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" enterkeyhint="${isReg ? 'next' : 'go'}" placeholder="${isReg ? 'Mindestens 8 Zeichen...' : 'Passwort...'}" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpLobbyPass" type="password" autocomplete="${isReg ? 'new-password' : 'current-password'}" enterkeyhint="${isReg ? 'next' : 'go'}" placeholder="${isReg ? 'Mindestens 8 Zeichen...' : 'Passwort...'}" class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye', 'w-4 h-4')}</button>
+          </div>
         </div>
         ${isReg ? `<div class="min-w-0">
           <label for="inpLobbyPass2" class="block text-[10px] font-bold t-mut mb-1">PASSWORT WIEDERHOLEN</label>
-          <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${needInvite ? 'next' : 'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpLobbyPass2" type="password" autocomplete="new-password" enterkeyhint="${needInvite ? 'next' : 'done'}" placeholder="Passwort wiederholen..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpLobbyPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye', 'w-4 h-4')}</button>
+          </div>
         </div>` : ''}
         ${needInvite ? `<div class="min-w-0">
           <label for="inpLobbyInvite" class="block text-[10px] font-bold t-mut mb-1">EINLADUNGSCODE</label>

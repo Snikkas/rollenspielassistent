@@ -505,7 +505,7 @@ export const THEME_SYNC_DEBOUNCE_MS=750;
 export const CLOUD_SYNC_DEBOUNCE_MS=1100;
 export const CLOUD_SYNC_RETRY_DELAYS=[5000,15000,30000];
 export const CLOUD_SYNC_KEEPALIVE_LIMIT=60*1024;
-export const SCROLL_KEY_SEL='[data-scroll-key],[data-pwlib-scroll],[data-fb-minichat],[data-lobby-dice-body],[data-lobby-camp-tabs],[data-dice-scroll-body],.modal-body,.ctx-body';
+export const SCROLL_KEY_SEL='[data-scroll-key],[data-pwlib-scroll],[data-fb-minichat],[data-lobby-dice-body],[data-lobby-camp-tabs],[data-dice-scroll-body],.modal-body,.ctx-body,.st-drawer-body';
 export const SCROLL_Y_SEL='.modal-body,.ctx-body,.overflow-y-auto,.overflow-auto,[class*="overflow-y-auto"],[class*="overflow-auto"]';
 export const SCROLL_X_SEL='.overflow-x-auto,.overflow-auto,[class*="overflow-x-auto"],[class*="overflow-auto"]';
 export const DYN_FACTOR_PRESETS=[

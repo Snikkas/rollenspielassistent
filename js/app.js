@@ -59,7 +59,7 @@ import {
   icon
 } from './icons.js';
 import {
-  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
+  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
   beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
@@ -134,7 +134,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -208,6 +208,7 @@ function renderMain(){
     mainEl.innerHTML=renderHomeHtml();
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -217,6 +218,7 @@ function renderMain(){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
     applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -227,6 +229,7 @@ function renderMain(){
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
   if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
   applySheetReadOnlyLock();
+  renderCampDrawer();
   if(snap) restoreScrollState(mainEl,snap);
   else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
   if(sameView){
@@ -236,6 +239,18 @@ function renderMain(){
     });
   }
   if(UI.openPwMenu) repositionOpenPwMenus();
+}
+
+function renderCampDrawer(){
+  const mount=$('campDrawerMount');
+  if(!mount) return;
+  const prevBody=mount.querySelector('.st-drawer-body');
+  const prevScrollTop=prevBody?prevBody.scrollTop:0;
+  mount.innerHTML=renderCampaignDrawerMountHtml();
+  if(prevScrollTop>0){
+    const nextBody=mount.querySelector('.st-drawer-body');
+    if(nextBody) nextBody.scrollTop=prevScrollTop;
+  }
 }
 
 function renderAll(userSave=true){
@@ -5996,6 +6011,17 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
+    case 'toggle-pass-vis': {
+      const targetId=String(el.dataset.target||'').trim();
+      const inp=targetId?$(targetId):null;
+      if(!inp) break;
+      const show=inp.type==='password';
+      inp.type=show?'text':'password';
+      el.setAttribute('aria-pressed',show?'true':'false');
+      el.setAttribute('aria-label',show?'Passwort verbergen':'Passwort im Klartext anzeigen');
+      el.innerHTML=icon(show?'eyeOff':'eye','w-4 h-4');
+      break;
+    }
     case 'user-logout':
     case 'admin-logout':
     case 'user-logout-all': {

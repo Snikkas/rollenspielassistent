@@ -132,7 +132,10 @@ function renderUser2faSectionHtml(){
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label for="inpTotpRegenPass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-          <input id="inpTotpRegenPass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpTotpRegenPass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpTotpRegenPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div>
           <label for="inpTotpRegenCode" class="block text-[10px] font-bold t-mut mb-1">6-STELLIGER APP-CODE</label>
@@ -154,7 +157,10 @@ function renderUser2faSectionHtml(){
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label for="inpTotpDisablePass" class="block text-[10px] font-bold t-mut mb-1">PASSWORT</label>
-          <input id="inpTotpDisablePass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpTotpDisablePass" type="password" autocomplete="current-password" placeholder="Dein Passwort..." class="inp w-full py-2 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpTotpDisablePass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div>
           <label for="inpTotpDisableCode" class="block text-[10px] font-bold t-mut mb-1">APP- ODER BACKUP-CODE</label>
@@ -2662,11 +2668,17 @@ export function renderModalBody(m,fromRenderAll=false){
       <form id="formForceChangePw" class="space-y-3">
         <div>
           <label for="inpForceNewPass" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT (MIND. 8 ZEICHEN)</label>
-          <input id="inpForceNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpForceNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpForceNewPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div>
           <label for="inpForceNewPass2" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT WIEDERHOLEN</label>
-          <input id="inpForceNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpForceNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpForceNewPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         ${UI.forcePwError?`<div role="alert" class="st-alert-err text-xs font-semibold flex items-center gap-2">${icon('alertTriangle','w-3.5 h-3.5 shrink-0')}<span>${esc(UI.forcePwError)}</span></div>`:''}
         <button type="submit" class="btn btn-ok w-full py-2.5 px-4 text-xs sm:text-sm font-bold">${icon('save','w-3.5 h-3.5')}<span>Neues Passwort speichern</span></button>
@@ -2687,15 +2699,24 @@ export function renderModalBody(m,fromRenderAll=false){
       <form id="formEmergencyRecovery" class="space-y-3">
         <div>
           <label for="inpRecoveryCode" class="block text-[10px] font-bold t-mut mb-1">WIEDERHERSTELLUNGSCODE (AUS NETLIFY)</label>
-          <input id="inpRecoveryCode" type="password" autocomplete="off" spellcheck="false" placeholder="ADMIN_RECOVERY_CODE eingeben..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-mono font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpRecoveryCode" type="password" autocomplete="off" spellcheck="false" placeholder="ADMIN_RECOVERY_CODE eingeben..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-mono font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpRecoveryCode" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div>
           <label for="inpRecoveryNewPass" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT (MIND. 8 ZEICHEN)</label>
-          <input id="inpRecoveryNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpRecoveryNewPass" type="password" autocomplete="new-password" placeholder="Mindestens 8 Zeichen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpRecoveryNewPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div>
           <label for="inpRecoveryNewPass2" class="block text-[10px] font-bold t-mut mb-1">NEUES PASSWORT WIEDERHOLEN</label>
-          <input id="inpRecoveryNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+          <div class="st-pass-wrap">
+            <input id="inpRecoveryNewPass2" type="password" autocomplete="new-password" placeholder="Passwort wiederholen..." class="inp w-full py-2.5 px-3 text-xs sm:text-sm font-semibold"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpRecoveryNewPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <label class="flex items-center gap-2 text-xs t-mut cursor-pointer select-none">
           <input id="chkRecoveryReset2fa" type="checkbox" class="rounded"/>
@@ -2817,9 +2838,18 @@ export function renderModalBody(m,fromRenderAll=false){
           <button type="button" data-action="user-logout-all" class="btn btn-ghost py-1 px-2 text-[11px] font-semibold hover:text-[var(--st-danger)]">${icon('shield','w-3.5 h-3.5')}<span>Alle Geräte abmelden</span></button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
-          <input id="inpProfileCurPass" type="password" autocomplete="current-password" placeholder="Aktuelles Passwort..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
-          <input id="inpProfileNewPass" type="password" autocomplete="new-password" placeholder="Neues (mind. 8 Zeichen)..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
-          <input id="inpProfileNewPass2" type="password" autocomplete="new-password" placeholder="Wiederholen..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+          <div class="st-pass-wrap">
+            <input id="inpProfileCurPass" type="password" autocomplete="current-password" placeholder="Aktuelles Passwort..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpProfileCurPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
+          <div class="st-pass-wrap">
+            <input id="inpProfileNewPass" type="password" autocomplete="new-password" placeholder="Neues (mind. 8 Zeichen)..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpProfileNewPass" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
+          <div class="st-pass-wrap">
+            <input id="inpProfileNewPass2" type="password" autocomplete="new-password" placeholder="Wiederholen..." class="inp w-full text-xs sm:text-sm font-semibold py-2"/>
+            <button type="button" data-action="toggle-pass-vis" data-target="inpProfileNewPass2" aria-label="Passwort im Klartext anzeigen" aria-pressed="false" data-tip="Passwort ein-/ausblenden" class="st-pass-eye">${icon('eye','w-4 h-4')}</button>
+          </div>
         </div>
         <div class="flex justify-end">
           <button type="button" data-action="profile-save-pw" class="btn btn-ok py-2 px-4 text-xs font-bold">${icon('save','w-3.5 h-3.5')}<span>Passwort speichern</span></button>

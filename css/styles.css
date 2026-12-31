@@ -675,13 +675,19 @@ html:not(.dark){--st-lp:#be123c;--st-mlp:#4338ca;--st-ap:#a16207;--st-map:#0369a
 .st-camp-jump-row:hover{border-color:var(--st-bdr-strong);background:color-mix(in srgb,var(--st-elev) 48%,var(--surf2))}
 
 /* Kampagnen-Verwaltungs-Drawer (rechts) */
-.st-drawer-backdrop{position:fixed;inset:0;z-index:62;background:rgba(2,6,23,.52);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
-.st-drawer{position:fixed;inset:0 0 0 auto;z-index:63;width:min(420px,94vw);height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--surf-solid);border-left:1px solid var(--bdr);color:var(--txt);box-shadow:-16px 0 48px rgba(0,0,0,.34);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.st-drawer-backdrop{position:fixed;inset:0;z-index:62;background:rgba(2,6,23,.52);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);touch-action:none}
+.st-drawer{position:fixed;top:0;right:0;bottom:0;left:auto;z-index:63;width:min(420px,94vw);height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;margin:0;overflow:hidden;display:flex;flex-direction:column;background:var(--surf-solid);border-left:1px solid var(--bdr);color:var(--txt);box-shadow:-16px 0 48px rgba(0,0,0,.34);padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
 .st-drawer-hdr{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.85rem 1.15rem;border-bottom:1px solid var(--bdr);flex-shrink:0}
-.st-drawer-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.st-drawer-body{flex:1 1 0%;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding-bottom:max(1.75rem,env(safe-area-inset-bottom,0px))}
 .st-drawer-sec{padding:.95rem 1.15rem;border-bottom:1px solid var(--bdr);display:flex;flex-direction:column;gap:.6rem}
 .st-drawer-sec:last-child{border-bottom:none}
 .st-drawer-sec-title{font-size:.69rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+
+/* Passwort-Eingabefeld mit Klartext-Toggle (Auge) */
+.st-pass-wrap{position:relative;display:flex;align-items:center;width:100%;min-width:0}
+.st-pass-wrap>.inp{width:100%;padding-right:2.45rem}
+.st-pass-eye{position:absolute;right:.25rem;top:50%;transform:translateY(-50%);width:2rem;height:2rem;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--mut);border-radius:.4rem;cursor:pointer;transition:color .12s,background .12s}
+.st-pass-eye:hover,.st-pass-eye:focus-visible{color:var(--txt);background:var(--st-hover);outline:none}
 
 /* Semantisches Studio-Fehlerbanner (Login etc.) */
 .st-alert-err{border:1px solid var(--st-danger-b);background:var(--st-danger-s);color:var(--st-danger);border-radius:.65rem;padding:.6rem .85rem}
