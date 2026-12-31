@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { preflightResponse, applyCors, json, openStore, int, loadRegistry, extractOrigin, isAllowedOrigin } from "../lib/shared.mjs";
 import { handleSheetRoom } from "../lib/sheet-room.mjs";
 import { resolveSession, getSuperAdminKey, SessionStoreUnavailableError } from "../lib/session.mjs";
+import { WIKI_STORE_ID, createEmptyWikiDoc, sanitizeWikiDocForRole, applyWikiMutation } from "../lib/wiki-store.mjs";
 
 const REGISTRY_ID = "_lobby_meta_registry_";
 const LOBBY_INDEX_ID = "_lobby_sheets_index_";
@@ -14,6 +15,7 @@ const ALLOWED_SYSTEM_STORE_IDS = new Set([
   "_feedback_store_",
   "_custom_icons_",
   "_token_markers_",
+  WIKI_STORE_ID,
 ]);
 const ALLOWED_DELTA_KEYS = ["lpCurrent", "mlpCurrent", "apCurrent", "mapCurrent"];
 const SHEET_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
@@ -2330,9 +2332,13 @@ async function handleSheetsRequest(req) {
       if (isSystemId && !ALLOWED_SYSTEM_STORE_IDS.has(id)) {
         return jsonResp({ error: "Geschützte System-ID." }, 403);
       }
-      const [data, reg] = !isSystemId
+      const [data, reg] = (!isSystemId || id === WIKI_STORE_ID)
         ? await Promise.all([store.get(id, { type: "json" }), loadRegistryObj(store)])
         : [await store.get(id, { type: "json" }), null];
+      if (id === WIKI_STORE_ID) {
+        const ctx = resolveAuthContext(reg, null, id, reqAuth);
+        return jsonResp(sanitizeWikiDocForRole(data || createEmptyWikiDoc(), ctx.isAdmin));
+      }
       if (!data) return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
       if (!isSystemId && data._trashed === true && !reqAuth.isAdmin) {
         return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
@@ -2447,6 +2453,26 @@ async function handleSheetsRequest(req) {
       if (body && body.action === "sheetPresence") {
         return await handleSheetPresence(store, authBody);
       }
+      if (body && body.action === "wikiMutate") {
+        const reg = await loadRegistryObj(store);
+        const ctx = resolveAuthContext(reg, null, WIKI_STORE_ID, reqAuth);
+        if (!ctx.isAdmin) {
+          return jsonResp({ error: "Nur Admins dürfen das Regelsystem bearbeiten." }, 403);
+        }
+        const curDoc = (await store.get(WIKI_STORE_ID, { type: "json" })) || createEmptyWikiDoc();
+        const mutRes = applyWikiMutation(
+          curDoc,
+          body.mutation,
+          reqAuth.actorUser || "Admin",
+          makeDeStamp(),
+          new Date().toISOString()
+        );
+        if (!mutRes.ok) {
+          return jsonResp({ error: mutRes.error || "Wiki-Änderung fehlgeschlagen." }, mutRes.status || 400);
+        }
+        await store.setJSON(WIKI_STORE_ID, mutRes.doc);
+        return jsonResp({ ok: true, id: WIKI_STORE_ID, doc: mutRes.doc, auditEntry: mutRes.auditEntry });
+      }
       const charId = String(body.charId || "").trim() || "char_" + Date.now();
       const isAllowedSystemStore = ALLOWED_SYSTEM_STORE_IDS.has(charId);
       if (charId.startsWith("_") && !isAllowedSystemStore) {
@@ -2463,6 +2489,12 @@ async function handleSheetsRequest(req) {
       if (isAllowedSystemStore) {
         const reg = await loadRegistryObj(store);
         const ctx = resolveAuthContext(reg, null, charId, reqAuth);
+        if (charId === WIKI_STORE_ID) {
+          if (!ctx.isAdmin) {
+            return jsonResp({ error: "Nur Admins dürfen das Regelsystem bearbeiten." }, 403);
+          }
+          return jsonResp({ error: "Bitte wikiMutate verwenden, damit das Audit-Log lückenlos protokolliert wird." }, 400);
+        }
         if (charId === "_power_library_" || charId === "_patchnotes_") {
           if (!ctx.isAdmin) {
             return jsonResp({ error: "Nur der Admin darf diesen Bereich bearbeiten." }, 403);
