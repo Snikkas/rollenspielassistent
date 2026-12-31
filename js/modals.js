@@ -12,7 +12,7 @@ import {
   renderSystemIconHtml, syncBodyScrollLock, bindSwipeDownClose, closeCtxMenu, openCtxMenu, applyWinFrame, renderWinCtrlBtns, renderWinResizeHandles, setModalSwipeCleanup, cleanupModalSwipe, isOversizedBgDataUrl, compressBgDataUrlForProfile, getCampaigns, getActiveCampaigns, getArchivedCampaigns, getAccessibleCampaigns, getUserCampaignOrder, isGlobalGM, canManageCampaign, getGmManageableCampaigns, canManageIconsOrMarkers, canDeleteTokenMarker, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, isEnemyDiceVisibleInCampaign, ensureUserRecord, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, renderUserNamePill, saveRegistryLocal, getCampaignFilteredDiceFeed, captureScrollState, restoreScrollState, toast, save, persistCurrentThemeChange, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, getPwMainArts, getPwTermTip, getPwTierTip, fmtCustomValSummarySuffix, getSheetDmgTypeList, getSheetMlpDmgTypeList, syncEquipmentToInventory, getAllStatusDefs, getEnabledOptionalStatusKeys, describeArmorTagModsShort, getBaseForm, getActiveForm, isAlternateFormActive, syncActiveFormSnapshot, S, D, CN, LD, INI, FBW, isMobileLayout, CTX_MENU, UI, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
 import {
-  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApMax, getMapMax, getCresMax, getExtraSecMax, fmtSrcLines, findPwItem, findEqItem, renderDynamicRtfHtml
+  formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresMax, getExtraSecMax, DEFAULT_SEC_FORMULAS, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, fmtSrcLines, findPwItem, findEqItem, renderDynamicRtfHtml
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, fetchTrashedCharacters, syncSheetPresenceLifecycle
@@ -3128,42 +3128,114 @@ export function renderModalBody(m,fromRenderAll=false){
     let secResetPanelHtml='';
     if(isSecStat){
       const M=calcActiveMods();
+      const tgt=UI.colTarget;
+      const isApOrMap=tgt==='ap'||tgt==='map';
+      const curMode=tgt==='ap'?(isApScaling(S)?'scaling':'static'):(tgt==='map'?(isMapScaling(S)?'scaling':'static'):'static');
+      const rf=resolveSecFormula(tgt,M);
+      const fmtRoundWrap=(e,r)=>r==='ceil'?`⌈${e}⌉`:r==='round'?`round(${e})`:`⌊${e}⌋`;
       let formulaDesc='', modsVal=0, modSrcKey='', calcStd=0, curMax=0, manOffset=0, regenInfo='';
-      if(UI.colTarget==='lp'){
-        const ko=getAttrTot('KO',M), st=getAttrTot('ST',M), fBase=Math.floor((ko+st)/5);
-        modsVal=M.lpMax||0; modSrcKey='lpMax'; calcStd=fBase+modsVal; curMax=getLpMax(M); manOffset=toInt(S.secondary.lpMod,0);
-        formulaDesc=`⌊(KO ${ko} + ST ${st}) / 5⌋ = <strong>${fBase}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      if(tgt==='lp'){
+        modsVal=M.lpMax||0; modSrcKey='lpMax'; calcStd=rf.value+modsVal; curMax=getLpMax(M); manOffset=toInt(S.secondary.lpMod,0);
+        formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
         if(hasLpRegenOvr(S)) regenInfo=`Manuelle LP-Regen-Überschreibung aktiv (${getLpRegen(M)} statt Auto ${getLpRegenAuto(M)}) — wird mit zurückgesetzt.`;
-      }else if(UI.colTarget==='mlp'){
-        const au=getAttrTot('AU',M), wk=getAttrTot('WK',M), fBase=Math.floor((au+wk)/5);
-        modsVal=M.mlpMax||0; modSrcKey='mlpMax'; calcStd=fBase+modsVal; curMax=getMlpMax(M); manOffset=toInt(S.secondary.mlpMod,0);
-        formulaDesc=`⌊(AU ${au} + WK ${wk}) / 5⌋ = <strong>${fBase}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(tgt==='mlp'){
+        modsVal=M.mlpMax||0; modSrcKey='mlpMax'; calcStd=rf.value+modsVal; curMax=getMlpMax(M); manOffset=toInt(S.secondary.mlpMod,0);
+        formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
         if(hasMlpRegenOvr(S)) regenInfo=`Manuelle mLP-Regen-Überschreibung aktiv (${getMlpRegen(M)} statt Auto ${getMlpRegenAuto(M)}) — wird mit zurückgesetzt.`;
-      }else if(UI.colTarget==='ini'){
-        const wa=getAttrTot('WA',M), inV=getAttrTot('IN',M), fBase=wa-inV;
-        modsVal=M.ini||0; modSrcKey='ini'; calcStd=fBase+modsVal; curMax=getIniTot(M); manOffset=toInt(S.secondary.iniMod,0);
-        formulaDesc=`WA ${wa} − IN ${inV} = <strong>${fmtSign(fBase)}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
-      }else if(UI.colTarget==='ap'){
-        modsVal=M.apMax||0; modSrcKey='apMax'; calcStd=3+modsVal; curMax=getApMax(M); manOffset=toInt(S.secondary.apMax,3)-3;
-        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
-      }else if(UI.colTarget==='map'){
-        modsVal=M.mapMax||0; modSrcKey='mapMax'; calcStd=3+modsVal; curMax=getMapMax(M); manOffset=toInt(S.secondary.mapMax,3)-3;
-        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
-      }else if(UI.colTarget==='cres'){
-        modsVal=M.cresMax||0; modSrcKey='cresMax'; calcStd=3+modsVal; curMax=getCresMax(M); manOffset=toInt(S.customRes?.max,3)-3;
-        formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
-      }else if(String(UI.colTarget||'').startsWith('ex_')){
-        const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===UI.colTarget);
-        if(ex){
-          modsVal=M.extraSec?.[ex.id]||0; modSrcKey=UI.colTarget; calcStd=3+modsVal; curMax=getExtraSecMax(ex,M); manOffset=toInt(ex.max,3)-3;
+      }else if(tgt==='ini'){
+        modsVal=M.ini||0; modSrcKey='ini'; calcStd=rf.value+modsVal; curMax=getIniTot(M); manOffset=toInt(S.secondary.iniMod,0);
+        formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${fmtSign(rf.value)}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+      }else if(tgt==='ap'){
+        modsVal=M.apMax||0; modSrcKey='apMax'; curMax=getApMax(M);
+        if(rf){
+          calcStd=rf.value+modsVal; manOffset=toInt(S.secondary.apMod,0);
+          formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }else{
+          calcStd=3+modsVal; manOffset=toInt(S.secondary.apMax,3)-3;
           formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }
+      }else if(tgt==='map'){
+        modsVal=M.mapMax||0; modSrcKey='mapMax'; curMax=getMapMax(M);
+        if(rf){
+          calcStd=rf.value+modsVal; manOffset=toInt(S.secondary.mapMod,0);
+          formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }else{
+          calcStd=3+modsVal; manOffset=toInt(S.secondary.mapMax,3)-3;
+          formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }
+      }else if(tgt==='cres'){
+        modsVal=M.cresMax||0; modSrcKey='cresMax'; curMax=getCresMax(M);
+        if(rf){
+          calcStd=rf.value+modsVal; manOffset=toInt(S.customRes?.mod,0);
+          formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }else{
+          calcStd=3+modsVal; manOffset=toInt(S.customRes?.max,3)-3;
+          formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+        }
+      }else if(String(tgt||'').startsWith('ex_')){
+        const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
+        if(ex){
+          modsVal=M.extraSec?.[ex.id]||0; modSrcKey=tgt; curMax=getExtraSecMax(ex,M);
+          if(rf){
+            calcStd=rf.value+modsVal; manOffset=toInt(ex.mod,0);
+            formulaDesc=`${fmtRoundWrap(rf.expr,rf.round)}${rf.breakdown?` (${esc(rf.breakdown)})`:''} = <strong>${rf.value}</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+          }else{
+            calcStd=3+modsVal; manOffset=toInt(ex.max,3)-3;
+            formulaDesc=`Standard-Basis <strong>3</strong>${modsVal?` ${fmtSign(modsVal)} (Kräfte/Status/Ausrüstung)`:''}`;
+          }
         }
       }
       const hasValDiff=manOffset!==0||Boolean(regenInfo);
       const srcLines=modSrcKey?fmtSrcLines(M,modSrcKey):'';
-      const fmtStd=UI.colTarget==='ini'?fmtSign(calcStd):String(calcStd);
-      const fmtCur=UI.colTarget==='ini'?fmtSign(curMax):String(curMax);
-      secResetPanelHtml=`<div class="subcard p-3 space-y-2 border ${hasValDiff?'border-amber-400/55 bg-amber-500/10':'border-emerald-500/35 bg-emerald-500/5'}">
+      const fmtStd=tgt==='ini'?fmtSign(calcStd):String(calcStd);
+      const fmtCur=tgt==='ini'?fmtSign(curMax):String(curMax);
+      const secModePanelHtml=isApOrMap?`<div class="subcard p-3 space-y-2 border bdr-acc/45 bg-acc-soft/15">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold text-acc">⚙️ Aufbau-Modus (${tgt==='ap'?'AP':'mAP'})</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${curMode==='scaling'?'st-tone-warn':'st-tone-muted'}">${curMode==='scaling'?'Skalierend aktiv':'Statisch (Standard)'}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <button type="button" data-action="set-sec-mode" data-target="${esc(tgt)}" data-mode="static" class="btn py-1.5 px-2.5 text-xs font-extrabold ${curMode==='static'?'btn-pri':''}">Statisch (Standard = 3)</button>
+          <button type="button" data-action="set-sec-mode" data-target="${esc(tgt)}" data-mode="scaling" class="btn py-1.5 px-2.5 text-xs font-extrabold ${curMode==='scaling'?'btn-pri':''}">Attributsabhängig / Skalierend</button>
+        </div>
+        <div class="text-[11px] t-mut leading-snug">Skalierend: ${tgt==='ap'?'<strong>AP = ⌊(ST + KO) / 2⌋</strong>':'<strong>mAP = ⌊(AU + WK) / 2⌋</strong>'}. Aktiviert zudem den <strong>Überzug auf ${tgt==='ap'?'LP (Erschöpfung)':'mLP (Ermüdung)'}</strong> mit Warnhinweis, wenn eine Kraft mehr als 0 ${tgt==='ap'?'AP':'mAP'} kostet.</div>
+        <button type="button" data-action="set-sec-mode-both" data-mode="${curMode}" class="btn py-1 px-2.5 text-[11px] font-bold">Für AP &amp; mAP übernehmen (${curMode==='scaling'?'Skalierend':'Statisch'})</button>
+      </div>`:'';
+      const manFormula=S.secFormulas?.[tgt]||null;
+      const draftExpr=manFormula?manFormula.expr:(rf?rf.expr:'');
+      const draftRound=manFormula?manFormula.round:(rf?rf.round:'floor');
+      const prevRes=draftExpr?previewSecFormula(tgt,draftExpr,draftRound,M,S):null;
+      const srcBadgeTxt=rf?(rf.source==='manual'?'Eigene Formel (überschreibt Kraft-Formel)':rf.source==='power'?`Kraft/Augment: ${rf.srcName||'Aktiv'}`:'Standardformel'):'Statisch (keine Formel)';
+      const defPlaceholder=tgt==='lp'?'(KO + ST) / 4':tgt==='mlp'?'(AU + WK) / 4':tgt==='ini'?'WA - IN':tgt==='ap'?'(ST + KO) / 2':tgt==='map'?'(AU + WK) / 2':'(ST + KO) / 4';
+      const quickVars=['ST','KO','PR','GW','WA','IN','AU','WK','Stufe'];
+      const prevHtml=prevRes
+        ?(prevRes.ok
+          ?`<span class="st-txt-ok font-extrabold">Vorschau: ${tgt==='ini'?fmtSign(prevRes.value):prevRes.value}</span>${prevRes.breakdown?` <span class="t-mut">(${esc(prevRes.breakdown)})</span>`:''}`
+          :`<span class="st-txt-danger font-extrabold">⚠️ ${esc(prevRes.error)}</span>`)
+        :`<span class="t-mut">Keine Formel aktiv (statischer Basiswert)</span>`;
+      const secFormulaPanelHtml=`<div class="subcard p-3 space-y-2 border bdr-line">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold">🧮 Berechnungsformel anpassen (Erweitert)</span>
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${rf?.source==='manual'?'st-tone-warn':rf?.source==='power'?'st-tone-info':'st-tone-muted'}">${esc(srcBadgeTxt)}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <input id="inpSecFormulaExpr" data-sec-formula-target="${esc(tgt)}" type="text" maxlength="240" value="${esc(draftExpr)}" placeholder="z. B. ${esc(defPlaceholder)}" class="inp sm:col-span-8 font-mono text-xs font-bold py-1.5 px-2"/>
+          <select id="selSecFormulaRound" data-sec-formula-target="${esc(tgt)}" class="inp sm:col-span-4 text-xs font-bold py-1.5 px-2">
+            <option value="floor" ${draftRound==='floor'?'selected':''}>Abrunden ⌊x⌋</option>
+            <option value="round" ${draftRound==='round'?'selected':''}>Kaufmännisch</option>
+            <option value="ceil" ${draftRound==='ceil'?'selected':''}>Aufrunden ⌈x⌉</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap gap-1">${quickVars.map(v=>`<button type="button" data-action="ins-sec-formula-var" data-var="${esc(v)}" class="btn py-0.5 px-1.5 text-[10px] font-bold">${esc(v)}</button>`).join('')}</div>
+        <div id="secFormulaLivePrev" class="text-[11px] tabular">${prevHtml}</div>
+        <div class="flex flex-wrap items-center gap-2 pt-0.5">
+          <button type="button" data-action="save-sec-formula" data-target="${esc(tgt)}" class="btn btn-pri py-1.5 px-3 text-xs font-extrabold">Formel speichern</button>
+          <button type="button" data-action="reset-sec-formula" data-target="${esc(tgt)}" ${manFormula?'':'disabled'} class="btn py-1.5 px-3 text-xs font-bold">↺ Standardformel</button>
+        </div>
+        <div class="text-[10px] t-mut leading-snug">Skalierungs-Vor-/Nachteile wirken hier nicht (Basis-Attribute + Mods). Eine eigene Formel hat Vorrang vor Kraft-Bausteinen (<code class="font-mono">[Formel ...]</code>).</div>
+      </div>`;
+      secResetPanelHtml=`${secModePanelHtml}
+      <div class="subcard p-3 space-y-2 border ${hasValDiff?'border-amber-400/55 bg-amber-500/10':'border-emerald-500/35 bg-emerald-500/5'}">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-xs font-extrabold ${hasValDiff?'st-txt-warn':'st-txt-ok'}">📐 Berechnung &amp; Standardwert</span>
           <span class="px-2 py-0.5 rounded-md text-[11px] font-black tabular ${hasValDiff?'bg-amber-500/20 st-txt-warn border border-amber-400/45':'bg-emerald-500/20 st-txt-ok border border-emerald-400/45'}">Errechnet: ${esc(fmtStd)}</span>
@@ -3174,10 +3246,11 @@ export function renderModalBody(m,fromRenderAll=false){
           ?`<div class="text-[11px] font-bold st-txt-warn">${manOffset!==0?`⚠️ Manuelle Abweichung: <strong>${fmtSign(manOffset)}</strong> (Aktuell angezeigt: ${esc(fmtCur)} statt ${esc(fmtStd)})`:''}${manOffset!==0&&regenInfo?'<br/>':''}${regenInfo?`⚠️ ${esc(regenInfo)}`:''}</div>`
           :`<div class="text-[11px] st-txt-ok font-semibold">✓ Der Wert entspricht bereits genau der automatischen Berechnung (inkl. Training, Kräften &amp; Effekten).</div>`}
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <button type="button" data-action="reset-sec-val" data-target="${esc(UI.colTarget)}" class="btn ${hasValDiff?'btn-ok':'opacity-80'} py-1.5 px-3 text-xs font-extrabold w-full sm:w-auto">↺ Standardwert neu berechnen (${esc(fmtStd)})</button>
-          <span class="text-[10px] t-mut">Setzt nur manuelle Überschreibungen zurück – Farbe bleibt unverändert.</span>
+          <button type="button" data-action="reset-sec-val" data-target="${esc(tgt)}" class="btn ${hasValDiff?'btn-ok':'opacity-80'} py-1.5 px-3 text-xs font-extrabold w-full sm:w-auto">↺ Standardwert neu berechnen (${esc(fmtStd)})</button>
+          <span class="text-[10px] t-mut">Setzt nur manuelle Offsets zurück – Modus, Formel &amp; Farbe bleiben erhalten.</span>
         </div>
       </div>
+      ${secFormulaPanelHtml}
       <div class="text-[11px] font-extrabold t-mut uppercase tracking-wider pt-1">🎨 Farbe separat anpassen</div>`;
     }
     const badgeIconRowHtml=isBadge?`<div class="space-y-1.5 pt-1 border-t bdr-line">
@@ -3188,7 +3261,7 @@ export function renderModalBody(m,fromRenderAll=false){
       <div class="grid grid-cols-8 gap-1">${ITEM_BADGE_ICONS.map(ic=>`<button type="button" data-action="col-badge-icon" data-icon="${esc(ic)}" class="btn h-8 p-0 text-sm ${badgeDraftIco===ic?'btn-pri':''}">${ic?esc(ic):'<span class="text-[10px] font-bold">Kein</span>'}</button>`).join('')}</div>
       <div class="flex items-center gap-2"><span class="text-[11px] t-mut shrink-0">Eigenes Symbol:</span><input id="colBadgeIconInp" type="text" maxlength="4" value="${esc(badgeDraftIco)}" placeholder="z.B. 🗡️ oder A" class="inp flex-1 py-1 px-2 text-xs font-bold"/></div>
     </div>`:'';
-    m.innerHTML=modalShell(isSecStat?`${baseName} – Einstellungen`:(isBadge?'Farb-Badge & Symbol':'Farbe anpassen'),isSecStat?'Standardwert neu berechnen oder Farbe individuell anpassen':lbl,
+    m.innerHTML=modalShell(isSecStat?`${baseName} – Einstellungen`:(isBadge?'Farb-Badge & Symbol':'Farbe anpassen'),isSecStat?'Modus, Formel, Standardwert oder Farbe individuell anpassen':lbl,
       `${secResetPanelHtml}
       ${isAttr?`<div class="grid grid-cols-2 gap-1.5">${ATTR_GROUPS.map(g=>`<button type="button" data-action="sel-attr-grp" data-grp="${g.k}" class="btn text-xs ${UI.attrGroupSel===g.k?'btn-pri':''}"><span class="w-3 h-3 rounded-full" style="background:${S.attrColors[g.k]}"></span>${g.l}</button>`).join('')}</div>`:''}
       ${hasDual?`<div class="grid grid-cols-3 gap-1.5"><button type="button" data-action="switch-col-mode" data-cmode="badge" class="btn text-xs px-1.5 ${isBadge?'btn-pri':''}">🏷️ Badge</button><button type="button" data-action="switch-col-mode" data-cmode="text" class="btn text-xs px-1.5 ${!isBg&&!isBadge?'btn-pri':''}">🎨 Text</button><button type="button" data-action="switch-col-mode" data-cmode="bg" class="btn text-xs px-1.5 ${isBg?'btn-pri':''}">🪟 Fenster</button></div>`:''}
@@ -3196,7 +3269,7 @@ export function renderModalBody(m,fromRenderAll=false){
       <div class="grid grid-cols-9 gap-2">${COL_PRESETS.map(c=>`<button type="button" data-action="col-preset" data-col="${c}" data-tip="${c==='#ffffff'?'Weiß (#FFFFFF)':c==='#000000'?'Schwarz (#000000)':c.toUpperCase()}" class="h-7 rounded-lg border-2 ${(!isBadge||!UI.colBadgeNoColor)&&col.toLowerCase()===c.toLowerCase()?'border-sky-400 ring-2 ring-sky-400':'border-slate-500/45'}" style="background:${c}"></button>`).join('')}</div>
       <div class="flex items-center gap-2.5"><input id="colPickerInp" type="color" value="${esc(col)}" class="w-11 h-10 shrink-0"/><input id="colHexInp" type="text" maxlength="7" value="${esc(col.toUpperCase())}" class="inp flex-1 font-mono font-extrabold uppercase"/></div>
       ${badgeIconRowHtml}`,
-      `<button type="button" data-action="reset-col" class="btn mr-auto">${isBadge?'↺ Entfernen':'↺ Standardfarbe'}</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">${isBadge?'Badge speichern':'Farbe speichern'}</button>`,'max-w-md');
+      `<button type="button" data-action="reset-col" class="btn mr-auto">${isBadge?'↺ Entfernen':'↺ Standardfarbe'}</button><button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-col" class="btn btn-pri px-5">${isBadge?'Badge speichern':'Farbe speichern'}</button>`,isSecStat?'max-w-lg':'max-w-md');
     return;
   }
   if(UI.modal==='list'){

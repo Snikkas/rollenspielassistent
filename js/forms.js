@@ -188,6 +188,7 @@ export function switchCharacterForm(targetFormId,opts={}){
     if(!target.separateTr) copyAttrTr(baseForm.attributes,S.attributes);
   }
   S.secondary=clone(target.secondary);
+  S.secFormulas=target.secFormulas&&typeof target.secFormulas==='object'?clone(target.secFormulas):{};
   S.charSize=clone(target.charSize);
   S.thresholds=clone(target.thresholds);
   S.bst=toInt(target.bst,1);
