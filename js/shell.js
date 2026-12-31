@@ -147,9 +147,9 @@ export function renderSidebar() {
           ${icon('barChart', 'w-4 h-4')}
           <span class="sb-item-lbl">Statistiken</span>
         </button>` : ''}
-        <button type="button" data-action="open-info" class="sb-item"${tip('Regelsystem Wiki & Glossar')}>
+        <button type="button" data-action="open-info" class="sb-item"${tip('Regelwerk (Wiki) & Glossar')}>
           ${icon('book', 'w-4 h-4')}
-          <span class="sb-item-lbl">Regelsystem Wiki</span>
+          <span class="sb-item-lbl">Regelwerk (Wiki)</span>
         </button>
       </div>
     </div>

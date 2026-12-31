@@ -812,7 +812,7 @@ export function openSheetCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
-    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelsystem Wiki',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',tip:'Regelsystem Wiki & Glossar öffnen (Schnell-Modal / Vollbild)'},
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelwerk (Wiki)',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',tip:'Regelwerk (Wiki) & Glossar öffnen (Schnell-Modal / Vollbild)'},
     {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
     {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
@@ -876,7 +876,7 @@ export function openLobbyCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
-    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelsystem Wiki',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regelsystem Wiki & Glossar öffnen (Schnell-Modal / Vollbild)'},
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelwerk (Wiki)',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regelwerk (Wiki) & Glossar öffnen (Schnell-Modal / Vollbild)'},
     {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},

@@ -469,7 +469,7 @@ export async function ensureWikiLoaded(force = false) {
       WIKI.historyIdx = 0;
     }
   } catch (err) {
-    WIKI.error = err?.message || 'Fehler beim Laden des Regelsystem-Wikis.';
+    WIKI.error = err?.message || 'Fehler beim Laden des Regelwerk-Wikis.';
   } finally {
     WIKI.loading = false;
     refreshWikiIfOpen();
@@ -696,7 +696,7 @@ function renderHomeViewHtml() {
     <div class="st-wiki-hero">
       <div class="min-w-0">
         <div class="st-wiki-eyebrow">Scherbensturm · Verbindlicher Beta-Stand</div>
-        <h2 class="st-wiki-h1">Regelsystem Wiki</h2>
+        <h2 class="st-wiki-h1">Regelwerk (Wiki)</h2>
         <p class="st-wiki-sub">Durchsuchbar, intern verlinkt und klar strukturiert. Alle Regeln sind gegen den aktuellen Beta-Rollenspielassistenten abgeglichen.${CLOUD.isAdmin && liveCount ? ` <strong>${liveCount}</strong> Artikel mit Live-Änderungen aktiv.` : ''}</p>
       </div>
       <div class="st-wiki-hero-acts">
@@ -1125,7 +1125,7 @@ function renderSearchDropdownHtml() {
 
 function renderWikiBodyHtml() {
   if (WIKI.loading && !WIKI.loaded) {
-    return `<div class="st-wiki-loading">⏳ Regelsystem-Wiki wird geladen…</div>`;
+    return `<div class="st-wiki-loading">⏳ Regelwerk (Wiki) wird geladen…</div>`;
   }
   if (WIKI.error && !WIKI.loaded) {
     return `<div class="st-wiki-note is-warn"><div class="st-wiki-note-lbl">Fehler</div><div class="st-wiki-note-body"><p>${esc(WIKI.error)}</p><button type="button" data-wiki-refresh="1" class="btn mt-2">Erneut versuchen</button></div></div>`;
@@ -1144,13 +1144,13 @@ export function renderWikiModalHtml() {
   const bodyContent = renderWikiBodyHtml();
 
   return `<div data-action="close-modal-bg" class="modal-backdrop st-wiki-backdrop${WIKI.fullscreen ? ' is-fullscreen' : ''}">
-    <div id="wikiShell" class="st-wiki-shell${WIKI.fullscreen ? ' is-fullscreen' : ''}" role="dialog" aria-modal="true" aria-label="Regelsystem Wiki">
+    <div id="wikiShell" class="st-wiki-shell${WIKI.fullscreen ? ' is-fullscreen' : ''}" role="dialog" aria-modal="true" aria-label="Regelwerk (Wiki)">
       <header class="st-wiki-hdr">
         <div class="st-wiki-hdr-left">
           <button type="button" data-wiki-mob-nav="1" class="st-win-btn st-wiki-mob-btn" aria-label="Wiki-Menü öffnen">${icon('menu', 'w-4 h-4')}</button>
           <button type="button" data-wiki-nav="home" class="st-wiki-brand" title="Zur Wiki-Übersicht">
             ${icon('book', 'w-4 h-4 shrink-0')}
-            <span class="truncate">Regelsystem Wiki</span>
+            <span class="truncate">Regelwerk (Wiki)</span>
           </button>
           <div class="st-wiki-hist">
             <button type="button" data-wiki-hist="back" ${canBack ? '' : 'disabled'} class="st-win-btn" aria-label="Zurück" title="Zurück">${icon('chevronLeft', 'w-4 h-4')}</button>
@@ -1160,7 +1160,7 @@ export function renderWikiModalHtml() {
 
         <div class="st-wiki-search-wrap">
           <span class="st-wiki-search-ic">${icon('search', 'w-3.5 h-3.5')}</span>
-          <input id="wikiGlobalSearch" type="search" value="${esc(WIKI.search)}" autocomplete="off" placeholder="Regeln, Tags &amp; Glossar suchen…" aria-label="Regelsystem Wiki durchsuchen" class="inp st-wiki-inp st-wiki-search-inp"/>
+          <input id="wikiGlobalSearch" type="search" value="${esc(WIKI.search)}" autocomplete="off" placeholder="Regeln, Tags &amp; Glossar suchen…" aria-label="Regelwerk (Wiki) durchsuchen" class="inp st-wiki-inp st-wiki-search-inp"/>
           <button id="wikiSearchClear" type="button" data-wiki-search-clear="1" class="st-wiki-search-clr${WIKI.search ? '' : ' hidden'}" aria-label="Suche leeren">${icon('close', 'w-3.5 h-3.5')}</button>
           <div id="wikiSearchDdHost">${renderSearchDropdownHtml()}</div>
         </div>

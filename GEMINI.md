@@ -45,7 +45,7 @@
 - `feedback.txt`, `Feedback.txt` und `Feeedback.txt` im Projektordner sind lokale Aufträge an den Agenten. Niemals committen.
 - Die Webanwendung darf diese Datei nicht lesen oder voraussetzen. Fehlt sie oder liegt sie woanders, bricht nichts: nach dem Pfad fragen und nur den genannten Auftrag umsetzen.
 
-## 5. Regelsystem-Wiki & Token-Schutz (STRIKT)
+## 5. Regelwerk (Wiki) & Token-Schutz (STRIKT)
 - **Außerhalb von Wiki- oder Regelwerk-Aufgaben:** Den Ordner `data/wiki/` **komplett ignorieren** (weder auflisten noch lesen noch per `grep`/`rg` durchsuchen).
 - **`data/wiki/search-bundle.json` NIEMALS lesen:** Das ist eine rein automatisch erzeugte Browser-Laufzeitdatei für die Volltextsuche (spart Tokens!).
 - **Graph-First-Pflicht bei Wiki-/Regel-Aufgaben:**

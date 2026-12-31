@@ -435,7 +435,7 @@ export function applyWikiMutation(rawDoc, mutation, actorUser, ts, tsIso) {
       action: "import",
       targetId: WIKI_STORE_ID,
       targetTitle: "JSON-Import",
-      location: "Regelsystem Wiki › Import",
+      location: "Regelwerk (Wiki) › Import",
       changedFields: ["articles", "glossary"],
       summary: `JSON-Import übernommen: ${artCount} Artikel, ${glossCount} Glossar-Einträge`,
       details: [
