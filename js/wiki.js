@@ -59,6 +59,7 @@ export const WIKI = {
   cloudNote: '',
   fullscreen: loadFullscreenPref(),
   mobileNavOpen: false,
+  sidebarScrollTop: 0,
   view: 'home', // 'home' | 'article' | 'glossary' | 'editor' | 'audit' | 'export'
   activeId: '',
   history: [],
@@ -468,7 +469,7 @@ export async function ensureWikiLoaded(force = false) {
       WIKI.historyIdx = 0;
     }
   } catch (err) {
-    WIKI.error = err?.message || 'Fehler beim Laden des Regelsystem-Wikis.';
+    WIKI.error = err?.message || 'Fehler beim Laden des Regelwerk-Wikis.';
   } finally {
     WIKI.loading = false;
     refreshWikiIfOpen();
@@ -695,7 +696,7 @@ function renderHomeViewHtml() {
     <div class="st-wiki-hero">
       <div class="min-w-0">
         <div class="st-wiki-eyebrow">Scherbensturm · Verbindlicher Beta-Stand</div>
-        <h2 class="st-wiki-h1">Regelsystem Wiki</h2>
+        <h2 class="st-wiki-h1">Regelwerk (Wiki)</h2>
         <p class="st-wiki-sub">Durchsuchbar, intern verlinkt und klar strukturiert. Alle Regeln sind gegen den aktuellen Beta-Rollenspielassistenten abgeglichen.${CLOUD.isAdmin && liveCount ? ` <strong>${liveCount}</strong> Artikel mit Live-Änderungen aktiv.` : ''}</p>
       </div>
       <div class="st-wiki-hero-acts">
@@ -809,7 +810,7 @@ function renderArticleViewHtml() {
       </div>
     </article>
 
-    <aside class="st-wiki-meta-col">
+    <aside class="st-wiki-meta-col" data-scroll-key="wikiMeta">
       ${parsed.toc.length ? `<div class="st-wiki-meta-sec">
         <div class="st-wiki-meta-hdr">Auf dieser Seite</div>
         <ul class="st-wiki-toc">
@@ -1122,36 +1123,34 @@ function renderSearchDropdownHtml() {
   </div>`;
 }
 
+function renderWikiBodyHtml() {
+  if (WIKI.loading && !WIKI.loaded) {
+    return `<div class="st-wiki-loading">⏳ Regelwerk (Wiki) wird geladen…</div>`;
+  }
+  if (WIKI.error && !WIKI.loaded) {
+    return `<div class="st-wiki-note is-warn"><div class="st-wiki-note-lbl">Fehler</div><div class="st-wiki-note-body"><p>${esc(WIKI.error)}</p><button type="button" data-wiki-refresh="1" class="btn mt-2">Erneut versuchen</button></div></div>`;
+  }
+  if (WIKI.view === 'article') return renderArticleViewHtml();
+  if (WIKI.view === 'glossary') return renderGlossaryViewHtml();
+  if (WIKI.view === 'editor') return renderEditorViewHtml();
+  if (WIKI.view === 'audit') return renderAuditViewHtml();
+  if (WIKI.view === 'export') return renderExportViewHtml();
+  return renderHomeViewHtml();
+}
+
 export function renderWikiModalHtml() {
   const canBack = WIKI.historyIdx > 0;
   const canFwd = WIKI.historyIdx < WIKI.history.length - 1;
-  let bodyContent = '';
-  if (WIKI.loading && !WIKI.loaded) {
-    bodyContent = `<div class="st-wiki-loading">⏳ Regelsystem-Wiki wird geladen…</div>`;
-  } else if (WIKI.error && !WIKI.loaded) {
-    bodyContent = `<div class="st-wiki-note is-warn"><div class="st-wiki-note-lbl">Fehler</div><div class="st-wiki-note-body"><p>${esc(WIKI.error)}</p><button type="button" data-wiki-refresh="1" class="btn mt-2">Erneut versuchen</button></div></div>`;
-  } else if (WIKI.view === 'article') {
-    bodyContent = renderArticleViewHtml();
-  } else if (WIKI.view === 'glossary') {
-    bodyContent = renderGlossaryViewHtml();
-  } else if (WIKI.view === 'editor') {
-    bodyContent = renderEditorViewHtml();
-  } else if (WIKI.view === 'audit') {
-    bodyContent = renderAuditViewHtml();
-  } else if (WIKI.view === 'export') {
-    bodyContent = renderExportViewHtml();
-  } else {
-    bodyContent = renderHomeViewHtml();
-  }
+  const bodyContent = renderWikiBodyHtml();
 
   return `<div data-action="close-modal-bg" class="modal-backdrop st-wiki-backdrop${WIKI.fullscreen ? ' is-fullscreen' : ''}">
-    <div id="wikiShell" class="st-wiki-shell${WIKI.fullscreen ? ' is-fullscreen' : ''}" role="dialog" aria-modal="true" aria-label="Regelsystem Wiki">
+    <div id="wikiShell" class="st-wiki-shell${WIKI.fullscreen ? ' is-fullscreen' : ''}" role="dialog" aria-modal="true" aria-label="Regelwerk (Wiki)">
       <header class="st-wiki-hdr">
         <div class="st-wiki-hdr-left">
           <button type="button" data-wiki-mob-nav="1" class="st-win-btn st-wiki-mob-btn" aria-label="Wiki-Menü öffnen">${icon('menu', 'w-4 h-4')}</button>
           <button type="button" data-wiki-nav="home" class="st-wiki-brand" title="Zur Wiki-Übersicht">
             ${icon('book', 'w-4 h-4 shrink-0')}
-            <span class="truncate">Regelsystem Wiki</span>
+            <span class="truncate">Regelwerk (Wiki)</span>
           </button>
           <div class="st-wiki-hist">
             <button type="button" data-wiki-hist="back" ${canBack ? '' : 'disabled'} class="st-win-btn" aria-label="Zurück" title="Zurück">${icon('chevronLeft', 'w-4 h-4')}</button>
@@ -1161,7 +1160,7 @@ export function renderWikiModalHtml() {
 
         <div class="st-wiki-search-wrap">
           <span class="st-wiki-search-ic">${icon('search', 'w-3.5 h-3.5')}</span>
-          <input id="wikiGlobalSearch" type="search" value="${esc(WIKI.search)}" autocomplete="off" placeholder="Regeln, Tags &amp; Glossar suchen…" aria-label="Regelsystem Wiki durchsuchen" class="inp st-wiki-inp st-wiki-search-inp"/>
+          <input id="wikiGlobalSearch" type="search" value="${esc(WIKI.search)}" autocomplete="off" placeholder="Regeln, Tags &amp; Glossar suchen…" aria-label="Regelwerk (Wiki) durchsuchen" class="inp st-wiki-inp st-wiki-search-inp"/>
           <button id="wikiSearchClear" type="button" data-wiki-search-clear="1" class="st-wiki-search-clr${WIKI.search ? '' : ' hidden'}" aria-label="Suche leeren">${icon('close', 'w-3.5 h-3.5')}</button>
           <div id="wikiSearchDdHost">${renderSearchDropdownHtml()}</div>
         </div>
@@ -1177,10 +1176,10 @@ export function renderWikiModalHtml() {
 
       <div class="st-wiki-body">
         <div class="st-wiki-sb-backdrop${WIKI.mobileNavOpen ? ' is-open' : ''}" data-wiki-mob-close="1"></div>
-        <aside class="st-wiki-sidebar${WIKI.mobileNavOpen ? ' is-open' : ''}" aria-label="Wiki-Navigation">
+        <aside id="wikiSidebar" data-scroll-key="wikiSidebar" class="st-wiki-sidebar${WIKI.mobileNavOpen ? ' is-open' : ''}" aria-label="Wiki-Navigation">
           ${renderSidebarInnerHtml()}
         </aside>
-        <div id="wikiMainScroll" class="st-wiki-main">
+        <div id="wikiMainScroll" data-scroll-key="wikiMain" class="st-wiki-main">
           ${bodyContent}
         </div>
       </div>
@@ -1195,12 +1194,69 @@ export function refreshWikiIfOpen(resetScroll = false) {
   const mount = document.getElementById('modalMount');
   if (!mount) return;
   const oldShell = mount.querySelector('#wikiShell');
-  const prevScroll = (!resetScroll && oldShell) ? (oldShell.querySelector('#wikiMainScroll')?.scrollTop || 0) : 0;
+  const oldSb = oldShell?.querySelector('#wikiSidebar, .st-wiki-sidebar') || null;
+  const oldMain = oldShell?.querySelector('#wikiMainScroll') || null;
+  if (oldShell && oldSb && oldMain) {
+    const prevSbScroll = oldSb.scrollTop || 0;
+    WIKI.sidebarScrollTop = prevSbScroll;
+    const prevMainScroll = resetScroll ? 0 : (oldMain.scrollTop || 0);
+    const prevMetaScroll = resetScroll ? 0 : (oldMain.querySelector('.st-wiki-meta-col')?.scrollTop || 0);
+
+    const backdrop = mount.querySelector('.st-wiki-backdrop');
+    backdrop?.classList?.toggle('is-fullscreen', Boolean(WIKI.fullscreen));
+    oldShell.classList?.toggle('is-fullscreen', Boolean(WIKI.fullscreen));
+    oldShell.querySelector('.st-wiki-sb-backdrop')?.classList?.toggle('is-open', Boolean(WIKI.mobileNavOpen));
+    oldSb.classList?.toggle('is-open', Boolean(WIKI.mobileNavOpen));
+
+    const backBtn = oldShell.querySelector('[data-wiki-hist="back"]');
+    if (backBtn) backBtn.disabled = !(WIKI.historyIdx > 0);
+    const fwdBtn = oldShell.querySelector('[data-wiki-hist="fwd"]');
+    if (fwdBtn) fwdBtn.disabled = !(WIKI.historyIdx < WIKI.history.length - 1);
+    const fsBtn = oldShell.querySelector('[data-wiki-toggle-fs]');
+    if (fsBtn) {
+      fsBtn.title = WIKI.fullscreen ? 'Zurück zum Schnell-Modal' : 'Als Vollbild öffnen';
+      fsBtn.innerHTML = `${icon(WIKI.fullscreen ? 'minimize' : 'maximize', 'w-3.5 h-3.5')}<span class="hide-xs">${WIKI.fullscreen ? 'Kompakt' : 'Vollbild'}</span>`;
+    }
+    oldShell.querySelector('#wikiHoverCard')?.classList?.add('hidden');
+
+    oldSb.innerHTML = renderSidebarInnerHtml();
+    oldSb.scrollTop = prevSbScroll;
+    bindWikiSidebarEvents(oldShell);
+
+    oldMain.innerHTML = renderWikiBodyHtml();
+    bindWikiMainEvents(oldShell);
+    oldMain.scrollTop = prevMainScroll;
+    if (prevMetaScroll > 0) {
+      const nextMeta = oldMain.querySelector('.st-wiki-meta-col');
+      if (nextMeta) nextMeta.scrollTop = prevMetaScroll;
+    }
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (oldSb.isConnected) oldSb.scrollTop = prevSbScroll;
+        if (prevMainScroll > 0 && oldMain.isConnected) oldMain.scrollTop = prevMainScroll;
+        if (prevMetaScroll > 0 && oldMain.isConnected) {
+          const m = oldMain.querySelector('.st-wiki-meta-col');
+          if (m) m.scrollTop = prevMetaScroll;
+        }
+      });
+    }
+    return;
+  }
+
+  const prevSbScroll = oldSb ? (oldSb.scrollTop || 0) : (WIKI.sidebarScrollTop || 0);
+  const prevMainScroll = (!resetScroll && oldMain) ? (oldMain.scrollTop || 0) : 0;
   mount.innerHTML = renderWikiModalHtml();
   bindWikiModalEvents(mount);
-  if (prevScroll > 0) {
-    const nextMain = mount.querySelector('#wikiMainScroll');
-    if (nextMain) nextMain.scrollTop = prevScroll;
+  const nextSb = mount.querySelector('#wikiSidebar, .st-wiki-sidebar');
+  if (nextSb && prevSbScroll > 0) nextSb.scrollTop = prevSbScroll;
+  const nextMain = mount.querySelector('#wikiMainScroll');
+  if (nextMain && prevMainScroll > 0) nextMain.scrollTop = prevMainScroll;
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (nextSb && prevSbScroll > 0 && nextSb.isConnected) nextSb.scrollTop = prevSbScroll;
+      if (nextMain && prevMainScroll > 0 && nextMain.isConnected) nextMain.scrollTop = prevMainScroll;
+    });
   }
 }
 
@@ -1293,37 +1349,9 @@ function ensureGlobalWikiKeys() {
   });
 }
 
-export function bindWikiModalEvents(root) {
-  const shell = root?.querySelector('#wikiShell');
-  if (!shell) return;
+function bindWikiShellChrome(shell) {
   ensureGlobalWikiKeys();
 
-  const hoverCard = shell.querySelector('#wikiHoverCard');
-  let hoverTimer = null;
-  const hideHover = () => {
-    clearTimeout(hoverTimer);
-    if (hoverCard) hoverCard.classList.add('hidden');
-  };
-  const showHover = (el, art) => {
-    if (!hoverCard || (typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches)) return;
-    const rect = el.getBoundingClientRect();
-    const blCnt = (WIKI.merged.backlinks.get(art.id)?.size || 0) + (WIKI.merged.glossaryRefs.get(art.id)?.size || 0);
-    hoverCard.innerHTML = `
-      <div class="st-wiki-hover-top"><span>${esc(art.category)}</span><span class="tabular">← ${blCnt}</span></div>
-      <div class="st-wiki-hover-title">${esc(art.title)}</div>
-      <p class="st-wiki-hover-sum">${esc(art.summary || '')}</p>
-    `;
-    hoverCard.classList.remove('hidden');
-    const w = hoverCard.offsetWidth || 290;
-    const h = hoverCard.offsetHeight || 110;
-    const left = Math.min(window.innerWidth - w - 12, Math.max(12, rect.left));
-    let top = rect.bottom + 8;
-    if (top + h > window.innerHeight - 12) top = Math.max(12, rect.top - h - 8);
-    hoverCard.style.left = `${left}px`;
-    hoverCard.style.top = `${top}px`;
-  };
-
-  // Search
   const sInp = shell.querySelector('#wikiGlobalSearch');
   const sDd = shell.querySelector('#wikiSearchDdHost');
   const sClr = shell.querySelector('#wikiSearchClear');
@@ -1353,12 +1381,11 @@ export function bindWikiModalEvents(root) {
   bindSearchHits();
   sClr?.addEventListener('click', () => {
     WIKI.search = '';
-    if (sInp) { sInp.value = ''; sInp.focus(); }
+    if (sInp) { sInp.value = ''; try { sInp.focus({ preventScroll: true }); } catch { sInp.focus(); } }
     if (sClr) sClr.classList.add('hidden');
     if (sDd) sDd.innerHTML = '';
   });
 
-  // Navigation & Chrome
   shell.querySelectorAll('[data-wiki-toggle-fs]').forEach((b) => b.addEventListener('click', () => {
     WIKI.fullscreen = !WIKI.fullscreen;
     saveFullscreenPref(WIKI.fullscreen);
@@ -1383,13 +1410,68 @@ export function bindWikiModalEvents(root) {
       navigateWiki(h.view, h.id, false);
     }
   }));
-  shell.querySelectorAll('[data-wiki-nav]').forEach((b) => b.addEventListener('click', () => navigateWiki(b.dataset.wikiNav, '')));
-  shell.querySelectorAll('[data-wiki-refresh]').forEach((b) => b.addEventListener('click', () => ensureWikiLoaded(true)));
-  shell.querySelectorAll('[data-wiki-toggle-cat]').forEach((b) => b.addEventListener('click', () => {
+  shell.querySelectorAll('.st-wiki-hdr [data-wiki-nav]').forEach((b) => b.addEventListener('click', () => navigateWiki(b.dataset.wikiNav, '')));
+
+  const sbEl = shell.querySelector('#wikiSidebar, .st-wiki-sidebar');
+  if (sbEl) {
+    sbEl.addEventListener('scroll', () => {
+      WIKI.sidebarScrollTop = sbEl.scrollTop || 0;
+    }, { passive: true });
+  }
+}
+
+function bindWikiSidebarEvents(shell) {
+  const sb = shell.querySelector('#wikiSidebar, .st-wiki-sidebar');
+  if (!sb) return;
+  sb.querySelectorAll('[data-wiki-nav]').forEach((b) => b.addEventListener('click', () => navigateWiki(b.dataset.wikiNav, '')));
+  sb.querySelectorAll('[data-wiki-toggle-cat]').forEach((b) => b.addEventListener('click', () => {
     const c = b.dataset.wikiToggleCat;
     WIKI.collapsedCats[c] = !WIKI.collapsedCats[c];
     refreshWikiIfOpen();
   }));
+  sb.querySelectorAll('[data-wiki-open-art]').forEach((el) => {
+    const open = () => navigateWiki('article', el.dataset.wikiOpenArt);
+    el.addEventListener('click', open);
+    if (el.getAttribute('role') === 'button') {
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    }
+  });
+  if (CLOUD.isAdmin) {
+    sb.querySelectorAll('[data-wiki-new-art]').forEach((b) => b.addEventListener('click', startNewArticle));
+  }
+}
+
+function bindWikiMainEvents(shellRoot) {
+  const shell = shellRoot?.querySelector('#wikiMainScroll');
+  if (!shell) return;
+
+  const hoverCard = shellRoot.querySelector('#wikiHoverCard');
+  let hoverTimer = null;
+  const hideHover = () => {
+    clearTimeout(hoverTimer);
+    if (hoverCard) hoverCard.classList.add('hidden');
+  };
+  const showHover = (el, art) => {
+    if (!hoverCard || (typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches)) return;
+    const rect = el.getBoundingClientRect();
+    const blCnt = (WIKI.merged.backlinks.get(art.id)?.size || 0) + (WIKI.merged.glossaryRefs.get(art.id)?.size || 0);
+    hoverCard.innerHTML = `
+      <div class="st-wiki-hover-top"><span>${esc(art.category)}</span><span class="tabular">← ${blCnt}</span></div>
+      <div class="st-wiki-hover-title">${esc(art.title)}</div>
+      <p class="st-wiki-hover-sum">${esc(art.summary || '')}</p>
+    `;
+    hoverCard.classList.remove('hidden');
+    const w = hoverCard.offsetWidth || 290;
+    const h = hoverCard.offsetHeight || 110;
+    const left = Math.min(window.innerWidth - w - 12, Math.max(12, rect.left));
+    let top = rect.bottom + 8;
+    if (top + h > window.innerHeight - 12) top = Math.max(12, rect.top - h - 8);
+    hoverCard.style.left = `${left}px`;
+    hoverCard.style.top = `${top}px`;
+  };
+
+  shell.querySelectorAll('[data-wiki-nav]').forEach((b) => b.addEventListener('click', () => navigateWiki(b.dataset.wikiNav, '')));
+  shell.querySelectorAll('[data-wiki-refresh]').forEach((b) => b.addEventListener('click', () => ensureWikiLoaded(true)));
   shell.querySelectorAll('[data-wiki-open-art]').forEach((el) => {
     const open = () => navigateWiki('article', el.dataset.wikiOpenArt);
     el.addEventListener('click', open);
@@ -1462,7 +1544,7 @@ export function bindWikiModalEvents(root) {
     const pos = gInp.selectionStart || 0;
     refreshWikiIfOpen();
     const nextInp = document.getElementById('wikiGlossSearchInp');
-    if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch {} }
+    if (nextInp) { try { nextInp.focus({ preventScroll: true }); } catch { nextInp.focus(); } try { nextInp.setSelectionRange(pos, pos); } catch {} }
   });
   shell.querySelectorAll('[data-wiki-gcat]').forEach((b) => b.addEventListener('click', () => {
     WIKI.glossCat = b.dataset.wikiGcat;
@@ -1718,7 +1800,7 @@ export function bindWikiModalEvents(root) {
     const pos = auInp.selectionStart || 0;
     refreshWikiIfOpen();
     const next = document.getElementById('wikiAuditSearchInp');
-    if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+    if (next) { try { next.focus({ preventScroll: true }); } catch { next.focus(); } try { next.setSelectionRange(pos, pos); } catch {} }
   });
   shell.querySelector('#wikiAuditAdminSel')?.addEventListener('change', (e) => { WIKI.auditAdminFilter = e.target.value; refreshWikiIfOpen(); });
   shell.querySelector('#wikiAuditActSel')?.addEventListener('change', (e) => { WIKI.auditActionFilter = e.target.value; refreshWikiIfOpen(); });
@@ -1764,4 +1846,19 @@ export function bindWikiModalEvents(root) {
       toast(`⚠️ Ungültiges JSON: ${err?.message || 'Fehler'}`);
     }
   }));
+}
+
+export function bindWikiModalEvents(root) {
+  const shell = root?.querySelector('#wikiShell');
+  if (!shell) return;
+  bindWikiShellChrome(shell);
+  bindWikiSidebarEvents(shell);
+  bindWikiMainEvents(shell);
+  const sbEl = shell.querySelector('#wikiSidebar, .st-wiki-sidebar');
+  if (sbEl && WIKI.sidebarScrollTop > 0 && sbEl.scrollTop === 0) {
+    sbEl.scrollTop = WIKI.sidebarScrollTop;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { if (sbEl.isConnected && WIKI.sidebarScrollTop > 0) sbEl.scrollTop = WIKI.sidebarScrollTop; });
+    }
+  }
 }

@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  getActiveDiceCampaignId, resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, activateVsCharMode, selectDiceOpponent, createOppConfigSnapshot, getDualHandOppConfig, setDualHandOppField, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
+  getActiveDiceCampaignId, resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, applyPowerOppDefPreset, getEffectiveDicePower, activateVsCharMode, selectDiceOpponent, createOppConfigSnapshot, getDualHandOppConfig, setDualHandOppField, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
 } from './dice.js';
 import {
   renderDuelBanner
@@ -247,13 +247,9 @@ function renderMain(){
 function renderCampDrawer(){
   const mount=$('campDrawerMount');
   if(!mount) return;
-  const prevBody=mount.querySelector('.st-drawer-body');
-  const prevScrollTop=prevBody?prevBody.scrollTop:0;
+  const snap=mount.childElementCount>0?captureScrollState(mount):null;
   mount.innerHTML=renderCampaignDrawerMountHtml();
-  if(prevScrollTop>0){
-    const nextBody=mount.querySelector('.st-drawer-body');
-    if(nextBody) nextBody.scrollTop=prevScrollTop;
-  }
+  if(snap) restoreScrollState(mount,snap,{preserveWindow:false});
 }
 
 function renderAll(userSave=true){
@@ -2354,8 +2350,11 @@ document.addEventListener('click',async e=>{
         }
       }
       if(D.dMode==='character'){
-        if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
-        else if(wc==='Parieren'||wc==='Blocken'||wc==='Ausweichen'){D.oppKind='preset';D.oppPreset='attack';D.oppSitActive={};}
+        const effPw=isLobbyNeutralDice()?null:getEffectiveDicePower();
+        if(!applyPowerOppDefPreset(effPw?.meta)){
+          if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
+          else if(wc==='Parieren'||wc==='Blocken'||wc==='Ausweichen'){D.oppKind='preset';D.oppPreset='attack';D.oppSitActive={};}
+        }
       }
       applyDiceAutoAdvDis(true);syncDiceFromSheet();renderDice();break;
     }
@@ -5145,6 +5144,10 @@ document.addEventListener('click',async e=>{
     case 'dice-toggle-opp-multi': {
       D.oppMultiMode=!D.oppMultiMode;
       if(D.oppMultiMode){
+        if(D.dMode!=='character'){
+          const effPw=isLobbyNeutralDice()?null:getEffectiveDicePower();
+          applyPowerOppDefPreset(effPw?.meta);
+        }
         D.dMode='character';
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];

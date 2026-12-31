@@ -3069,6 +3069,9 @@ export function getScrollElementKey(el){
   if(el.dataset?.diceScrollBody) return 'diceScrollBody';
   if(el.classList?.contains('modal-body')) return '__modalBody__';
   if(el.classList?.contains('ctx-body')) return '__ctxBody__';
+  if(el.classList?.contains('st-drawer-body')) return '__drawerBody__';
+  if(el.classList?.contains('st-wiki-sidebar')) return 'wikiSidebar';
+  if(el.classList?.contains('sb-scroll')) return 'appSidebar';
   return '';
 }
 export function getDomChildPath(root,el){

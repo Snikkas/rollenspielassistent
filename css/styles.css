@@ -1404,7 +1404,7 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
   .st-pwlib-search-inp{font-size:16px}
 }
 
-/* === Scherbensturm Studio: Regelsystem Wiki (Schnell-Modal ↔ Vollbild) === */
+/* === Scherbensturm Studio: Regelwerk (Wiki) (Schnell-Modal ↔ Vollbild) === */
 .sb-foot-meta{display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.35rem .55rem 0;border-top:1px solid var(--bdr);margin-top:.35rem;font-size:.69rem;color:var(--mut)}
 .sb-privacy-lnk{background:transparent;border:none;padding:.12rem .2rem;color:var(--mut);font-size:.69rem;font-weight:500;cursor:pointer;text-decoration:none;border-radius:.3rem;transition:color .12s}
 .sb-privacy-lnk:hover{color:var(--txt);text-decoration:underline}
