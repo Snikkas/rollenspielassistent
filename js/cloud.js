@@ -425,7 +425,7 @@ export async function verifySessionBeforeExpire(){
   })();
   return sessionVerifyInFlight;
 }
-const cloudFetch=async (url,opts={})=>{
+export const cloudFetch=async (url,opts={})=>{
   const res=await fetch(url,{credentials:'include',...opts});
   if(res&&res.status===401&&CLOUD.currentUser&&!String(url||'').includes('/.netlify/functions/auth')){
     verifySessionBeforeExpire();
@@ -5495,7 +5495,7 @@ export async function fetchPatchnotes(force=false){
   if((PATCHNOTES.loaded||PATCHNOTES.loading)&&!force) return PATCHNOTES.entries;
   PATCHNOTES.loading=true;
   PATCHNOTES.error='';
-  if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
+  if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes') hooks.renderModal?.();
   try{
     const res=await cloudFetch(`${getCloudEndpoint()}?id=${encodeURIComponent(PATCHNOTES_ID)}`,{headers:{'Accept':'application/json'}});
     if(res.status===404){
@@ -5537,7 +5537,7 @@ export async function fetchPatchnotes(force=false){
     return PATCHNOTES.entries;
   }finally{
     PATCHNOTES.loading=false;
-    if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
+    if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes') hooks.renderModal?.();
     if(typeof updateNotifBadges==='function') updateNotifBadges();
   }
 }
@@ -5549,7 +5549,7 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
   const cleaned=(Array.isArray(nextEntries)?nextEntries:[]).map(normalizePatchnoteEntry).filter(Boolean);
   PATCHNOTES.saving=true;
   PATCHNOTES.error='';
-  if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
+  if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes') hooks.renderModal?.();
   try{
     const payload={
       charId:PATCHNOTES_ID,
@@ -5581,7 +5581,7 @@ export async function savePatchnotesToServer(nextEntries,successMsg){
     return true;
   }finally{
     PATCHNOTES.saving=false;
-    if(UI.modal==='info'&&UI.infoTab==='patchnotes') hooks.renderModal?.();
+    if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes') hooks.renderModal?.();
     if(typeof updateNotifBadges==='function') updateNotifBadges();
   }
 }

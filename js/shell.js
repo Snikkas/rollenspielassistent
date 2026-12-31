@@ -147,9 +147,9 @@ export function renderSidebar() {
           ${icon('barChart', 'w-4 h-4')}
           <span class="sb-item-lbl">Statistiken</span>
         </button>` : ''}
-        <button type="button" data-action="open-info" class="sb-item"${tip('Regel-Wiki, Glossar & Patchnotes')}>
+        <button type="button" data-action="open-info" class="sb-item"${tip('Regelsystem Wiki & Glossar')}>
           ${icon('book', 'w-4 h-4')}
-          <span class="sb-item-lbl">Regeln &amp; News</span>
+          <span class="sb-item-lbl">Regelsystem Wiki</span>
         </button>
       </div>
     </div>
@@ -182,6 +182,10 @@ export function renderSidebar() {
         ${user ? `<button type="button" data-action="user-logout" class="sb-icon-btn" aria-label="Abmelden" data-tip="Abmelden">
           ${icon('logout', 'w-4 h-4')}
         </button>` : ''}
+      </div>
+      <div class="sb-foot-meta">
+        <button type="button" data-action="open-privacy" class="sb-privacy-lnk" data-tip="Datenschutz &amp; Sicherheit">Datenschutz</button>
+        <span class="opacity-65">Beta</span>
       </div>
     </div>
   `;
