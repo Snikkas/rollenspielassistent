@@ -68,6 +68,9 @@ import {
   openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
+  ensureWikiLoaded, resetWikiCacheOnLogout
+} from './wiki.js';
+import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
 } from './state.js';
 import {
@@ -134,7 +137,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'notifs-tab', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -6168,6 +6171,7 @@ document.addEventListener('click',async e=>{
       flushThemePrefsSync();
       await authLogout(allDev);
       clearClientCloudSession({ clearStorage: true, expired: false });
+      resetWikiCacheOnLogout();
       toast(allDev?'Auf allen Geräten abgemeldet':'Abgemeldet');
       break;
     }
@@ -6870,9 +6874,20 @@ document.addEventListener('click',async e=>{
       toast('🔙 Ansichtsmodus beendet – du bist in der Lobby.');
       break;
     }
-    case 'open-info': closeMobileNav(); UI.modal='info'; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
-    case 'open-privacy': closeMobileNav(); UI.modal='info'; UI.infoTab='privacy'; renderModal(); break;
-    case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); break;
+    case 'open-info': closeMobileNav(); UI.modal='info'; renderModal(false,true); ensureWikiLoaded(false); break;
+    case 'open-privacy': closeMobileNav(); UI.modal='privacy'; renderModal(false,true); break;
+    case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; if(!UI.notifsTab) UI.notifsTab='inbox'; renderModal(); refreshUserNotificationsBg(true); break;
+    case 'notifs-tab': {
+      UI.notifsTab=el.dataset.ntab==='patchnotes'?'patchnotes':'inbox';
+      if(UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
+      renderModal();
+      if(UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&!PATCHNOTES.loaded&&!PATCHNOTES.loading){
+        fetchPatchnotes(false).then(()=>{
+          if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
+        });
+      }
+      break;
+    }
     case 'notif-refresh': refreshUserNotificationsBg(true).then(()=>{ if(UI.modal==='notifs') renderModal(); }); break;
     case 'notif-mark-all': markAllNotifsRead(); toast('✓ Alle Benachrichtigungen als gelesen markiert.'); renderModal(); break;
     case 'notif-open-item': {
@@ -6902,7 +6917,7 @@ document.addEventListener('click',async e=>{
           if(!PATCHNOTES.collapsedIds||typeof PATCHNOTES.collapsedIds!=='object') PATCHNOTES.collapsedIds={};
           PATCHNOTES.collapsedIds[nid]=false;
         }
-        UI.modal='info'; UI.infoTab='patchnotes';
+        UI.modal='notifs'; UI.notifsTab='patchnotes';
         if(CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
         renderModal(); fetchPatchnotes(false);
       }else if(nkind==='fb_reply'){
@@ -13293,9 +13308,12 @@ function applyPostBootUrlIntents(intent){
   }else if(intent.reqModal==='settings'){
     S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
     UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
-  }else if(intent.reqModal==='info'){
-    UI.modal='info'; renderModal();
-    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
+  }else if(intent.reqModal==='info'||intent.reqModal==='wiki'){
+    UI.modal='info'; renderModal(false,true); ensureWikiLoaded(false);
+  }else if(intent.reqModal==='patchnotes'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; UI.notifsTab='patchnotes'; renderModal(); fetchPatchnotes(false); }
+  }else if(intent.reqModal==='privacy'){
+    UI.modal='privacy'; renderModal(false,true);
   }else if(intent.reqModal==='feedback'){
     UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
   }else if(intent.reqModal==='notifs'){

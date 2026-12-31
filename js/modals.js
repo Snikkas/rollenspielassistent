@@ -38,6 +38,7 @@ import {
 import { icon } from './icons.js';
 import { renderSidebar } from './shell.js';
 import { renderQrSvg } from './vendor/qrcode-mini.js';
+import { renderWikiModalHtml, bindWikiModalEvents } from './wiki.js';
 
 export function resetTotpUi(){
   UI.totpUi={step:'idle',busy:false,error:'',secret:'',otpauthUri:'',backupCodes:[],backupSavedAck:false,backupDownloaded:false,fromRegen:false};
@@ -811,7 +812,7 @@ export function openSheetCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen'}]:[]),
-    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen'},
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelsystem Wiki',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',tip:'Regelsystem Wiki & Glossar öffnen (Schnell-Modal / Vollbild)'},
     {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'Nachricht an Admin & eigenes Log',action:'open-feedback',tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen'},
     {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen & Design',sub:'Export/Import, Themen & Hintergrund',action:'open-settings',tip:'Optionen & Design (JSON Export/Import, Themen, Hintergrund)'},
     {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite unter den Optionen',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Nicht die Kampagnenkarte.'}
@@ -875,7 +876,7 @@ export function openLobbyCtxMenu(anchorEl){
     {type:'sep'},
     {type:'label',label:'Hilfe & System'},
     ...(isCompact&&canSeeNotifs?[{iconHtml:true,icon:icon('bell','w-4 h-4'),label:'Benachrichtigungen',sub:'Patchnotes & Feedback-Antworten',action:'open-notifs',href:`?lobby=1${campQ}&modal=notifs`,active:notifCnt>0,badge:notifCnt>0?`${notifCnt} neu`:'',tip:'Benachrichtigungen (Patchnotes & Feedback) öffnen (Mittelklick = neuer Tab)'}]:[]),
-    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regeln & News',sub:'Crashcourse, Regel-Wiki, Glossar & Patchnotes',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regel-Wiki (Crashcourse, Würfelsystem, Steigerung, Glossar) & Patchnotes öffnen (Mittelklick = neuer Tab)'},
+    {iconHtml:true,icon:icon('book','w-4 h-4'),label:'Regelsystem Wiki',sub:'Regelwerk, Suche, Verlinkungen & Glossar',action:'open-info',href:`?lobby=1${campQ}&modal=info`,tip:'Regelsystem Wiki & Glossar öffnen (Schnell-Modal / Vollbild)'},
     {iconHtml:true,icon:icon('feedback','w-4 h-4'),label:'Feedback',sub:'An Admin senden & Antworten lesen',action:'open-feedback',href:`?lobby=1${campQ}&modal=feedback`,tip:'Feedback an den Admin senden, Antworten lesen & eigenes Feedback-Log ansehen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('settings','w-4 h-4'),label:'Optionen',sub:'Design, Farbschema & Hintergrund',action:'open-settings',href:`?lobby=1${campQ}&modal=settings`,tip:'Optionen & Design öffnen (Mittelklick = neuer Tab)'},
     {iconHtml:true,icon:icon('mapEdit','w-4 h-4'),label:'Karten-Editor',sub:'Eigene Seite, nicht die Kampagnenkarte',href:'?editor=1',tip:'Öffnet den Karten-Editor als eigene Seite. Dort Karten bauen, exportieren und importieren.'},
@@ -1839,7 +1840,7 @@ export function renderPatchnotesTabHtml(){
 }
 export function getActiveModalScrollKey(){
   if(!UI.modal) return '';
-  return `${UI.modal}:${UI.modal==='adminPanel'?(CLOUD.isAdmin?'1':'0'):''}:${UI.infoTab||''}:${FEEDBACK.activeTab||''}:${PWLIB.tab||''}:${UI.listType||''}:${UI.profileUser||''}`;
+  return `${UI.modal}:${UI.modal==='adminPanel'?(CLOUD.isAdmin?'1':'0'):''}:${UI.infoTab||''}:${UI.notifsTab||''}:${FEEDBACK.activeTab||''}:${PWLIB.tab||''}:${UI.listType||''}:${UI.profileUser||''}`;
 }
 export function openAdminPanel(){
   closeCtxMenu();
@@ -3951,7 +3952,19 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='notifs'){
-    m.innerHTML=modalShell('Benachrichtigungen','',renderNotifsModalHtml(),`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,'max-w-xl');
+    const nTab=UI.notifsTab==='patchnotes'?'patchnotes':'inbox';
+    const unreadCnt=(CLOUD.currentUser||CLOUD.isAdmin)?getUserNotifications().unreadCount:0;
+    const tabs=`<div class="st-modal-tabs">
+      <button type="button" data-action="notifs-tab" data-ntab="inbox" class="st-modal-tab ${nTab==='inbox'?'is-active':''}">${icon('bell','w-3.5 h-3.5')}<span>Benachrichtigungen${unreadCnt>0?` (${unreadCnt})`:''}</span></button>
+      <button type="button" data-action="notifs-tab" data-ntab="patchnotes" class="st-modal-tab ${nTab==='patchnotes'?'is-active':''}">${icon('fileText','w-3.5 h-3.5')}<span>Patchnotes</span></button>
+    </div>`;
+    const body=nTab==='patchnotes'?renderPatchnotesTabHtml():renderNotifsModalHtml();
+    const maxW=nTab==='patchnotes'?'max-w-3xl':'max-w-xl';
+    m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,maxW,tabs);
+    return;
+  }
+  if(UI.modal==='privacy'){
+    m.innerHTML=modalShell('Datenschutz &amp; Sicherheit','Datenminimierung, Cookies &amp; Sicherheitshinweise',renderInfoPrivacyHtml(),`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`,'max-w-3xl');
     return;
   }
   if(UI.modal==='customStatusEditor'){
@@ -3988,22 +4001,8 @@ export function renderModalBody(m,fromRenderAll=false){
     return;
   }
   if(UI.modal==='info'){
-    const infoTabDefs=[
-      ['crashcourse','1. Crashcourse','zap'],
-      ['dice','2. Würfelsystem','dice'],
-      ['prog','3. Steigerung & Tiers','barChart'],
-      ['gloss','4. Glossar','bookOpen'],
-      ['patchnotes','Patchnotes','fileText'],
-      ['privacy','Datenschutz','shield']
-    ];
-    const tabs=`<div class="st-modal-tabs">${infoTabDefs.map(([k,l,ic])=>`<button type="button" data-action="info-tab" data-itab="${k}" class="st-modal-tab ${UI.infoTab===k?'is-active':''}">${icon(ic,'w-3.5 h-3.5')}<span>${l}</span></button>`).join('')}</div>`;
-    const body=UI.infoTab==='crashcourse'?renderInfoCrashcourseWikiHtml()
-    :UI.infoTab==='dice'?renderInfoDiceWikiHtml()
-    :UI.infoTab==='prog'?renderInfoProgWikiHtml()
-    :UI.infoTab==='patchnotes'?renderPatchnotesTabHtml()
-    :UI.infoTab==='privacy'?renderInfoPrivacyHtml()
-    :renderInfoGlossaryHtml();
-    m.innerHTML=modalShell('','',body,`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`,'max-w-4xl',tabs);
+    m.innerHTML=renderWikiModalHtml();
+    bindWikiModalEvents(m);
   }
 }
 
