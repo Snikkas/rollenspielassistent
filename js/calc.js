@@ -474,27 +474,35 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
       addVar(a.k,sc.effVal,sc);
     }
   });
-  if(!skipSec.has('lp')){
+  const secOk=(sk)=>{
+    if(skipSec.has(sk)) return false;
+    if(skipSec.size>0){
+      const chk=resolveSecFormula(sk,useBaseAttrs?null:mods,sheet,{useBaseAttrs});
+      if(chk&&!chk.ok) return false;
+    }
+    return true;
+  };
+  if(secOk('lp')){
     const lpV=useBaseAttrs?getLpBase(sheet):getLpMax(mods,sheet);
     addVar('LP-Max',lpV);
     addVar('LP',lpV);
   }
-  if(!skipSec.has('mlp')){
+  if(secOk('mlp')){
     const mlpV=useBaseAttrs?getMlpBase(sheet):getMlpMax(mods,sheet);
     addVar('mLP-Max',mlpV);
     addVar('mLP',mlpV);
   }
-  if(!skipSec.has('ap')){
+  if(secOk('ap')){
     const apV=useBaseAttrs?getApBase(sheet):getApMax(mods,sheet);
     addVar('AP-Max',apV);
     addVar('AP',apV);
   }
-  if(!skipSec.has('map')){
+  if(secOk('map')){
     const mapV=useBaseAttrs?getMapBase(sheet):getMapMax(mods,sheet);
     addVar('mAP-Max',mapV);
     addVar('mAP',mapV);
   }
-  if(!skipSec.has('ini')){
+  if(secOk('ini')){
     const iniV=useBaseAttrs?getIniBase(sheet):getIniTot(mods,sheet);
     addVar('Ini',iniV);
     addVar('Initiative',iniV);
@@ -528,13 +536,13 @@ export function getDynamicVarEntries(M=null,sheet=S,opts={}){
     addVar('mRP',mRsTot);
     addVar('mRS',mRsTot);
   }
-  if(!skipSec.has('cres')){
+  if(secOk('cres')){
     const cn=cresName(sheet), cnMax=useBaseAttrs?getCresBase(sheet):getCresMax(mods,sheet);
     addVar(`${cn}-Max`,cnMax);
     addVar(cn,cnMax);
   }
   (sheet.extraSecList||[]).forEach(ex=>{
-    if(skipSec.has('ex_'+ex.id)) return;
+    if(!secOk('ex_'+ex.id)) return;
     const nm=getExtraSecName(ex), mx=useBaseAttrs?getExtraSecBase(ex,sheet):getExtraSecMax(ex,mods,sheet);
     addVar(`${nm}-Max`,mx);
     addVar(nm,mx);
