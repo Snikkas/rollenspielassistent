@@ -32,6 +32,8 @@ globalThis.document = {
 globalThis.window = {
   location: { origin: "https://rollenspielassistent.de", pathname: "/", search: "" },
   history: { replaceState: () => {} },
+  innerWidth: 1280,
+  matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
   addEventListener: () => {}
 };
 
@@ -378,7 +380,134 @@ async function runTests() {
   assert.equal(bkpRes.status, 200);
   const bkpJson = await bkpRes.json();
   assert.ok(bkpJson.backup?.systemStores && bkpJson.backup.systemStores[wikiStore.WIKI_STORE_ID], "Admin-Backup muss _wiki_rules_ enthalten");
-  console.log("OK 3/3 Backend Admin-Rechte, Draft-Isolation, Audit-Log & Backup");
+  console.log("OK 3/4 Backend Admin-Rechte, Draft-Isolation, Audit-Log & Backup");
+
+  // === 4. Umbenennung „Regelwerk (Wiki)“ & Scroll-Erhalt in Sidebars ===
+  const stateMod = await import("../js/state.js");
+  const shellMod = await import("../js/shell.js");
+  const wikiHtml = wikiClient.renderWikiModalHtml();
+  assert.ok(wikiHtml.includes("Regelwerk (Wiki)"), "Wiki-Modal muss 'Regelwerk (Wiki)' enthalten");
+  assert.ok(!/Regelsystem[- ]Wiki/i.test(wikiHtml), "Wiki-Modal darf kein altes 'Regelsystem Wiki' enthalten");
+
+  for (const rel of ["index.html", "js/shell.js", "js/modals.js", "js/wiki.js", "netlify/lib/wiki-store.mjs"]) {
+    const content = readFileSync(path.join(repoRoot, rel), "utf8");
+    assert.ok(!/Regelsystem Wiki/.test(content), `${rel} darf kein 'Regelsystem Wiki' mehr enthalten`);
+  }
+
+  // Mock DOM für in-place Scroll-Erhalt in refreshWikiIfOpen()
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      toggle: (cls, force) => {
+        if (force === undefined) { if (set.has(cls)) set.delete(cls); else set.add(cls); }
+        else if (force) set.add(cls);
+        else set.delete(cls);
+      },
+      add: (cls) => set.add(cls),
+      remove: (cls) => set.delete(cls),
+      contains: (cls) => set.has(cls)
+    };
+  };
+  const makeScrollNode = (scrollTop = 0) => ({
+    scrollTop,
+    scrollLeft: 0,
+    isConnected: true,
+    innerHTML: "",
+    disabled: false,
+    title: "",
+    dataset: {},
+    classList: makeClassList(),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {}
+  });
+  const fakeMeta = makeScrollNode(95);
+  const fakeSb = makeScrollNode(240);
+  const fakeMain = makeScrollNode(180);
+  fakeMain.querySelector = (sel) => (sel === ".st-wiki-meta-col" ? fakeMeta : null);
+  const fakeBackdrop = makeScrollNode(0);
+  const fakeShell = {
+    classList: makeClassList(),
+    querySelector: (sel) => {
+      if (sel === "#wikiSidebar, .st-wiki-sidebar") return fakeSb;
+      if (sel === "#wikiMainScroll") return fakeMain;
+      if (sel === ".st-wiki-sb-backdrop") return fakeBackdrop;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+  const fakeModalMount = {
+    innerHTML: "",
+    querySelector: (sel) => {
+      if (sel === "#wikiShell") return fakeShell;
+      if (sel === ".st-wiki-backdrop") return fakeBackdrop;
+      if (sel === "#wikiSidebar, .st-wiki-sidebar") return fakeSb;
+      if (sel === "#wikiMainScroll") return fakeMain;
+      return null;
+    },
+    querySelectorAll: () => []
+  };
+
+  // Mock für Haupt-Sidebar (.sb-scroll) in renderSidebar()
+  const fakeAppSb = makeScrollNode(165);
+  const fakeSidebarMount = {
+    hidden: false,
+    dataset: { sig: "" },
+    innerHTML: "",
+    classList: makeClassList(),
+    querySelector: (sel) => (sel === ".sb-scroll" ? fakeAppSb : null),
+    querySelectorAll: () => []
+  };
+
+  const prevGetById = globalThis.document.getElementById;
+  const prevModal = stateMod.UI.modal;
+  const prevInHome = stateMod.UI.inHome;
+  const prevInLobby = stateMod.UI.inLobby;
+  const prevUser = stateMod.CLOUD.currentUser;
+  const prevRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+  globalThis.document.getElementById = (id) => {
+    if (id === "modalMount") return fakeModalMount;
+    if (id === "sidebarMount") return fakeSidebarMount;
+    return null;
+  };
+
+  try {
+    stateMod.UI.modal = "info";
+    wikiClient.refreshWikiIfOpen(true);
+    assert.equal(fakeSb.scrollTop, 240, "Wiki-Sidebar darf bei Artikelwechsel (resetScroll=true) nicht nach oben springen");
+    assert.equal(fakeMain.scrollTop, 0, "Wiki-Artikelbereich soll bei Artikelwechsel nach oben zurückgesetzt werden");
+
+    fakeMain.scrollTop = 180;
+    fakeMeta.scrollTop = 95;
+    wikiClient.refreshWikiIfOpen(false);
+    assert.equal(fakeSb.scrollTop, 240, "Wiki-Sidebar darf bei Kategorie-Toggle (resetScroll=false) nicht nach oben springen");
+    assert.equal(fakeMain.scrollTop, 180, "Wiki-Artikelbereich soll bei resetScroll=false seine Scroll-Position behalten");
+    assert.equal(fakeMeta.scrollTop, 95, "Wiki-Metaspalte soll bei resetScroll=false ihre Scroll-Position behalten");
+
+    stateMod.CLOUD.currentUser = "snikkas";
+    stateMod.UI.inHome = true;
+    stateMod.UI.inLobby = false;
+    fakeAppSb.scrollTop = 165;
+    shellMod.renderSidebar();
+    assert.equal(fakeAppSb.scrollTop, 165, "Haupt-Sidebar (.sb-scroll) muss Scroll-Position beim ersten Render behalten");
+    assert.ok(fakeSidebarMount.innerHTML.includes("Regelwerk (Wiki)"), "Haupt-Sidebar muss 'Regelwerk (Wiki)' anzeigen");
+    assert.ok(fakeSidebarMount.innerHTML.includes('data-scroll-key="appSidebar"'), "Haupt-Sidebar muss data-scroll-key='appSidebar' tragen");
+
+    fakeAppSb.scrollTop = 165;
+    stateMod.UI.inHome = false;
+    stateMod.UI.inLobby = true;
+    shellMod.renderSidebar();
+    assert.equal(fakeAppSb.scrollTop, 165, "Haupt-Sidebar (.sb-scroll) muss Scroll-Position beim Ansichts-Wechsel behalten");
+  } finally {
+    globalThis.document.getElementById = prevGetById;
+    globalThis.requestAnimationFrame = prevRaf;
+    stateMod.UI.modal = prevModal;
+    stateMod.UI.inHome = prevInHome;
+    stateMod.UI.inLobby = prevInLobby;
+    stateMod.CLOUD.currentUser = prevUser;
+  }
+  console.log("OK 4/4 Umbenennung 'Regelwerk (Wiki)' & Scroll-Erhalt in Wiki-/Haupt-Sidebar");
 }
 
 runTests().catch((err) => {

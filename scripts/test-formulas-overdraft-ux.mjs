@@ -62,6 +62,11 @@ globalThis.window = {
   innerHeight: 800
 };
 
+globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+if (typeof globalThis.fetch !== 'function') {
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+}
+
 const { STATUS_DEFS } = await import('../js/constants.js');
 const { registerHooks } = await import('../js/ui-hooks.js');
 const stateMod = await import('../js/state.js');
@@ -69,6 +74,7 @@ const {
   defaultState,
   setS,
   mergeLoaded,
+  D,
   UI,
   CLOUD,
   getAccessibleCampaigns,
@@ -108,6 +114,12 @@ const {
 const { loadCloudCharacter } = await import('../js/cloud.js');
 const { applyUserAccountFields } = await import('../js/account.js');
 const { tplLobbyScreen, renderCampaignDrawerMountHtml } = await import('../js/lobby.js');
+const {
+  openPowerRoll,
+  activateVsCharMode,
+  selectDiceOpponent,
+  getDefaultMultiOppConfig
+} = await import('../js/dice.js');
 
 const tests = [];
 const t = (name, fn) => tests.push({ name, fn });
@@ -486,6 +498,170 @@ t('Overdraft A2 rounding, static blocking, scaling warning, Erschöpfung/Ermüdu
   assert.equal(getLpMax(null, sh), 12);
   assert.equal(sh.secondary.mlpCurrent, 5); // healed from 0 by default regen 5
   assert.equal(sh.secondary.lpCurrent, 10); // healed from 5 by default regen 5
+});
+
+t('power roll target defense auto-preset (Incite Regret: AU + Gesang vs WK, plus preset/manual/auto)', () => {
+  const prevInLobby = UI.inLobby;
+  const prevList = CLOUD.list;
+  const prevActiveCamp = CLOUD.activeCampaignId;
+  const prevSheet = stateMod.S;
+  const prevD = JSON.parse(JSON.stringify(D));
+  try {
+    UI.inLobby = false;
+    CLOUD.activeCampaignId = 'default';
+    CLOUD.list = [
+      { id: 'npc_1', name: 'Gegner Eins', campaignId: 'default', enemy: true },
+      { id: 'npc_2', name: 'Gegner Zwei', campaignId: 'default', enemy: true }
+    ];
+    const sh = mkSheet((s) => {
+      s.charId = 'char_liora';
+      s.profile.name = 'Liora Mayfield';
+      s.campaignId = 'default';
+      s.attributes.AU.vw = 32;
+      s.skills = [{ id: 'sk_gesang', name: 'Gesang', linkedAttr: 'AU', rank: 'gekonnt', bonus: 15 }];
+      s.powers = [
+        {
+          id: 'pw_incite',
+          name: 'Incite Regret',
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            dealsEgDmg: true,
+            dmgPool: 'mlp',
+            attrKey: 'AU',
+            skillId: 'sk_gesang',
+            oppDefMode: 'attr',
+            oppDefAttr: 'WK'
+          }
+        },
+        {
+          id: 'pw_block',
+          name: 'Schildstoß',
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            dealsEgDmg: true,
+            dmgPool: 'lp',
+            attrKey: 'ST',
+            oppDefMode: 'preset',
+            oppDefPreset: 'block'
+          }
+        },
+        {
+          id: 'pw_attack_preset',
+          name: 'Gegenschlag',
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            dealsEgDmg: true,
+            dmgPool: 'lp',
+            attrKey: 'PR',
+            oppDefMode: 'preset',
+            oppDefPreset: 'attack'
+          }
+        },
+        {
+          id: 'pw_manual',
+          name: 'Ritual',
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            dealsEgDmg: true,
+            dmgPool: 'mlp',
+            attrKey: 'AU',
+            oppDefMode: 'manual',
+            oppDefManualDiff: 55
+          }
+        },
+        {
+          id: 'pw_auto',
+          name: 'Hieb',
+          actionRoll: {
+            enabled: true,
+            rollCat: 'Trefferwurf',
+            dealsEgDmg: true,
+            dmgPool: 'lp',
+            attrKey: 'PR',
+            oppDefMode: 'auto'
+          }
+        }
+      ];
+    });
+    setS(sh);
+
+    // 1. Ausgangszustand: direkt + Ausweichen
+    Object.assign(D, {
+      dMode: 'direct',
+      oppCharId: '',
+      oppCharIds: [],
+      oppKind: 'preset',
+      oppPreset: 'dodge',
+      oppAttrKey: 'GW',
+      oppSkillId: '',
+      oppManualDiff: 40,
+      oppMultiMode: false,
+      oppSitActive: {}
+    });
+
+    openPowerRoll('power', 'pw_incite');
+    assert.equal(D.wRollCat, 'Trefferwurf');
+    assert.equal(D.oppKind, 'attr');
+    assert.equal(D.oppAttrKey, 'WK');
+
+    // 2. Umschalten auf "Ziel" -> muss Attribut + WK bleiben (NICHT Ausweichen!)
+    activateVsCharMode();
+    assert.equal(D.dMode, 'character');
+    assert.equal(D.oppKind, 'attr');
+    assert.equal(D.oppAttrKey, 'WK');
+    assert.equal(D.oppCharId, 'npc_1');
+
+    // 3. Multi-Ziel Default behält Attribut + WK
+    const multiDef = getDefaultMultiOppConfig();
+    assert.equal(multiDef.oppKind, 'attr');
+    assert.equal(multiDef.oppAttrKey, 'WK');
+
+    // 4. Manuelles Umschalten auf "Fertigkeit" & Zielwechsel bleibt erhalten
+    D.oppKind = 'skill';
+    selectDiceOpponent('npc_2');
+    assert.equal(D.oppCharId, 'npc_2');
+    assert.equal(D.oppKind, 'skill');
+
+    // 5. Explizites Preset 'block' bleibt beim Ziel-Wechsel erhalten
+    D.dMode = 'direct';
+    D.oppCharId = '';
+    D.oppPreset = 'dodge';
+    openPowerRoll('power', 'pw_block');
+    activateVsCharMode();
+    assert.equal(D.oppKind, 'preset');
+    assert.equal(D.oppPreset, 'block');
+
+    // 6. Explizites Preset 'attack' bleibt auch im Multi-Ziel-Default erhalten
+    openPowerRoll('power', 'pw_attack_preset');
+    activateVsCharMode();
+    assert.equal(D.oppKind, 'preset');
+    assert.equal(D.oppPreset, 'attack');
+    assert.equal(getDefaultMultiOppConfig().oppPreset, 'attack');
+
+    // 7. Feste Schwierigkeit ('manual') bleibt beim Ziel-Wechsel erhalten
+    openPowerRoll('power', 'pw_manual');
+    activateVsCharMode();
+    assert.equal(D.oppKind, 'manual');
+    assert.equal(D.oppManualDiff, 55);
+
+    // 8. 'auto' bei Trefferwurf nutzt weiterhin Standard 'dodge' (Abwärtskompatibilität)
+    D.oppKind = 'attr';
+    D.oppAttrKey = 'WK';
+    openPowerRoll('power', 'pw_auto');
+    activateVsCharMode();
+    assert.equal(D.oppKind, 'preset');
+    assert.equal(D.oppPreset, 'dodge');
+  } finally {
+    UI.inLobby = prevInLobby;
+    CLOUD.list = prevList;
+    CLOUD.activeCampaignId = prevActiveCamp;
+    setS(prevSheet);
+    Object.assign(D, prevD);
+  }
 });
 
 let failed = 0;

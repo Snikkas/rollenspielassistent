@@ -197,17 +197,46 @@ export function resolveDualHandOpponent(role){
   if(!D.oppDualSplit) return resolveOpponentComparison('Trefferwurf');
   return resolveOpponentComparison('Trefferwurf',getDualHandOppConfig(role));
 }
+export function applyPowerOppDefPreset(pm){
+  if(!pm) return false;
+  if(pm.oppDefMode==='attr'){
+    D.oppKind='attr';
+    D.oppAttrKey=ATTRS.some(a=>a.k===pm.oppDefAttr)?pm.oppDefAttr:'KO';
+    D.oppSkillId='';
+    D.oppSitActive={};
+    return true;
+  }
+  if(pm.oppDefMode==='preset'){
+    D.oppKind='preset';
+    D.oppPreset=['dodge','parry','block','attack'].includes(pm.oppDefPreset)?pm.oppDefPreset:'dodge';
+    D.oppSkillId='';
+    D.oppWeaponId='';
+    D.oppSitActive={};
+    return true;
+  }
+  if(pm.oppDefMode==='manual'){
+    const sg=Math.max(0,Math.min(200,toInt(pm.oppDefManualDiff,40)));
+    D.oppKind='manual';
+    D.oppManualDiff=sg;
+    D.oppSitActive={};
+    return true;
+  }
+  return false;
+}
 export function activateVsCharMode(){
   D.dMode='character';
   const normCat=D.wRollCat==='Parade'?'Parieren':D.wRollCat;
-  if(normCat==='Trefferwurf'){
-    D.oppKind='preset';
-    if(!['dodge','parry','block'].includes(D.oppPreset)) D.oppPreset='dodge';
-  }else if(normCat==='Parieren'||normCat==='Blocken'||normCat==='Ausweichen'){
-    D.oppKind='preset';
-    D.oppPreset='attack';
-  }else if(!['preset','attr','skill'].includes(D.oppKind)){
-    D.oppKind='attr';
+  const effPw=isLobbyNeutralDice()?null:getEffectiveDicePower();
+  if(!applyPowerOppDefPreset(effPw?.meta)){
+    if(normCat==='Trefferwurf'){
+      D.oppKind='preset';
+      if(!['dodge','parry','block'].includes(D.oppPreset)) D.oppPreset='dodge';
+    }else if(normCat==='Parieren'||normCat==='Blocken'||normCat==='Ausweichen'){
+      D.oppKind='preset';
+      D.oppPreset='attack';
+    }else if(!['preset','attr','skill'].includes(D.oppKind)){
+      D.oppKind='attr';
+    }
   }
   const opps=getCampaignOpponents();
   if(!opps.length&&!(CLOUD.list||[]).length){
@@ -246,7 +275,7 @@ export function getDefaultMultiOppConfig(){
   const isAtk=(normCat==='Trefferwurf'||Boolean(effPw?.meta?.dealsEgDmg));
   let oppKind=rawKind;
   let oppPreset=rawPreset;
-  if(oppKind==='preset'&&isAtk&&!['dodge','parry','block'].includes(oppPreset)) oppPreset='dodge';
+  if(oppKind==='preset'&&isAtk&&effPw?.meta?.oppDefMode!=='preset'&&!['dodge','parry','block'].includes(oppPreset)) oppPreset='dodge';
   return {
     oppKind,
     oppPreset,
@@ -1173,24 +1202,13 @@ export function openPowerRoll(kind,powerId,opts={}){
   D.cMode='breakdown';
   const isAoEPw=Boolean(it.fxAoE||getActiveStatusSpecs(it).some(sp=>sp&&sp.target==='multi'));
   if(isAoEPw) D.dMode='character';
-  if(pm.oppDefMode==='attr'){
-    D.oppKind='attr';
-    D.oppAttrKey=ATTRS.some(a=>a.k===pm.oppDefAttr)?pm.oppDefAttr:'KO';
-    D.oppSkillId='';
-    D.oppSitActive={};
-    if(D.oppCharId) D.dMode='character';
-  }else if(pm.oppDefMode==='preset'){
-    D.oppKind='preset';
-    D.oppPreset=['dodge','parry','block','attack'].includes(pm.oppDefPreset)?pm.oppDefPreset:'dodge';
-    D.oppSitActive={};
-    if(D.oppCharId) D.dMode='character';
-  }else if(pm.oppDefMode==='manual'){
-    const sg=Math.max(0,Math.min(200,toInt(pm.oppDefManualDiff,40)));
-    D.oppKind='manual';
-    D.oppManualDiff=sg;
-    D.dDirect=sg;
-    if(!D.oppCharId&&!isAoEPw) D.dMode='direct';
-    D.oppSitActive={};
+  if(applyPowerOppDefPreset(pm)){
+    if(pm.oppDefMode==='attr'||pm.oppDefMode==='preset'){
+      if(D.oppCharId) D.dMode='character';
+    }else if(pm.oppDefMode==='manual'){
+      D.dDirect=D.oppManualDiff;
+      if(!D.oppCharId&&!isAoEPw) D.dMode='direct';
+    }
   }else if(D.dMode==='character'&&(isAoEPw||D.oppKind!=='manual')){
     if(D.wRollCat==='Trefferwurf'||pm.dealsEgDmg){
       D.oppKind='preset';
