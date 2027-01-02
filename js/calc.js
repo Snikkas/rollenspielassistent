@@ -2984,9 +2984,7 @@ export const normPackMatchName=s=>String(s||'').trim().toLowerCase().replace(/\s
 export function findDuplicatePwEntry(name,excludeId=''){
   const key=normPackMatchName(name);
   if(!key) return null;
-  const selfItem=excludeId?[...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id===excludeId):null;
-  if(selfItem?.allowDuplicate) return null;
-  return [...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id!==excludeId&&!x.allowDuplicate&&normPackMatchName(x.name)===key)||null;
+  return [...(S.powers||[]),...(S.augments||[])].find(x=>x&&x.id!==excludeId&&normPackMatchName(x.name)===key)||null;
 }
 export function makeUniquePwName(baseName,excludeId=''){
   const clean=String(baseName||'').trim();
@@ -2996,6 +2994,17 @@ export function makeUniquePwName(baseName,excludeId=''){
   let cand=`${base} (Kopie)`, n=2;
   while(findDuplicatePwEntry(cand,excludeId)){
     cand=`${base} (Kopie ${n})`;
+    n++;
+  }
+  return cand;
+}
+export function makeSuffixedUniquePwName(baseName,suffixLabel='Neu',excludeId=''){
+  const clean=String(baseName||'').trim();
+  if(!clean) return '';
+  const tag=String(suffixLabel||'Neu').trim()||'Neu';
+  let cand=`${clean} (${tag})`, n=2;
+  while(findDuplicatePwEntry(cand,excludeId)){
+    cand=`${clean} (${tag} ${n})`;
     n++;
   }
   return cand;
@@ -3018,11 +3027,31 @@ export function updatePwNameDupHint(el,dup){
   hint.textContent=`⚠️ Bereits als ${dupKind} vorhanden`;
 }
 export function enforceUniquePwName(el){
-  if(el){
+  if(!el||!el.dataset?.pwf?.endsWith(':name')) return true;
+  const [kind,id]=el.dataset.pwf.split(':'), it=findPwItem(kind,id);
+  if(!it) return true;
+  const dup=findDuplicatePwEntry(el.value,id);
+  if(!dup){
     el.classList?.remove('!border-rose-500');
     updatePwNameDupHint(el,null);
+    return true;
   }
-  return true;
+  const badName=String(el.value||'').trim();
+  const prev=el.dataset.prevName!==undefined?el.dataset.prevName:String(it.name||'');
+  const safePrev=findDuplicatePwEntry(prev,id)?'':prev;
+  const dupKind=S.augments.some(a=>a&&a.id===dup.id)?'Augment':'Kraft';
+  it.name=safePrev;
+  el.value=safePrev;
+  el.dataset.prevName=safePrev;
+  el.classList?.remove('!border-rose-500');
+  updatePwNameDupHint(el,null);
+  save();
+  const warnMsg=`⚠️ Der Name „${badName}“ existiert bereits (als ${dupKind}). Bitte wähle einen eindeutigen Namen!`;
+  toast(warnMsg,5500);
+  UI.dupPwWarn={name:badName,dupKind,targetKind:kind,targetId:id,revertedTo:safePrev};
+  UI.modal='dupPwName';
+  hooks.renderModal?.();
+  return false;
 }
 export function cleanSecForPowerExport(sec,forceRoot=false){
   return {
@@ -3335,31 +3364,25 @@ export function collectPowerPackExistingMatches(rawPack,opts={}){
   let newCount=0;
   const sheetPowers=Array.isArray(S.powers)?S.powers:[];
   const sheetAugs=Array.isArray(S.augments)?S.augments:[];
-  const matchesInSheet=(rawIt,list)=>{
+  const allSheetEntries=[...sheetPowers,...sheetAugs];
+  const matchesConflict=(rawIt,sameKindList)=>{
     const tid=String(rawIt?.templateId||rawIt?.id||'').trim();
     const nm=normPackMatchName(rawIt?.name);
-    return list.some(x=>{
-      if(!x) return false;
-      if(tid&&String(x.templateId||x.id||'').trim()===tid) return true;
-      if(nm&&normPackMatchName(x.name)===nm) return true;
-      return false;
-    });
+    if(tid&&sameKindList.some(x=>x&&String(x.templateId||x.id||'').trim()===tid)) return true;
+    if(nm&&allSheetEntries.some(x=>x&&normPackMatchName(x.name)===nm)) return true;
+    return false;
   };
   sourcePacks.forEach(pk=>{
     const {incPws,incAugs}=filterPowerPackEntries(pk,opts);
     incPws.forEach(rawPw=>{
-      if(matchesInSheet(rawPw,sheetPowers)){
+      if(matchesConflict(rawPw,sheetPowers)){
         duplicates.push({kind:'power',id:String(rawPw.id||''),name:String(rawPw.name||'Unbenannte Kraft').trim()||'Unbenannte Kraft',packId:pk.id,packName:pk.name});
       }else{
         newCount++;
       }
     });
     incAugs.forEach(rawAug=>{
-      if(Boolean(rawAug.allowDuplicate)){
-        newCount++;
-        return;
-      }
-      if(matchesInSheet(rawAug,sheetAugs)){
+      if(matchesConflict(rawAug,sheetAugs)){
         duplicates.push({kind:'augment',id:String(rawAug.id||''),name:String(rawAug.name||'Unbenanntes Augment').trim()||'Unbenanntes Augment',packId:pk.id,packName:pk.name});
       }else{
         newCount++;
@@ -3369,7 +3392,7 @@ export function collectPowerPackExistingMatches(rawPack,opts={}){
   return {duplicates,newCount,totalCount:duplicates.length+newCount};
 }
 export function importPowerPackIntoSheet(rawPack,opts={}){
-  const summary={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
+  const summary={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,renamedOld:0,renamedNew:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
   const recordFullSlot=(augName,powerName)=>{
     const aClean=String(augName||'').trim()||'Augment', pClean=String(powerName||'').trim();
     if(pClean&&!summary.fullSlotNotices.some(x=>x.augName===aClean&&x.powerName===pClean)){
@@ -3391,7 +3414,25 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
     return {explicit:false,secId:''};
   };
   const usedSecIds=new Set();
-  const dedupeMode=['copy','skipExisting','updateExisting'].includes(opts.dedupeMode)?opts.dedupeMode:'copy';
+  const dedupeMode=['skipExisting','replaceInPlace','updateExisting','renameOld','renameNew'].includes(opts.dedupeMode)?opts.dedupeMode:'renameNew';
+  const isReplace=(dedupeMode==='replaceInPlace'||dedupeMode==='updateExisting');
+  const renameExistingConflictsAsOld=(rawName,sameKindExisting)=>{
+    const renamedIds=new Set();
+    const renameOne=item=>{
+      if(!item||renamedIds.has(item.id)) return;
+      renamedIds.add(item.id);
+      item.name=makeSuffixedUniquePwName(item.name||rawName,'Alt',item.id);
+      item.templateId='';
+      summary.renamedOld++;
+    };
+    if(sameKindExisting) renameOne(sameKindExisting);
+    let conflict=findDuplicatePwEntry(rawName,'');
+    while(conflict){
+      if(renamedIds.has(conflict.id)) break;
+      renameOne(conflict);
+      conflict=findDuplicatePwEntry(rawName,'');
+    }
+  };
   const collectedTags=[], packNames=[];
   const trackMeta=it=>{
     if(Array.isArray(it?.tags)) it.tags.forEach(tg=>{const c=String(tg||'').trim();if(c&&!isReservedPwTerm(c))collectedTags.push(c);});
@@ -3443,7 +3484,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       const resolvedParent=(oldParentId&&secIdMap.has(oldParentId))?secIdMap.get(oldParentId):((oldParentId&&importedSecOldIds.has(oldParentId))?'':targetSectionId);
       const nm=normPackMatchName(rawSec.name);
       let reused=null;
-      if((dedupeMode==='skipExisting'||dedupeMode==='updateExisting')&&nm){
+      if((dedupeMode==='skipExisting'||isReplace)&&nm){
         reused=S.powerSections.find(s=>s&&normPackMatchName(s.name)===nm&&String(s.parentSectionId||'')===resolvedParent)
           ||S.powerSections.find(s=>s&&normPackMatchName(s.name)===nm)
           ||null;
@@ -3481,28 +3522,42 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       const oldSecId=String(rawPw.sectionId||'');
       const ov=resolveItemOverrideSec('power',oldId);
       const mappedSecId=ov.explicit?ov.secId:((oldSecId&&secIdMap.has(oldSecId))?secIdMap.get(oldSecId):targetSectionId);
-      if(dedupeMode==='skipExisting'||dedupeMode==='updateExisting'){
-        const existing=findExistingPower(rawPw);
-        if(existing){
-          if(oldId) pwIdMap.set(oldId,existing.id);
-          if(dedupeMode==='skipExisting'){
-            summary.skipped++;
-            return;
-          }
-          const finalSecId=ov.explicit?ov.secId:(mappedSecId||existing.sectionId||'');
-          const norm=normPwEntry({...clone(rawPw),id:existing.id,sectionId:finalSecId,showManual:false},false);
-          norm.templateId=norm.templateId||existing.templateId||'';
-          norm.collapsed=existing.collapsed;
-          Object.assign(existing,norm);
-          if(finalSecId) usedSecIds.add(finalSecId);
-          trackMeta(existing);
-          summary.updatedPw++;
-          return;
+      const existingSameKind=findExistingPower(rawPw);
+      const existingByNameAny=findDuplicatePwEntry(rawPw.name,'');
+      const hasConflict=Boolean(existingSameKind||existingByNameAny);
+      if(dedupeMode==='skipExisting'&&hasConflict){
+        if(existingSameKind&&oldId) pwIdMap.set(oldId,existingSameKind.id);
+        summary.skipped++;
+        return;
+      }
+      if(isReplace&&existingSameKind){
+        if(oldId) pwIdMap.set(oldId,existingSameKind.id);
+        const keptSecId=(existingSameKind.sectionId&&S.powerSections.some(s=>s&&s.id===existingSameKind.sectionId))?existingSameKind.sectionId:'';
+        const safeName=findDuplicatePwEntry(rawPw.name,existingSameKind.id)?makeSuffixedUniquePwName(rawPw.name,'Neu',existingSameKind.id):rawPw.name;
+        const norm=normPwEntry({...clone(rawPw),name:safeName,id:existingSameKind.id,sectionId:keptSecId,showManual:false},false);
+        norm.templateId=norm.templateId||existingSameKind.templateId||'';
+        norm.collapsed=existingSameKind.collapsed;
+        Object.assign(existingSameKind,norm);
+        trackMeta(existingSameKind);
+        summary.updatedPw++;
+        return;
+      }
+      let finalName=rawPw.name;
+      let clearTemplateId=false;
+      if(dedupeMode==='renameOld'&&hasConflict){
+        renameExistingConflictsAsOld(rawPw.name,existingSameKind);
+        if(findDuplicatePwEntry(rawPw.name,'')){
+          finalName=makeSuffixedUniquePwName(rawPw.name,'Neu');
         }
+      }else if((dedupeMode==='renameNew'||(isReplace&&!existingSameKind))&&hasConflict){
+        finalName=makeSuffixedUniquePwName(rawPw.name,'Neu');
+        clearTemplateId=true;
+        summary.renamedNew++;
       }
       const newId=uid();
       if(oldId) pwIdMap.set(oldId,newId);
-      const norm=normPwEntry({...clone(rawPw),id:newId,sectionId:mappedSecId,showManual:false},false);
+      const norm=normPwEntry({...clone(rawPw),name:finalName,id:newId,sectionId:mappedSecId,showManual:false},false);
+      if(clearTemplateId) norm.templateId='';
       S.powers.push(norm);
       if(mappedSecId) usedSecIds.add(mappedSecId);
       trackMeta(norm);
@@ -3539,39 +3594,48 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       }
       const oldAugSecId=String(rawAug.sectionId||'');
       const mappedAugSecId=ov.explicit?ov.secId:((!isGeneric&&oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId);
-      if(!allowDup&&(dedupeMode==='skipExisting'||dedupeMode==='updateExisting')){
-        const existing=findExistingAugment(rawAug,mappedParentId);
-        if(existing){
-          if(dedupeMode==='skipExisting'){
-            summary.skipped++;
-            return;
-          }
-          const hadParent=Boolean(existing.parentPowerId);
-          const finalParentId=isGeneric?(existing.parentPowerId||''):(existing.parentPowerId||((mappedParentId&&getLinkedAugs(mappedParentId).length<3)?mappedParentId:''));
-          if(!hadParent&&!finalParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
-          if(!hadParent&&finalParentId&&autoLinkedByName) summary.autoLinkedAugs++;
-          const existingFreeSec=(!hadParent&&existing.sectionId&&S.powerSections.some(s=>s.id===existing.sectionId))?existing.sectionId:'';
-          const finalAugSecId=finalParentId?'':(ov.explicit?ov.secId:(mappedAugSecId||existingFreeSec||''));
-          const norm=normPwEntry({...clone(rawAug),id:existing.id,parentPowerId:finalParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
-          norm.templateId=norm.templateId||existing.templateId||'';
-          norm.collapsed=existing.collapsed;
-          Object.assign(existing,norm);
-          if(!finalParentId&&finalAugSecId) usedSecIds.add(finalAugSecId);
-          trackMeta(existing);
-          summary.updatedPw++;
-          return;
+      const existingSameKind=findExistingAugment(rawAug,mappedParentId);
+      const existingByNameAny=findDuplicatePwEntry(rawAug.name,'');
+      const hasConflict=Boolean(existingSameKind||existingByNameAny);
+      if(dedupeMode==='skipExisting'&&hasConflict){
+        summary.skipped++;
+        return;
+      }
+      if(isReplace&&existingSameKind){
+        const keptParentId=(existingSameKind.parentPowerId&&S.powers.some(p=>p&&p.id===existingSameKind.parentPowerId))?existingSameKind.parentPowerId:'';
+        const keptFreeSecId=(!keptParentId&&existingSameKind.sectionId&&S.powerSections.some(s=>s&&s.id===existingSameKind.sectionId))?existingSameKind.sectionId:'';
+        const safeName=findDuplicatePwEntry(rawAug.name,existingSameKind.id)?makeSuffixedUniquePwName(rawAug.name,'Neu',existingSameKind.id):rawAug.name;
+        const norm=normPwEntry({...clone(rawAug),name:safeName,id:existingSameKind.id,parentPowerId:keptParentId,sectionId:keptParentId?'':keptFreeSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
+        norm.templateId=norm.templateId||existingSameKind.templateId||'';
+        norm.collapsed=existingSameKind.collapsed;
+        Object.assign(existingSameKind,norm);
+        trackMeta(existingSameKind);
+        summary.updatedPw++;
+        return;
+      }
+      let finalName=rawAug.name;
+      let clearTemplateId=false;
+      if(dedupeMode==='renameOld'&&hasConflict){
+        renameExistingConflictsAsOld(rawAug.name,existingSameKind);
+        if(findDuplicatePwEntry(rawAug.name,'')){
+          finalName=makeSuffixedUniquePwName(rawAug.name,'Neu');
         }
+      }else if((dedupeMode==='renameNew'||(isReplace&&!existingSameKind))&&hasConflict){
+        finalName=makeSuffixedUniquePwName(rawAug.name,'Neu');
+        clearTemplateId=true;
+        summary.renamedNew++;
       }
       if(mappedParentId&&getLinkedAugs(mappedParentId).length>=3){
         const fullPw=S.powers.find(p=>p&&p.id===mappedParentId);
         fullSlotParentName=String(fullPw?.name||fullSlotParentName||'').trim();
         mappedParentId='';
       }
-      if(!mappedParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
+      if(!mappedParentId&&fullSlotParentName) recordFullSlot(finalName,fullSlotParentName);
       if(mappedParentId&&autoLinkedByName) summary.autoLinkedAugs++;
       const finalAugSecId=mappedParentId?'':mappedAugSecId;
       const newId=uid();
-      const norm=normPwEntry({...clone(rawAug),id:newId,parentPowerId:mappedParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
+      const norm=normPwEntry({...clone(rawAug),name:finalName,id:newId,parentPowerId:mappedParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
+      if(clearTemplateId) norm.templateId='';
       S.augments.push(norm);
       if(!mappedParentId&&finalAugSecId) usedSecIds.add(finalAugSecId);
       trackMeta(norm);
@@ -3593,13 +3657,15 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
   S.actionSubList=[...DEF_ACTION_SUBS];
   if(collectedTags.length){S.pwTagList=sortAlpha([...(S.pwTagList||DEF_PW_TAGS),...collectedTags].filter(t=>!isReservedPwTerm(t)));}
   invalidateModsCache();
-  if(summary.addedSec||summary.addedPw||summary.addedAug||summary.updatedPw){
+  if(summary.addedSec||summary.addedPw||summary.addedAug||summary.updatedPw||summary.renamedOld||summary.renamedNew){
     const lbl=packNames.length===1?packNames[0]:`${packNames.length} Pakete`;
     const parts=[];
     if(summary.addedSec) parts.push(`+${summary.addedSec} ${summary.addedSec===1?'Sektion':'Sektionen'}`);
     if(summary.addedPw) parts.push(`+${summary.addedPw} ${summary.addedPw===1?'Kraft':'Kräfte'}`);
     if(summary.addedAug) parts.push(`+${summary.addedAug} ${summary.addedAug===1?'Augment':'Augmente'}${summary.autoLinkedAugs?` (${summary.autoLinkedAugs} automatisch zugeordnet)`:''}`);
-    if(summary.updatedPw) parts.push(`${summary.updatedPw} aktualisiert`);
+    if(summary.updatedPw) parts.push(`${summary.updatedPw} ersetzt`);
+    if(summary.renamedOld) parts.push(`${summary.renamedOld} als „(Alt)“`);
+    if(summary.renamedNew) parts.push(`${summary.renamedNew} als „(Neu)“`);
     if(summary.skipped) parts.push(`${summary.skipped} übersprungen`);
     logChron(`Kräfte-Paket importiert ("${lbl}"): ${parts.join(', ')}.`);
   }

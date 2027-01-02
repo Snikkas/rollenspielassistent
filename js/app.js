@@ -11,7 +11,7 @@ import {
   resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, getAccessibleCampaigns, setUserCampaignOrder, resetUserCampaignOrder, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, collectPowerPackExistingMatches, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, collectPowerPackExistingMatches, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, fetchArchivedCharacters, archiveCloudCharacter, unarchiveCloudCharacter, publishCharLobbyChange, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
@@ -2741,7 +2741,8 @@ document.addEventListener('click',async e=>{
       copy.showManual=false;
       copy.reserved=false;
       copy.reservedCosts=[];
-      copy.name=String(it.name||'').trim();
+      if(String(it.name||'').trim()) copy.name=makeUniquePwName(it.name);
+      else copy.name='';
       let slotFullNotice=false;
       withPoolSync(()=>{
         if(kind==='power'){
@@ -7997,8 +7998,8 @@ document.addEventListener('click',async e=>{
     case 'pwlib-confirm-import': {
       const pend=PWLIB.pendingImport;
       if(!pend||!Array.isArray(pend.jobs)||!pend.jobs.length){PWLIB.pendingImport=null;refreshPwLibFooterDOM();break;}
-      const rawMode=String(el.dataset.mode||'copy');
-      const mode=['copy','skipExisting','updateExisting'].includes(rawMode)?rawMode:'copy';
+      const rawMode=String(el.dataset.mode||'replaceInPlace');
+      const mode=['replaceInPlace','renameOld','renameNew','skipExisting'].includes(rawMode)?rawMode:'replaceInPlace';
       executePwLibImportJobs({label:pend.label,jobs:pend.jobs,mode,clearSelAfter:Boolean(pend.clearSelAfter)});
       break;
     }
@@ -9259,11 +9260,19 @@ document.addEventListener('input',e=>{
         const tb=$(`tokBar_${id}`); if(tb) tb.innerHTML=buildTokBarInnerHtml(kind,it);
         syncLiveCalculations(true);
       }else if(f==='name'){
-        el.classList.remove('!border-rose-500');
-        it.name=val;
-        el.dataset.prevName=val;
-        syncLiveCalculations(true);
-        saveSoon();
+        const dup=findDuplicatePwEntry(val,id);
+        if(dup){
+          if(el.dataset.prevName===undefined) el.dataset.prevName=String(it.name||'');
+          el.classList.add('!border-rose-500');
+          updatePwNameDupHint(el,dup);
+        }else{
+          el.classList.remove('!border-rose-500');
+          updatePwNameDupHint(el,null);
+          it.name=val;
+          el.dataset.prevName=val;
+          syncLiveCalculations(true);
+          saveSoon();
+        }
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
@@ -9948,7 +9957,7 @@ document.addEventListener('change',e=>{
     return;
   }
   if(el.dataset.invSecSel){const it=S.inventory.find(x=>x.id===el.dataset.invSecSel);if(it){it.sectionId=el.value;if(el.value){const par=(S.invSections||[]).find(s=>s.id===el.value);if(par)par.collapsed=false;}renderMain();save();}return;}
-  if(el.dataset.pwf?.endsWith(':name')){renderMain();save();return;}
+  if(el.dataset.pwf?.endsWith(':name')){if(!enforceUniquePwName(el))return;renderMain();save();return;}
   if(el.dataset.pwUcostAmt||el.dataset.pwf?.endsWith(':useAmt')||el.dataset.pwHealAmt||el.dataset.invCharge||el.dataset.invEffAmt||el.dataset.invStStacks||el.dataset.invStPhases||el.dataset.pwStStacks||el.dataset.pwStPhases){renderMain();save();return;}
   if(el.dataset.addInvEff){
     const id=el.dataset.addInvEff, it=(S.inventory||[]).find(x=>x.id===id), res=String(el.value||'').trim();
@@ -10959,8 +10968,8 @@ function buildPwLibJobOpts(extra={}){
     ...extra
   };
 }
-function executePwLibImportJobs({label='',jobs=[],mode='copy',clearSelAfter=false}={}){
-  const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
+function executePwLibImportJobs({label='',jobs=[],mode='renameNew',clearSelAfter=false}={}){
+  const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,renamedOld:0,renamedNew:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
   (Array.isArray(jobs)?jobs:[]).forEach(job=>{
     if(!job||!job.pack) return;
     const r=importPowerPackIntoSheet(job.pack,{...(job.opts||{}),dedupeMode:mode,silent:true});
@@ -10970,6 +10979,8 @@ function executePwLibImportJobs({label='',jobs=[],mode='copy',clearSelAfter=fals
     totals.addedGenericAug+=(r.addedGenericAug||0);
     totals.autoLinkedAugs+=r.autoLinkedAugs;
     totals.updatedPw+=r.updatedPw;
+    totals.renamedOld+=(r.renamedOld||0);
+    totals.renamedNew+=(r.renamedNew||0);
     totals.skipped+=r.skipped;
     (r.fullSlotNotices||[]).forEach(n=>totals.fullSlotNotices.push(n));
     (r.targetSectionNames||[]).forEach(sn=>{if(sn&&!totals.targetSectionNames.includes(sn))totals.targetSectionNames.push(sn);});
@@ -10987,7 +10998,7 @@ function executePwLibImportJobs({label='',jobs=[],mode='copy',clearSelAfter=fals
 function startPwLibImport({label='',jobs=[],clearSelAfter=false}={}){
   const validJobs=(Array.isArray(jobs)?jobs:[]).filter(j=>j&&j.pack);
   if(!validJobs.length) return;
-  const dedupeMode=['ask','copy','skipExisting','updateExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
+  const dedupeMode=['ask','replaceInPlace','renameOld','renameNew','skipExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
   if(dedupeMode==='ask'){
     const duplicates=[];
     let newCount=0;
@@ -11003,7 +11014,7 @@ function startPwLibImport({label='',jobs=[],clearSelAfter=false}={}){
       return;
     }
   }
-  executePwLibImportJobs({label,jobs:validJobs,mode:dedupeMode==='ask'?'copy':dedupeMode,clearSelAfter:Boolean(clearSelAfter)});
+  executePwLibImportJobs({label,jobs:validJobs,mode:dedupeMode==='ask'?'renameNew':dedupeMode,clearSelAfter:Boolean(clearSelAfter)});
 }
 function createPwLibTargetSection(){
   const nm=String(PWLIB.newSecName||'').trim();
@@ -13220,6 +13231,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('focusout',e=>{
   const inp=e.target;
+  if(inp&&inp.dataset?.pwf?.endsWith(':name')){if(!enforceUniquePwName(inp))return;}
   flushPendingSave();
   if(inp&&inp.dataset?.pwSkcnt){
     const [kind,id]=inp.dataset.pwSkcnt.split(':'),it=findPwItem(kind,id);

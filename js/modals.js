@@ -280,6 +280,7 @@ export function closeActiveModal(force=false){
     renderModal(false,true);
     return;
   }
+  const refocusPw=UI.modal==='dupPwName'?UI.dupPwWarn:null;
   UI.modal=null;
   UI.profileUser='';
   UI.adminReturnModal='';
@@ -297,6 +298,12 @@ export function closeActiveModal(force=false){
   applyTheme();
   renderModal();
   if(D.open) renderDice();
+  if(refocusPw){
+    setTimeout(()=>{
+      const targetInp=document.querySelector(`input[data-pwf="${refocusPw.targetKind}:${refocusPw.targetId}:name"]`);
+      if(targetInp){targetInp.focus({preventScroll:true});targetInp.select?.();}
+    },30);
+  }
 }
 export function renderFbMiniChatHtml(item, asAdmin=false){
   if(!item) return '';
@@ -1113,7 +1120,9 @@ export function formatPwLibImportToast(res,label=''){
   if(res.addedSec) parts.push(`+${res.addedSec} ${res.addedSec===1?'Sektion':'Sektionen'}`);
   if(res.addedPw) parts.push(`+${res.addedPw} ${res.addedPw===1?'Kraft':'Kräfte'}`);
   if(res.addedAug) parts.push(`+${res.addedAug} ${res.addedAug===1?'Augment':'Augmente'}${res.autoLinkedAugs?` (${res.autoLinkedAugs} zugeordnet)`:''}`);
-  if(res.updatedPw) parts.push(`${res.updatedPw} aktualisiert`);
+  if(res.updatedPw) parts.push(`${res.updatedPw} an ihrer Stelle ersetzt`);
+  if(res.renamedOld) parts.push(`${res.renamedOld} bestehende als „(Alt)“ benannt`);
+  if(res.renamedNew) parts.push(`${res.renamedNew} neue als „(Neu)“ benannt`);
   if(res.skipped) parts.push(`${res.skipped} übersprungen`);
   const secNames=Array.isArray(res.targetSectionNames)?res.targetSectionNames.filter(Boolean):[];
   const secSuffix=secNames.length?` → in ${secNames.slice(0,3).map(n=>`„${n}“`).join(', ')}${secNames.length>3?` (+${secNames.length-3})`:''}`:'';
@@ -1173,15 +1182,13 @@ export function countPwLibSelectedTotal(){
 }
 export function isLibItemInSheet(it,isAug=false){
   if(!it) return false;
-  const list=isAug?(S.augments||[]):(S.powers||[]);
+  const sameList=isAug?(S.augments||[]):(S.powers||[]);
+  const allList=[...(S.powers||[]),...(S.augments||[])];
   const tid=String(it.templateId||it.id||'').trim();
-  const nm=String(it.name||'').trim().toLowerCase();
-  return list.some(x=>{
-    if(!x) return false;
-    if(tid&&String(x.templateId||x.id||'').trim()===tid) return true;
-    if(nm&&String(x.name||'').trim().toLowerCase()===nm) return true;
-    return false;
-  });
+  const nm=String(it.name||'').trim().toLowerCase().replace(/\s+/g,' ');
+  if(tid&&sameList.some(x=>x&&String(x.templateId||x.id||'').trim()===tid)) return true;
+  if(nm&&allList.some(x=>x&&String(x.name||'').trim().toLowerCase().replace(/\s+/g,' ')===nm)) return true;
+  return false;
 }
 export function renderPwLibSecOptionsHtml(selectedVal='',{includeGlobalInherit=false,globalLabel='',includeCreateOpt=false}={}){
   const flatSecs=getPwSecOptionsFlat();
@@ -1202,15 +1209,16 @@ export function renderPwLibSecOptionsHtml(selectedVal='',{includeGlobalInherit=f
 }
 export function renderPwLibImportOptsHtml({includeTarget=false}={}){
   const targetSecId=getValidPwLibTargetSecId();
-  const dedupeVal=['ask','copy','skipExisting','updateExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
+  const dedupeVal=['ask','replaceInPlace','renameOld','renameNew','skipExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
   return `<div class="subcard p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
     <div class="min-w-0">
       <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Duplikat-Verhalten</label>
       <select data-pwlib-sel="dedupeMode" class="inp w-full min-w-0 text-xs font-semibold">
-        <option value="ask" ${dedupeVal==='ask'?'selected':''}>Nachfragen bei Duplikaten (Standard)</option>
-        <option value="copy" ${dedupeVal==='copy'?'selected':''}>Immer als Kopie importieren</option>
+        <option value="ask" ${dedupeVal==='ask'?'selected':''}>Nachfragen bei Namensgleichheit (Standard)</option>
+        <option value="replaceInPlace" ${dedupeVal==='replaceInPlace'?'selected':''}>Bestehende an ihrer Stelle ersetzen</option>
+        <option value="renameOld" ${dedupeVal==='renameOld'?'selected':''}>Alte als „(Alt)“ benennen, neue importieren</option>
+        <option value="renameNew" ${dedupeVal==='renameNew'?'selected':''}>Neue Importe als „(Neu)“ benennen</option>
         <option value="skipExisting" ${dedupeVal==='skipExisting'?'selected':''}>Vorhandene überspringen</option>
-        <option value="updateExisting" ${dedupeVal==='updateExisting'?'selected':''}>Vorhandene aktualisieren</option>
       </select>
     </div>
     <div class="min-w-0">
@@ -1244,13 +1252,14 @@ export function renderPwLibPendingImportHtml(){
       ${icon('info','w-4 h-4 text-acc shrink-0 mt-0.5')}
       <div class="min-w-0 flex-1 space-y-0.5">
         <div class="font-extrabold">Hinweis: Bereits auf dem Charakterbogen vorhanden</div>
-        <div class="text-[11px] t-mut leading-snug break-words">Folgende Einträge liegen bereits auf deinem Bogen: ${shownList}. Wenn du trotzdem importierst, liegen ggf. Duplikate auf deinem Bogen.${newCnt>0?` (${newCnt} weitere ${newCnt===1?'Eintrag ist':'Einträge sind'} neu.)`:''}</div>
+        <div class="text-[11px] t-mut leading-snug break-words">Folgende Einträge liegen bereits auf deinem Bogen: ${shownList}. Da Namensgleichheiten bei Kräften &amp; Augmenten nicht erlaubt sind, wähle bitte, wie verfahren werden soll.${newCnt>0?` (${newCnt} weitere ${newCnt===1?'Eintrag ist':'Einträge sind'} neu.)`:''}</div>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
-      <button type="button" data-action="pwlib-confirm-import" data-mode="copy" class="btn btn-pri py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('copy','w-3.5 h-3.5')}<span>Trotzdem importieren</span></button>
+      <button type="button" data-action="pwlib-confirm-import" data-mode="replaceInPlace" class="btn btn-pri py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('refresh','w-3.5 h-3.5')}<span>An ihrer Stelle ersetzen</span></button>
+      <button type="button" data-action="pwlib-confirm-import" data-mode="renameOld" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('edit','w-3.5 h-3.5')}<span>Alte als „(Alt)“ + neu importieren</span></button>
+      <button type="button" data-action="pwlib-confirm-import" data-mode="renameNew" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('copy','w-3.5 h-3.5')}<span>Neue als „(Neu)“ importieren</span></button>
       ${newCnt>0?`<button type="button" data-action="pwlib-confirm-import" data-mode="skipExisting" class="btn btn-ok py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('plus','w-3.5 h-3.5')}<span>Nur neue importieren (${newCnt})</span></button>`:''}
-      <button type="button" data-action="pwlib-confirm-import" data-mode="updateExisting" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('refresh','w-3.5 h-3.5')}<span>Vorhandene aktualisieren</span></button>
       <button type="button" data-action="pwlib-cancel-import" class="btn py-1 px-2.5 text-xs">Abbrechen</button>
     </div>
   </div>`;
@@ -3471,6 +3480,17 @@ export function renderModalBody(m,fromRenderAll=false){
       </form>`,
       `<button type="button" data-action="close-modal" class="btn">Abbrechen</button><button type="button" data-action="save-enemy-category" class="btn btn-pri px-5 font-bold">${icon('save','w-3.5 h-3.5')}<span>Speichern</span></button>`,'max-w-md');
     setTimeout(()=>{const el=$('inpEditEnemyCat');if(el){el.focus();el.select();}},20);
+    return;
+  }
+  if(UI.modal==='dupPwName'&&UI.dupPwWarn){
+    const w=UI.dupPwWarn;
+    m.innerHTML=modalShell('Name bereits vergeben','Globale Namens-Eindeutigkeit für Kräfte & Augmente',
+      `<div class="subcard space-y-2.5 border-2 border-rose-500/60 bg-rose-500/15">
+        <p class="font-extrabold st-txt-danger text-sm">⚠️ Der Name „${esc(w.name)}“ existiert bereits (als ${esc(w.dupKind)}). Bitte wähle einen eindeutigen Namen!</p>
+        <p class="text-xs t-mut">Weder zwei Kräfte noch zwei Augmente noch eine Kraft und ein Augment dürfen denselben Namen tragen. Der Name wurde auf <strong>${w.revertedTo?`„${esc(w.revertedTo)}“`:'leer'}</strong> zurückgesetzt.</p>
+      </div>`,
+      `<button id="btnDupPwOk" type="button" data-action="close-modal" class="btn btn-pri px-5 font-black">Verstanden – Namen anpassen</button>`,'max-w-md');
+    setTimeout(()=>$('btnDupPwOk')?.focus({preventScroll:true}),20);
     return;
   }
   if(UI.modal==='resetHz'){
