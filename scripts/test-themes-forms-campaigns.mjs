@@ -3003,6 +3003,83 @@ await (async () => {
       passed++;
       console.log('✓ Test #34: Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, Ansicht/Bearbeiten & Formen-Filterung)');
     }
+
+    // 35. Karten-Spieleransicht-UI & Live/Beta-Labels (shell.js / wiki.js)
+    {
+      const { optionsHtml, chatHtml } = await import('../js/map-chat.js');
+      const { sideMarkup } = await import('../js/map-face.js');
+      const { renderSidebar } = await import('../js/shell.js');
+      const { renderWikiModalHtml } = await import('../js/wiki.js');
+
+      const baseOpts = {
+        esc: s => String(s ?? ''),
+        palettes: [],
+        scheme: '',
+        accent: '#38bdf8',
+        diceOn: true,
+        rtcEnabled: true,
+        rtcStats: { openPeers: 0 },
+        live: true,
+        canExport: false,
+        players: ['Alice', 'Bob'],
+        isFullscreen: false
+      };
+
+      const gmOpts = optionsHtml({ ...baseOpts, isRealController: true, playerView: true, playerViewTarget: 'alice' });
+      assert.ok(gmOpts.includes('data-map="player-view-toggle"'), 'SL/Admin sieht Spieleransicht-Toggle');
+      assert.ok(gmOpts.includes('data-map="player-view-target"'), 'SL/Admin sieht Perspektiv-Dropdown');
+      assert.ok(gmOpts.includes('data-map="player-view-window"'), 'SL/Admin sieht Spieler-Fenster-Button');
+      assert.ok(gmOpts.includes('data-map="player-view-fullscreen"'), 'SL/Admin sieht Vollbild-Button');
+      assert.ok(gmOpts.includes('Spieler: Alice'), 'Dropdown listet Kampagnenspieler');
+      assert.ok(gmOpts.includes('map-pv-badge'), 'Aktiv-Badge erscheint bei aktiver Spieleransicht');
+
+      const playerOpts = optionsHtml({ ...baseOpts, isRealController: false, playerView: false });
+      assert.ok(!playerOpts.includes('player-view-toggle'), 'Normale Spieler sehen keinen Spieleransicht-Toggle');
+      assert.ok(!playerOpts.includes('player-view-window'), 'Normale Spieler sehen keinen Spieler-Fenster-Button');
+
+      const sidePvOn = sideMarkup({ gm: false, chat: true, watch: false, open: true, opts: false, sideTab: 'chars', playerView: true, chars: '', options: '', chatBody: '' });
+      assert.ok(sidePvOn.includes('map-tab-dot is-pv'), 'Gear-Tab zeigt dezenten Punkt bei aktiver Spieleransicht');
+      const sidePvOff = sideMarkup({ gm: false, chat: true, watch: false, open: true, opts: false, sideTab: 'chars', playerView: false, chars: '', options: '', chatBody: '' });
+      assert.ok(!sidePvOff.includes('map-tab-dot is-pv'), 'Kein Spieleransicht-Punkt wenn inaktiv');
+
+      const roChat = chatHtml({ esc: s => String(s ?? ''), speakers: [], msgs: [], diceOn: true, readOnlyChat: true });
+      assert.ok(roChat.includes('map-chat-readonly'), 'Read-only Chat-Hinweis erscheint in Tisch-Spieleransicht');
+      assert.ok(!roChat.includes('<form'), 'Kein Sende-Formular in Tisch-Spieleransicht');
+
+      // Live vs. Beta UI-Texte in shell.js & wiki.js
+      const prevHost = globalThis.window.location?.hostname;
+      const fakeLoc = globalThis.window.location || { hostname: '' };
+      if (!globalThis.window.location) globalThis.window.location = fakeLoc;
+      const prevCls = globalThis.document.documentElement.classList;
+      globalThis.document.documentElement.classList = {
+        contains: (c) => c === 'dark',
+        add() {}, remove() {}, toggle() {}
+      };
+      const fakeSidebar = { dataset: {}, innerHTML: '', classList: { toggle() {} }, querySelector() { return null; } };
+      const prevGet = globalThis.document.getElementById;
+      globalThis.document.getElementById = (id) => (id === 'sidebarMount' ? fakeSidebar : prevGet.call(globalThis.document, id));
+      try {
+        UI.modal = 'info';
+        globalThis.window.location.hostname = 'rollenspielassistent.de';
+        renderSidebar();
+        assert.ok(!fakeSidebar.innerHTML.includes('>Beta<'), 'Live-Sidebar zeigt kein hardcodiertes Beta-Label');
+        const liveWikiHtml = renderWikiModalHtml();
+        assert.ok(!liveWikiHtml.includes('Verbindlicher Beta-Stand'), 'Live-Wiki zeigt keinen Beta-Stand-Text');
+        assert.ok(!liveWikiHtml.includes('Beta-Rollenspielassistenten'), 'Live-Wiki referenziert keinen Beta-Assistenten');
+
+        globalThis.window.location.hostname = 'beta.rollenspielassistent.de';
+        fakeSidebar.dataset = {};
+        renderSidebar();
+        assert.ok(fakeSidebar.innerHTML.includes('>Beta<'), 'Beta-Sidebar zeigt weiterhin Beta-Label');
+      } finally {
+        globalThis.document.getElementById = prevGet;
+        globalThis.document.documentElement.classList = prevCls;
+        if (prevHost !== undefined) globalThis.window.location.hostname = prevHost;
+      }
+
+      passed++;
+      console.log('✓ Test #35: Karten-Spieleransicht-UI (Toggle/Perspektive/Read-only-Chat) & Live/Beta-Labels');
+    }
   } finally {
     globalThis.document.getElementById = origGetById;
     globalThis.fetch = origFetch;
