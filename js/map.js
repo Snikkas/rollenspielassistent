@@ -148,7 +148,9 @@ const M = {
   mapImportError: '',
   mapImportTargetFolder: '',
   mapImportBusy: false,
-  mapImportStatus: ''
+  mapImportStatus: '',
+  playerView: false,
+  playerViewTarget: '__all__'
 };
 
 let mount = null;
@@ -205,11 +207,78 @@ let ephemeralPollTick = 0;
 let ephemeralInFlight = false;
 const gone = new Set();
 let booted = false;
+let localMapBc = null;
+function postLocalMapBc(msg) {
+  if (!localMapBc || !msg || typeof msg !== 'object') return;
+  try { localMapBc.postMessage(msg); } catch (e) {}
+}
 
 const low = (v) => String(v || '').trim().toLowerCase();
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const hexOk = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
-const canControl = () => M.role === 'admin' || M.role === 'gm';
+const isRealController = () => M.role === 'admin' || M.role === 'gm';
+const canControl = () => isRealController() && !M.playerView;
+const isTablePlayerView = () => Boolean(M.playerView && isRealController() && M.playerViewTarget === '__all__');
+const effectiveActorLow = () => {
+  if (M.playerView && isRealController()) return M.playerViewTarget === '__all__' ? '' : low(M.playerViewTarget);
+  return low(CLOUD.currentUser);
+};
+const canViewManageChar = (id) => {
+  if (!M.playerView) return canControl() || canManageChar(id);
+  const target = effectiveActorLow();
+  return Boolean(target && low(getCharOwner(id)) === target);
+};
+function syncMapDocTitle() {
+  if (M.offline) {
+    syncBetaDocumentTitle('Karten-Editor – Scherbensturm');
+  } else if (M.playerView && isRealController()) {
+    syncBetaDocumentTitle('Spieleransicht – Karte – Scherbensturm');
+  } else {
+    syncBetaDocumentTitle('Karte – Scherbensturm');
+  }
+}
+function isPlayerVisionSourceToken(tok) {
+  if (!tok || !tok.vision?.on) return false;
+  if (canControl()) return true;
+  if (isTablePlayerView()) {
+    if (tok.charId) {
+      return !isEnemySheet(tok.charId) || Boolean(M.index?.charPerms?.[tok.charId]?.control);
+    }
+    if (tok.actorId) {
+      if (M.index?.actorControl?.[tok.actorId]) return true;
+      const a = (M.index?.actors || []).find((x) => x && x.id === tok.actorId);
+      return Boolean(a?.canControl);
+    }
+    const users = campUsers();
+    return users.length ? users.some((u) => low(u) === low(tok.owner)) : true;
+  }
+  const target = effectiveActorLow();
+  if (!target) return false;
+  if (tok.actorId) {
+    if (M.index?.actorControl?.[tok.actorId]) return true;
+    const a = (M.index?.actors || []).find((x) => x && x.id === tok.actorId);
+    if (a?.canControl) return true;
+    if (a) {
+      const p = getTokenPerm('actor', tok.actorId);
+      if (p.ctrlMode === 'all') return true;
+      if (p.ctrlMode === 'users') return p.ctrlUsers.includes(target);
+      if (p.ctrlMode === 'none') return false;
+    }
+    return false;
+  }
+  if (tok.charId) {
+    const cp = M.index?.charPerms?.[tok.charId];
+    if (cp && cp.control !== undefined) return Boolean(cp.control);
+    if (M.index?.charAccess?.[tok.charId]) {
+      const p = getTokenPerm('char', tok.charId);
+      if (p.ctrlMode === 'all') return true;
+      if (p.ctrlMode === 'none') return false;
+      if (p.ctrlMode === 'users') return p.ctrlUsers.includes(target);
+    }
+    return low(getCharOwner(tok.charId)) === target;
+  }
+  return low(tok.owner) === target;
+}
 const endpoint = () => getCloudEndpoint().replace(/\/sheets$/, '/maps');
 
 let reloadAbortCtrl = null;
@@ -908,7 +977,7 @@ function selected() {
   return findObj(M.layer, M.selectedId) || findObj('play', M.selectedId) || findObj('map', M.selectedId) || (canControl() ? findObj('gm', M.selectedId) : null);
 }
 function canDelete(obj) {
-  if (!obj) return false;
+  if (!obj || M.playerView) return false;
   if (canControl()) return true;
   if ('charId' in obj || 'actorId' in obj) return canControlToken(obj);
   return low(obj.owner) === low(CLOUD.currentUser);
@@ -1073,18 +1142,19 @@ function isCharVisibleInSections(id) {
   // Offline / GM-index fallback
   if (M.index?.charAccess?.[id]) {
     const p = getTokenPerm('char', id);
-    const me = low(CLOUD.currentUser);
+    const me = effectiveActorLow();
     if (p.visMode === 'all') return true;
     if (p.visMode === 'users') return Boolean(me && p.visUsers.includes(me));
     return false;
   }
   // Legacy fallback: Gegner standardmäßig NICHT automatisch für Spieler in Abschnitten sichtbar!
   if (enemy) {
-    return Boolean((M.index?.access || []).some((a) => a && a.id === id));
+    return !isTablePlayerView() && Boolean((M.index?.access || []).some((a) => a && a.id === id));
   }
   return true;
 }
 function canUserControlChar(charId) {
+  if (M.playerView) return false;
   if (canControl()) return true;
   const me = low(CLOUD.currentUser);
   if (!me || !charId) return false;
@@ -1099,6 +1169,7 @@ function canUserControlChar(charId) {
   return low(getCharOwner(charId)) === me;
 }
 function canUserControlActor(actorId) {
+  if (M.playerView) return false;
   if (canControl()) return true;
   const me = low(CLOUD.currentUser);
   if (!me || !actorId) return false;
@@ -1114,7 +1185,7 @@ function canUserControlActor(actorId) {
   return false;
 }
 function canControlToken(tok) {
-  if (!tok) return false;
+  if (!tok || M.playerView) return false;
   if (canControl()) return true;
   const me = low(CLOUD.currentUser);
   if (!me) return false;
@@ -1309,8 +1380,8 @@ function adoptFowExplored(mapId, resetSeq, serverDoc) {
   if (!sameMap || !sameSeq) {
     M.fowLastStampByTok.clear();
   }
-  let baseStamps = (sameMap && sameSeq && Array.isArray(M.fowExplored.stamps)) ? M.fowExplored.stamps : [];
-  if (!sameMap || !sameSeq || !baseStamps.length) {
+  let baseStamps = (!M.playerView && sameMap && sameSeq && Array.isArray(M.fowExplored.stamps)) ? M.fowExplored.stamps : [];
+  if (!M.playerView && (!sameMap || !sameSeq || !baseStamps.length)) {
     try {
       const raw = localStorage.getItem(fowLocalKey(mapId));
       if (raw) {
@@ -1323,7 +1394,7 @@ function adoptFowExplored(mapId, resetSeq, serverDoc) {
   }
   const srvStamps = (serverDoc && toInt(serverDoc.resetSeq, -1) === resetSeq && Array.isArray(serverDoc.stamps))
     ? serverDoc.stamps
-    : [];
+    : (M.playerView && sameMap && sameSeq && Array.isArray(M.fowExplored.stamps) ? M.fowExplored.stamps : []);
   const merged = [...srvStamps, ...baseStamps];
   const seen = new Set();
   const dedup = [];
@@ -1339,14 +1410,14 @@ function adoptFowExplored(mapId, resetSeq, serverDoc) {
   M.fowExplored = { mapId, resetSeq, stamps: dedup.slice(-160) };
 }
 function saveFowExploredDebounced() {
-  if (!M.mapId || fowModeNow() !== 'dynamic') return;
+  if (M.playerView || !M.mapId || fowModeNow() !== 'dynamic') return;
   const payload = { resetSeq: M.fowExplored.resetSeq, stamps: M.fowExplored.stamps.slice(-200) };
   safeStorageSet(fowLocalKey(M.mapId), JSON.stringify(payload));
   if (M.offline) return;
   clearTimeout(fowExploredTimer);
   fowExploredTimer = setTimeout(() => {
     fowExploredTimer = 0;
-    if (!M.mapId || fowModeNow() !== 'dynamic') return;
+    if (M.playerView || !M.mapId || fowModeNow() !== 'dynamic') return;
     post({
       action: 'fowExplored',
       mapId: M.mapId,
@@ -1356,14 +1427,18 @@ function saveFowExploredDebounced() {
   }, 900);
 }
 function emitFowStampLive(stamp) {
-  if (M.offline || !M.campId || !M.mapId || !stamp || !Array.isArray(stamp.poly) || stamp.poly.length < 3) return;
-  const op = { kind: 'fowStamp', resetSeq: M.fowExplored.resetSeq, stamp };
+  if (M.playerView || M.offline || !M.campId || !M.mapId || !stamp || !Array.isArray(stamp.poly) || stamp.poly.length < 3) return;
+  const op = { kind: 'fowStamp', resetSeq: M.fowExplored.resetSeq, stamp, actor: myActorKey() };
   broadcast(op, { ephemeral: true });
 }
 
 function adopt(data) {
   if (!data) return;
   if (data.role) M.role = data.role;
+  if (M.playerView && !isRealController()) {
+    M.playerView = false;
+    M.playerViewTarget = '__all__';
+  }
   if (data.index) M.index = data.index;
   const prevMapId = M.mapId;
   if (data.mapId) M.mapId = data.mapId;
@@ -1410,7 +1485,7 @@ function adopt(data) {
 }
 function shellKey() {
   const maps = (M.index?.maps || []).map((m) => m.id).join(',');
-  return [M.campId, M.role, M.mapId, M.index?.activeMapId || '', maps, M.scene ? 1 : 0].join('|');
+  return [M.campId, M.role, M.playerView ? ('pv:' + M.playerViewTarget) : '', M.mapId, M.index?.activeMapId || '', maps, M.scene ? 1 : 0].join('|');
 }
 
 function deniedHtml(text) {
@@ -2127,7 +2202,7 @@ function computeActiveVisionEntries() {
   const gm = canControl();
   const sources = gm
     ? tokens.filter((t) => t && t.vision?.on)
-    : tokens.filter((t) => t && canControlToken(t) && t.vision?.on);
+    : tokens.filter((t) => isPlayerVisionSourceToken(t));
   const liveIds = new Set();
   const entries = [];
   for (let i = 0; i < sources.length; i++) {
@@ -2209,7 +2284,7 @@ function renderFowAndVisibility({ stampExplored = false } = {}) {
           }
         }
       }
-      if (stamped) {
+      if (stamped && !M.playerView) {
         saveFowExploredDebounced();
         if (!gm) newStamps.forEach((st) => emitFowStampLive(st));
       }
@@ -2222,7 +2297,7 @@ function renderFowAndVisibility({ stampExplored = false } = {}) {
           el.classList.remove('fow-hidden');
           return;
         }
-        if (found.kind === 'token' && canControlToken(found.obj)) {
+        if (found.kind === 'token' && (canControlToken(found.obj) || isPlayerVisionSourceToken(found.obj))) {
           el.classList.remove('fow-hidden');
           return;
         }
@@ -2309,13 +2384,13 @@ function journalFaceCtx() {
     portrait,
     image: (id) => M.images.get(id) || '',
     charImage: (id) => M.index?.charImages?.[id] || '',
-    own: (id) => low(getCharOwner(id)) === low(CLOUD.currentUser),
+    own: (id) => Boolean(effectiveActorLow() && low(getCharOwner(id)) === effectiveActorLow()),
     ownerOf: (id) => getCharOwner(id) || '',
     isEnemy: (id) => isEnemySheet(id),
     getPerm: (kind, id) => getTokenPerm(kind, id),
     canCtrlChar: (id) => canUserControlChar(id),
     canCtrlActor: (id) => canUserControlActor(id),
-    canEditChar: (id) => canControl() || canManageChar(id),
+    canEditChar: (id) => canViewManageChar(id),
     secEdit: canControl() ? M.secEdit : '',
     activeTokOpt: M.tokOpt ? `${M.tokOpt.kind}:${M.tokOpt.id}` : ''
   };
@@ -2370,8 +2445,24 @@ function fillSide() {
      watch: !M.offline && Boolean(CLOUD.currentUser || CLOUD.isAdmin),
      watchBody: watchSideHtml(),
      watchBadge: getWatchTabBadge(),
-     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: CLOUD.currentUser, canControl: canControl(), menuId: M.chatMenuId || '', playerColors: allPlayerColorsMap() }),
-     options: optionsHtml({ esc, palettes: schemeList(), scheme: M.scheme || '', accent: accentColor(), diceOn: diceFeedOn(), rtcEnabled: readMapUi('rtc', '1') !== '0', rtcStats: getRtcStats(), live: !M.offline, canExport: Boolean(M.offline || canControl()) }),
+     chatBody: chatHtml({ esc, speakers: chatSpeakers(), speaker: M.speaker || '', diceOn: diceFeedOn(), msgs: M.chat || [], me: effectiveActorLow(), canControl: canControl(), readOnlyChat: isTablePlayerView(), menuId: M.chatMenuId || '', playerColors: allPlayerColorsMap() }),
+     options: optionsHtml({
+       esc,
+       palettes: schemeList(),
+       scheme: M.scheme || '',
+       accent: accentColor(),
+       diceOn: diceFeedOn(),
+       rtcEnabled: readMapUi('rtc', '1') !== '0',
+       rtcStats: getRtcStats(),
+       live: !M.offline,
+       canExport: Boolean(M.offline || canControl()),
+       isRealController: isRealController(),
+       playerView: Boolean(M.playerView),
+       playerViewTarget: M.playerViewTarget,
+       players: campUsers(),
+       isFullscreen: Boolean(typeof document !== 'undefined' && document.fullscreenElement)
+     }),
+     playerView: Boolean(M.playerView),
      opts: Boolean(M.optsOpen),
     sideTab: M.sideTab,
     open: M.charsOpen,
@@ -3061,10 +3152,10 @@ function fillTokOptDlg({ force = false } = {}) {
   let data = null;
   if (kind === 'char') {
     const ch = campChars().find((x) => x.id === ref.id);
-    const mine = canControl() || (ch && low(getCharOwner(ch.id)) === low(CLOUD.currentUser));
+    const mine = canControl() || (ch && Boolean(effectiveActorLow()) && low(getCharOwner(ch.id)) === effectiveActorLow());
     if (!ch || !mine) { M.tokOpt = null; fillTokOptDlg(); return; }
     const isEnemy = isEnemySheet(ch.id);
-    const editable = canControl() || canManageChar(ch.id);
+    const editable = canViewManageChar(ch.id);
     const imgId = M.index?.charImages?.[ch.id] || '';
     data = {
       esc,
@@ -3613,7 +3704,9 @@ function assignUser(user, mapId) {
   fillDeck();
   commitIndex({ kind: 'setPlayerMap', user, mapId }).then((data) => {
     if (!data) { reload({ quiet: true }); return; }
-    sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID });
+    const msg = { type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID };
+    sendLiveBroadcast(msg);
+    postLocalMapBc(msg);
     syncInactive();
     fillDeck();
   });
@@ -3628,8 +3721,14 @@ function assignEveryone(mapId) {
   fillDeck();
   commitIndex({ kind: 'assignAll', mapId }).then((data) => {
     if (!data) { reload({ quiet: true }); return; }
-    sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId, senderTabId: LIVE_TAB_ID });
-    campUsers().forEach((user) => sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID }));
+    const actMsg = { type: 'map_active', campaignId: M.campId, mapId, senderTabId: LIVE_TAB_ID };
+    sendLiveBroadcast(actMsg);
+    postLocalMapBc(actMsg);
+    campUsers().forEach((user) => {
+      const aMsg = { type: 'map_assign', campaignId: M.campId, user, mapId, senderTabId: LIVE_TAB_ID };
+      sendLiveBroadcast(aMsg);
+      postLocalMapBc(aMsg);
+    });
     fillDeck();
     paint(false);
   });
@@ -4204,6 +4303,7 @@ function rebindRemoteMoves() {
 function broadcast(op, extra = {}) {
   if (!mayBroadcast(op)) return;
   const base = { type: 'map_op', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID, ...extra };
+  postLocalMapBc({ ...base, op });
   if (!extra.ephemeral && !extra.skipRtc) {
     let rtcOp = op;
     try {
@@ -4403,7 +4503,8 @@ function commit(op) {
    return u ? `Spielleiter (${u})` : 'Spielleiter';
  }
  function chatSpeakers() {
-   const chars = campChars().filter((ch) => canManageChar(ch.id)).map((ch) => {
+   if (isTablePlayerView()) return [];
+   const chars = campChars().filter((ch) => canViewManageChar(ch.id)).map((ch) => {
      const imgId = M.index?.charImages?.[ch.id];
      return { id: ch.id, name: ch.name || 'Charakter', img: (imgId && M.images.get(imgId)) || portrait(ch.id) || '' };
    });
@@ -4424,7 +4525,7 @@ function commit(op) {
      if (log && (diceFeedOn() || msg.kind !== 'dice')) {
        const empty = log.querySelector('.map-note');
        if (empty) empty.remove();
-       log.insertAdjacentHTML('beforeend', chatLineHtml(msg, { speakers: chatSpeakers(), me: CLOUD.currentUser, canControl: canControl(), menuId: '', playerColors: allPlayerColorsMap() }));
+       log.insertAdjacentHTML('beforeend', chatLineHtml(msg, { speakers: chatSpeakers(), me: effectiveActorLow(), canControl: canControl(), menuId: '', playerColors: allPlayerColorsMap() }));
        syncChatScroll(false);
      }
      return;
@@ -4522,6 +4623,7 @@ async function sendChat(text, extra = {}) {
   }
   if (data.msg) noteChat(data.msg);
 }
+const INDEX_SYNC_KINDS = new Set(['setCharAccess', 'putActor', 'delActor', 'putHandout', 'delHandout', 'setSections', 'setResColors', 'setPlayerColor']);
 async function commitIndex(op, { silent = false } = {}) {
   const sentMapId = M.mapId;
   const data = await post({ action: 'mutate', mapId: sentMapId, baseRev: M.index?.rev || 0, op });
@@ -4538,7 +4640,66 @@ async function commitIndex(op, { silent = false } = {}) {
   } else {
     adopt(data);
   }
+  if (!M.offline && op?.kind && INDEX_SYNC_KINDS.has(op.kind)) {
+    postLocalMapBc({ type: 'map_index_dirty', campaignId: M.campId, senderTabId: LIVE_TAB_ID });
+  }
   return data;
+}
+
+function setPlayerView(enabled, target = M.playerViewTarget) {
+  if (!isRealController()) return;
+  const nextOn = Boolean(enabled);
+  const rawT = String(target || '__all__').trim();
+  const nextTarget = (!rawT || rawT === '__all__' || rawT === 'all' || rawT === '1') ? '__all__' : low(rawT);
+  M.playerView = nextOn;
+  M.playerViewTarget = nextTarget;
+  if (nextOn) {
+    M.deckOpen = false;
+    M.layer = 'play';
+    if (M.tool === 'fow' || M.tool === 'image') M.tool = 'select';
+    M.selectedId = '';
+    M.sel = [];
+    M.tokOpt = null;
+    M.markerDlg = null;
+    M.gm = null;
+    M.railMenuOpen = false;
+    M.drawFlyoutOpen = false;
+    M.pillPop = '';
+  }
+  M.fowLastStampByTok.clear();
+  visionPolyCache.clear();
+  try {
+    const url = new URL(window.location.href);
+    if (nextOn) url.searchParams.set('playerView', nextTarget === '__all__' ? '1' : nextTarget);
+    else url.searchParams.delete('playerView');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  } catch (e) {}
+  syncMapDocTitle();
+  if (M.offline) {
+    paint(true, false);
+    const side = $('mapSide');
+    if (side) side.dataset.sig = '';
+    fillSide();
+    return;
+  }
+  reload({ fitCam: true, force: true });
+}
+function openPlayerViewWindow() {
+  if (M.offline || !M.campId || !isRealController()) return;
+  const pvParam = M.playerViewTarget === '__all__' ? '1' : M.playerViewTarget;
+  const url = `${window.location.pathname}?karte=1&camp=${encodeURIComponent(M.campId)}&playerView=${encodeURIComponent(pvParam)}`;
+  const win = typeof window !== 'undefined' && typeof window.open === 'function'
+    ? window.open(url, '_blank', 'noopener')
+    : null;
+  if (!win) toast('Popup wurde vom Browser blockiert – bitte Popups erlauben.');
+}
+function toggleMapFullscreen() {
+  if (typeof document === 'undefined') return;
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch(() => {});
+  } else {
+    document.documentElement.requestFullscreen?.().catch(() => toast('Vollbild wird vom Browser blockiert.'));
+  }
 }
 
 function localBag(layer) {
@@ -4574,12 +4735,14 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
   const prevLoadedMapId = loadedMapId;
   const sceneRev = M.scene?.rev || 0;
   const gmRev = M.gm?.rev || 0;
+  const pvParam = (M.playerView && isRealController()) ? (M.playerViewTarget === '__all__' ? 'all' : M.playerViewTarget) : '';
   const reqMapId = canControl() ? (M.mapId || '') : '';
-  const loadPayload = { action: 'load', mapId: reqMapId };
+  const loadPayload = { action: 'load', mapId: reqMapId, ...(pvParam ? { playerView: pvParam } : {}) };
   if (quiet && !force && loadedMapId && M.scene && !M.offline) {
     loadPayload.knownMapId = loadedMapId;
     loadPayload.knownRev = M.scene.rev || 0;
     loadPayload.knownIndexRev = M.index?.rev || 0;
+    loadPayload.knownPlayerView = pvParam;
     loadPayload.knownGmRev = canControl() ? (M.gm?.rev || 0) : 0;
   }
   try {
@@ -4611,7 +4774,16 @@ async function reload({ quiet = false, fitCam = false, force = false } = {}) {
         if (data.index) M.index = data.index;
         if (data.gm && canControl() && (data.gm.rev || 0) > prevGmRev) M.gm = data.gm;
         M.live = true;
-        if ((M.index?.rev || 0) !== prevIndexRev) fillDeck();
+        if ((M.index?.rev || 0) !== prevIndexRev) {
+          fillDeck();
+          const side = $('mapSide');
+          if (side) side.dataset.sig = '';
+          fillSide();
+        }
+        if (data.fowExplored) {
+          adoptFowExplored(M.mapId, M.scene.fow?.resetSeq || 0, data.fowExplored);
+          renderFowAndVisibility({ stampExplored: false });
+        }
         if (canControl() && (M.gm?.rev || 0) > prevGmRev && !remoteMoveTargets.size) fillWorld();
         return;
       }
@@ -4668,7 +4840,9 @@ async function activate() {
   if (!M.mapId) return;
   const data = await commitIndex({ kind: 'setActive', mapId: M.mapId });
   if (!data) return;
-  sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID });
+  const msg = { type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID };
+  sendLiveBroadcast(msg);
+  postLocalMapBc(msg);
   paint(true, false);
   toast('Karte ist für die Spieler aktiv.');
 }
@@ -4676,7 +4850,9 @@ async function assignAll() {
   if (!M.mapId) return;
   const data = await commitIndex({ kind: 'assignAll', mapId: M.mapId });
   if (!data) return;
-  sendLiveBroadcast({ type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID });
+  const msg = { type: 'map_active', campaignId: M.campId, mapId: M.mapId, senderTabId: LIVE_TAB_ID };
+  sendLiveBroadcast(msg);
+  postLocalMapBc(msg);
   fillSide();
   toast('Alle Spieler sind auf dieser Karte.');
 }
@@ -8516,6 +8692,8 @@ function onClick(e) {
      syncChrome();
      return;
    }
+   if (act === 'player-view-window') { openPlayerViewWindow(); return; }
+   if (act === 'player-view-fullscreen') { toggleMapFullscreen(); return; }
    if (act === 'scheme') { writeMapUi('scheme', b.dataset.id); applyScheme(b.dataset.id); $('mapSide').dataset.sig = ''; fillSide(); return; }
   if (act === 'rail') {
     M.railOpen = !M.railOpen;
@@ -9952,11 +10130,23 @@ function onChange(e) {
     const next = { show: Boolean(cur.show), link: Boolean(cur.link), [e.target.dataset.flag]: e.target.checked };
     commitIndex({ kind: 'setCharAccess', charId: id, show: next.show, link: next.link }).then(() => fillSide());
   }
+  if (e.target.dataset.map === 'player-view-toggle') {
+    setPlayerView(e.target.checked, M.playerViewTarget);
+    return;
+  }
+  if (e.target.dataset.map === 'player-view-target') {
+    const val = String(e.target.value || '__all__').trim();
+    M.playerViewTarget = (!val || val === '__all__' || val === 'all' || val === '1') ? '__all__' : low(val);
+    if (M.playerView) setPlayerView(true, M.playerViewTarget);
+    return;
+  }
   if (e.target.dataset.map === 'player-map') {
     const mapId = e.target.value;
     if (!mapId) return;
     commitIndex({ kind: 'setPlayerMap', user: e.target.dataset.user, mapId }).then(() => {
-      sendLiveBroadcast({ type: 'map_assign', campaignId: M.campId, user: e.target.dataset.user, mapId, senderTabId: LIVE_TAB_ID });
+      const msg = { type: 'map_assign', campaignId: M.campId, user: e.target.dataset.user, mapId, senderTabId: LIVE_TAB_ID };
+      sendLiveBroadcast(msg);
+      postLocalMapBc(msg);
       syncInactive();
       fillDeck();
       fillSide();
@@ -11037,7 +11227,8 @@ function handleLiveMapOp(msg) {
     return;
   }
   if (msg.ephemeral && msg.op?.kind === 'fowStamp') {
-    if (canControl() && fowModeNow() === 'dynamic' && msg.op.stamp && Array.isArray(msg.op.stamp.poly) && msg.op.stamp.poly.length >= 3) {
+    const acceptStamp = canControl() || isTablePlayerView() || Boolean(M.playerView && msg.op.actor && low(msg.op.actor) === effectiveActorLow());
+    if (acceptStamp && fowModeNow() === 'dynamic' && msg.op.stamp && Array.isArray(msg.op.stamp.poly) && msg.op.stamp.poly.length >= 3) {
       const curReset = ensureSceneFow().resetSeq;
       if (toInt(msg.op.resetSeq, -1) === curReset) {
         if (M.fowExplored.mapId !== M.mapId || M.fowExplored.resetSeq !== curReset) {
@@ -11164,8 +11355,13 @@ function onLive(msg) {
     handleWatchLiveEvent(msg);
     return;
   }
+  if (msg.type === 'map_index_dirty') {
+    if (!canControl()) reload({ quiet: true, force: true });
+    return;
+  }
   if (msg.type === 'map_assign') {
-    if (low(CLOUD.currentUser) === low(msg.user)) { fadeWorld(); requestReload(); }
+    const eff = effectiveActorLow();
+    if (eff && eff === low(msg.user)) { fadeWorld(); requestReload(); }
     else if (canControl() && M.index) { M.index.playerMaps[low(msg.user)] = msg.mapId; syncInactive(); fillDeck(); fillSide(); }
     return;
   }
@@ -12049,6 +12245,18 @@ function bind() {
     if (gesture?.type === 'drag') finishPointer({ pointerId: gesture.pointerId, type: 'pointercancel', altKey: false });
   });
   window.addEventListener('resize', () => { if (M.deckOpen) applyDeckHeight(); });
+  document.addEventListener('fullscreenchange', () => {
+    if (M.optsOpen && $('mapSide')) {
+      $('mapSide').dataset.sig = '';
+      fillSide();
+    }
+  });
+  if (!localMapBc && typeof BroadcastChannel === 'function') {
+    try {
+      localMapBc = new BroadcastChannel('scherbensturm_map_local_v1');
+      localMapBc.onmessage = (ev) => { if (ev?.data) onLive(ev.data); };
+    } catch (e) { localMapBc = null; }
+  }
   offLive = onLiveMapEvent(onLive);
   armMapTimers();
 }
@@ -12153,7 +12361,16 @@ function ensureCss() {
   document.body.classList.add('map-mode');
   setPageFavicon('map');
   const editor = params.get('editor') === '1' || params.get('offline') === '1';
-  syncBetaDocumentTitle(editor ? 'Karten-Editor – Scherbensturm' : 'Karte – Scherbensturm');
+  const rawPv = !editor ? String(params.get('playerView') || '').trim() : '';
+  if (rawPv && rawPv !== '0' && rawPv.toLowerCase() !== 'false') {
+    M.playerView = true;
+    M.playerViewTarget = (rawPv === '1' || rawPv.toLowerCase() === 'all' || rawPv === '__all__' || rawPv.toLowerCase() === 'true') ? '__all__' : low(rawPv);
+    M.charsOpen = false;
+  } else {
+    M.playerView = false;
+    M.playerViewTarget = '__all__';
+  }
+  syncBetaDocumentTitle(editor ? 'Karten-Editor – Scherbensturm' : (M.playerView ? 'Spieleransicht – Karte – Scherbensturm' : 'Karte – Scherbensturm'));
   mount = document.createElement('div');
   mount.id = 'mapApp';
   mount.className = editor ? 'map-app map-editor' : 'map-app';
@@ -12167,6 +12384,7 @@ function ensureCss() {
       bind();
       loadMapPrefs();
       await reload({ fitCam: true });
+      syncMapDocTitle();
       return;
     }
     if (!CLOUD.currentUser && !CLOUD.isAdmin) {
@@ -12212,6 +12430,11 @@ function ensureCss() {
     refreshIconsBg();
     refreshLobbyBg();
     await reload({ fitCam: true });
+    if (M.playerView && !isRealController()) {
+      M.playerView = false;
+      M.playerViewTarget = '__all__';
+    }
+    syncMapDocTitle();
     if (!M.live) return;
     initMapRtc({
       tabId: LIVE_TAB_ID,

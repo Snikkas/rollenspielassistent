@@ -464,6 +464,18 @@ html[data-theme="light"] .map-app:not([data-map-theme="dark"]) .map-fly-item.is-
  .map-scheme.on{outline:2px solid var(--acc)}
  .map-options h3{margin:10px 0 4px;padding-top:8px;border-top:1px solid var(--bdr);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
  .map-options h3:first-child{margin-top:0;padding-top:0;border-top:none}
+ .map-pv-box{display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:12px;border:1px solid var(--map-bdr,var(--bdr));background:var(--map-pop-surf,color-mix(in srgb,var(--surf2) 86%,var(--bg)));min-width:0}
+ .map-pv-box.is-active{border-color:color-mix(in srgb,var(--st-info,#38bdf8) 65%,var(--map-bdr,var(--bdr)));background:color-mix(in srgb,var(--st-info,#38bdf8) 10%,var(--map-pop-surf,var(--surf2)))}
+ .map-pv-head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+ .map-pv-head h3{margin:0;padding:0;border-top:none}
+ .map-pv-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;background:color-mix(in srgb,var(--st-info,#38bdf8) 20%,transparent);color:var(--st-info,#38bdf8);border:1px solid color-mix(in srgb,var(--st-info,#38bdf8) 55%,transparent);white-space:nowrap}
+ .map-pv-pick{display:flex;flex-direction:column;gap:4px;min-width:0}
+ .map-pv-pick select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;font-size:16px}
+ .map-pv-actions{display:flex;flex-direction:column;gap:6px;min-width:0}
+ .map-pv-actions .btn{width:100%;justify-content:center;gap:6px;box-sizing:border-box}
+ .map-tab-dot.is-pv{background:var(--st-info,#38bdf8);box-shadow:0 0 6px color-mix(in srgb,var(--st-info,#38bdf8) 85%,transparent)}
+ .map-chat-readonly{padding:8px 10px;border-radius:10px;border:1px dashed var(--map-bdr,var(--bdr));background:var(--map-pop-surf,var(--surf2));text-align:center}
+ .map-chat-readonly .map-note{margin:0}
  .map-sec-pen{width:32px;min-width:32px;height:32px;padding:0;flex:none;justify-content:center}
  .map-sec-pen .map-ico{width:16px;height:16px}
  .map-now{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
