@@ -1140,19 +1140,25 @@ export function setAllTabWidgetsMode(tabId, mode) {
   const lay = getTabLayout(tabId, S);
   lay.items.forEach(it => { it.mode = next; });
   if (tabId === 'powers') {
-    setPwMode(next);
+    setPwMode(next, { skipRender: true });
   }
   save();
   hooks.renderMain?.();
-  toast(next === 'view' ? '👁️ Alle Fenster in diesem Tab auf Kompakt/Ansicht umgestellt' : '✏️ Alle Fenster in diesem Tab auf Bearbeitung/Komplex umgestellt');
+  const msg = tabId === 'powers'
+    ? (next === 'view' ? '👁️ Alle Kräfte & Augmente auf Ansicht umgestellt' : '✏️ Alle Kräfte & Augmente auf Bearbeiten umgestellt')
+    : (next === 'view' ? '👁️ Alle Fenster in diesem Tab auf Kompakt/Ansicht umgestellt' : '✏️ Alle Fenster in diesem Tab auf Bearbeitung/Komplex umgestellt');
+  toast(msg);
 }
 
 function syncPowersGlobalModeFromWidgets() {
   const lay = getTabLayout('powers', S);
-  const vis = lay.items.filter(x => x.visible);
-  if (!vis.length) return;
-  if (vis.every(x => x.mode === 'view')) setPwMode('view');
-  else if (vis.every(x => x.mode === 'edit')) setPwMode('edit');
+  const secs = Array.isArray(S?.powerSections) ? S.powerSections : [];
+  const hasUnsecPw = (S?.powers || []).some(p => !p.sectionId || !secs.some(s => s && s.id === p.sectionId));
+  const vis = lay.items.filter(x => x.visible && (x.id !== 'pw_unsec' || hasUnsecPw));
+  const target = vis.length ? vis : lay.items.filter(x => x.visible);
+  if (!target.length) return;
+  if (target.every(x => x.mode === 'view')) setPwMode('view', { skipRender: true });
+  else if (target.every(x => x.mode === 'edit')) setPwMode('edit', { skipRender: true });
 }
 
 export function setWidgetSpan(tabId, widgetId, span) {
