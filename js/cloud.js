@@ -21,7 +21,7 @@ let pwLibFetchPromise=null;
 const LIVE_EVENT_TYPES=new Set([
   'campnote_live','clear_dice','duel_challenge','duel_response','duel_cancel',
   'combat_damage_offer','combat_damage_applied','status_offer','status_applied_sync','initiative_live','initiative_live_ping','initiative_char_sync',
-  'enemy_meta_live','sheet_trash_live','campaigns_live','map_op','map_active','map_assign','map_presence','map_watch','map_rtc','sheet_presence','resource_live',
+  'enemy_meta_live','sheet_trash_live','sheet_archive_live','char_lobby_live','campaigns_live','map_op','map_active','map_assign','map_presence','map_watch','map_rtc','sheet_presence','resource_live',
   'status_live','custom_icons_live','token_markers_live','sheet_room','sheet_locus'
 ]);
 const liveMapListeners=new Set();
@@ -393,6 +393,8 @@ export function syncSheetPresenceLifecycle(){
 }
 const TRASH_OVERRIDE_TTL_MS=25000;
 const recentTrashOverrides=new Map();
+const ARCHIVE_OVERRIDE_TTL_MS=20000;
+const recentArchiveOverrides=new Map();
 let lastSessionExpiredNotifyMs=0;
 let lastAuthRefreshMs=0;
 let sessionVerifyInFlight=null;
@@ -443,6 +445,25 @@ function recordTrashOverride(charId,status,item=null){
   const cid=String(charId||'').trim();
   if(!cid) return;
   recentTrashOverrides.set(cid,{status,item:item?clone(item):null,tsMs:Date.now()});
+}
+function pruneArchiveOverrides(){
+  const now=Date.now();
+  for(const [k,v] of recentArchiveOverrides.entries()){
+    if(!v||now-toInt(v.tsMs,0)>ARCHIVE_OVERRIDE_TTL_MS) recentArchiveOverrides.delete(k);
+  }
+}
+function recordArchiveOverride(charId,status,item=null){
+  const cid=String(charId||'').trim();
+  if(!cid) return;
+  recentArchiveOverrides.set(cid,{status,item:item?clone(item):null,tsMs:Date.now()});
+}
+function dropCharActiveOrderAndLobby(charId){
+  const cid=String(charId||'').trim();
+  if(!cid||!CLOUD.registry) return;
+  if(CLOUD.registry.charLobby) delete CLOUD.registry.charLobby[cid];
+  Object.values(CLOUD.registry.users||{}).forEach(rec=>{
+    if(rec&&Array.isArray(rec.charOrder)) rec.charOrder=rec.charOrder.filter(id=>id!==cid);
+  });
 }
 const STATUS_LIVE_OVERRIDE_TTL_MS=12000;
 const recentStatusOverrides=new Map();
@@ -531,8 +552,10 @@ function refreshUIAfterSheetListChange(){
   if(UI.inLobby||UI.inHome){
     hooks.renderHeader?.();
     hooks.renderMain?.();
+  }else if(UI.sheetLoaded){
+    hooks.renderHeader?.();
   }
-  if(UI.modal==='adminPanel') hooks.renderModal?.();
+  if(UI.modal==='adminPanel'||UI.modal==='userProfile') hooks.renderModal?.();
   if(D.open) hooks.renderDice?.();
   if(INI.open||UI.inLobby) hooks.updateInitiativeUI?.();
 }
@@ -1211,6 +1234,84 @@ export function handleIncomingDicePayload(rawObj,isRealtimePush=false){
       saveRegistryLocal();
       refreshUIAfterSheetListChange();
     }
+    return;
+  }
+  if(rawObj.type==='sheet_archive_live'){
+    if(rawObj.senderTabId===LIVE_TAB_ID) return;
+    const action=String(rawObj.action||'').trim();
+    const cid=String(rawObj.charId||'').trim();
+    const validCampIds=new Set(getCampaigns().map(c=>c.id));
+    if(action==='archived'&&cid){
+      const item=(rawObj.item&&typeof rawObj.item==='object')?rawObj.item:null;
+      recordArchiveOverride(cid,'archived',item);
+      removeLobbyListItem(cid);
+      CLOUD.trashedList=(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid);
+      if(CLOUD.isAdmin&&item){
+        CLOUD.archivedList=[clone(item),...(CLOUD.archivedList||[]).filter(a=>a&&a.id!==cid)];
+      }
+      if(CLOUD.registry.publicNotes) delete CLOUD.registry.publicNotes[cid];
+      if(CLOUD.registry.enemyMeta) delete CLOUD.registry.enemyMeta[cid];
+      if(CLOUD.registry.claims) delete CLOUD.registry.claims[cid];
+      if(CLOUD.registry.charCampaigns) delete CLOUD.registry.charCampaigns[cid];
+      dropCharActiveOrderAndLobby(cid);
+      if(D.dMode==='character'&&D.oppCharId===cid){
+        D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+      }
+      if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&S?.charId===cid){
+        if(CLOUD.isAdmin){
+          CLOUD.openSheetArchiveState={kind:'archived',at:String(item?.archivedAt||''),by:String(item?.archivedBy||'Admin')};
+        }else{
+          CLOUD.openSheetArchiveState=null;
+          CLOUD.viewingRemote=false;
+          CLOUD.remoteCharId='';
+          UI.sheetLoaded=false;
+          UI.inLobby=false;
+          UI.inHome=true;
+          toast('📦 Dieser Charakterbogen wurde vom Admin archiviert.');
+          try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
+        }
+      }
+      saveRegistryLocal();
+      refreshUIAfterSheetListChange();
+    }else if(action==='unarchived'&&cid){
+      const item=(rawObj.item&&typeof rawObj.item==='object')?rawObj.item:null;
+      recordArchiveOverride(cid,'unarchived',item);
+      if(Array.isArray(CLOUD.registry.deletedCharIds)){
+        CLOUD.registry.deletedCharIds=CLOUD.registry.deletedCharIds.filter(x=>x!==cid);
+      }
+      CLOUD.archivedList=(CLOUD.archivedList||[]).filter(a=>a&&a.id!==cid);
+      if(item){
+        const effCamp=validCampIds.has(item.campaignId)?item.campaignId:'default';
+        if(!CLOUD.registry.claims) CLOUD.registry.claims={};
+        if(item.owner) CLOUD.registry.claims[cid]=item.owner;
+        if(!CLOUD.registry.charCampaigns) CLOUD.registry.charCampaigns={};
+        CLOUD.registry.charCampaigns[cid]=effCamp;
+        if(item.sheetType==='enemy'){
+          if(!CLOUD.registry.enemyMeta) CLOUD.registry.enemyMeta={};
+          CLOUD.registry.enemyMeta[cid]=normalizeEnemyMeta(item.enemyMeta||{},validCampIds);
+        }else{
+          if(!CLOUD.registry.charLobby||typeof CLOUD.registry.charLobby!=='object') CLOUD.registry.charLobby={};
+          CLOUD.registry.charLobby[cid]=rawObj.lobbyVisible!==false;
+        }
+        upsertLobbyListItem(item);
+      }
+      if(UI.sheetLoaded&&S?.charId===cid){
+        CLOUD.openSheetArchiveState=null;
+      }
+      saveRegistryLocal();
+      refreshUIAfterSheetListChange();
+      if(!item) fetchLobbyList(true);
+    }
+    return;
+  }
+  if(rawObj.type==='char_lobby_live'){
+    if(rawObj.senderTabId===LIVE_TAB_ID) return;
+    const cid=String(rawObj.charId||'').trim();
+    if(!cid) return;
+    if(!CLOUD.registry.charLobby||typeof CLOUD.registry.charLobby!=='object') CLOUD.registry.charLobby={};
+    CLOUD.registry.charLobby[cid]=Boolean(rawObj.visible);
+    saveRegistryLocal();
+    refreshUIAfterSheetListChange();
     return;
   }
   if(rawObj.type==='campaigns_live'){
@@ -1937,18 +2038,26 @@ async function syncCloudRegistryImpl(push=false,opts={}){
         const srcDelIds=localSnap?(localSnap.deletedCharIds||[]):(Array.isArray(CLOUD.registry.deletedCharIds)?CLOUD.registry.deletedCharIds:[]);
         const remDelIds=Array.isArray(rem.registry.deletedCharIds)?rem.registry.deletedCharIds:null;
         pruneTrashOverrides();
+        pruneArchiveOverrides();
         const mergedDeletedCharIds=(push
           ?(!hadLoadedRegistry&&remDelIds!==null
             ?[...new Set([...remDelIds,...srcDelIds].map(x=>String(x||'').trim()).filter(Boolean))]
             :[...new Set(srcDelIds.map(x=>String(x||'').trim()).filter(Boolean))])
           :[...new Set((remDelIds!==null?remDelIds:srcDelIds).map(x=>String(x||'').trim()).filter(Boolean))]
-        ).filter(did=>recentTrashOverrides.get(did)?.status!=='restored');
+        ).filter(did=>recentTrashOverrides.get(did)?.status!=='restored'&&recentArchiveOverrides.get(did)?.status!=='unarchived');
         const delSet=new Set(mergedDeletedCharIds);
+        const hiddenActiveIds=new Set();
+        for(const [ovId,ov] of recentTrashOverrides.entries()){
+          if(ov?.status==='trashed') hiddenActiveIds.add(ovId);
+        }
+        for(const [ovId,ov] of recentArchiveOverrides.entries()){
+          if(ov?.status==='archived') hiddenActiveIds.add(ovId);
+        }
         const remEnemyMeta=(rem.registry.enemyMeta&&typeof rem.registry.enemyMeta==='object')?rem.registry.enemyMeta:{};
         const locEnemyMeta=localSnap?(localSnap.enemyMeta||{}):(CLOUD.registry.enemyMeta||{});
         const mergedEnemyMeta={};
         new Set([...Object.keys(remEnemyMeta),...Object.keys(locEnemyMeta)]).forEach(cid=>{
-          if(!cid||delSet.has(cid)) return;
+          if(!cid||delSet.has(cid)||hiddenActiveIds.has(cid)) return;
           const rEm=remEnemyMeta[cid], lEm=locEnemyMeta[cid];
           if(rEm&&!lEm){
             mergedEnemyMeta[cid]=normalizeEnemyMeta(rEm,validCampIds);
@@ -1961,6 +2070,12 @@ async function syncCloudRegistryImpl(push=false,opts={}){
           }
         });
         delSet.forEach(did=>{delete mergedPublicNotes[did];delete mergedEnemyMeta[did];});
+        hiddenActiveIds.forEach(hid=>{
+          delete mergedClaims[hid];
+          delete mergedCharCampaigns[hid];
+          delete mergedPublicNotes[hid];
+          delete mergedEnemyMeta[hid];
+        });
         Object.keys(mergedPublicNotes).forEach(cid=>{
           if(mergedEnemyMeta[cid]){delete mergedPublicNotes[cid];return;}
           if(mergedCharCampaigns[cid]) mergedPublicNotes[cid].campaignId=mergedCharCampaigns[cid];
@@ -2020,6 +2135,7 @@ async function syncCloudRegistryImpl(push=false,opts={}){
           }
         });
         const accountMeta=mergeAccountRegistry(rem.registry, localSnap||CLOUD.registry, push, delSet);
+        hiddenActiveIds.forEach(hid=>{delete accountMeta.charLobby[hid];});
         CLOUD.registry={
           users:mergedUsers,
           claims:mergedClaims,
@@ -2706,7 +2822,7 @@ export async function exportCloudCharacterJson(charId){
   }
   if(exportingCharIds.has(targetId)) return false;
   exportingCharIds.add(targetId);
-  const listEntry=(CLOUD.list||[]).find(x=>x&&x.id===targetId)||null;
+  const listEntry=(CLOUD.list||[]).find(x=>x&&x.id===targetId)||(CLOUD.archivedList||[]).find(x=>x&&x.id===targetId)||(CLOUD.trashedList||[]).find(x=>x&&x.id===targetId)||null;
   let slowTimer=null;
   try{
     let srcData=null;
@@ -2743,6 +2859,11 @@ export async function exportCloudCharacterJson(charId){
     delete exportObj._trashedAt;
     delete exportObj._trashedAtMs;
     delete exportObj._trashedBy;
+    delete exportObj._archived;
+    delete exportObj._archivedAt;
+    delete exportObj._archivedAtMs;
+    delete exportObj._archivedBy;
+    delete exportObj._archivedPrevLobby;
     const filename=buildCharacterExportFilename(exportObj,listEntry);
     const blob=new Blob([JSON.stringify(exportObj,null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob);
@@ -2837,6 +2958,7 @@ async function fetchLobbyListJob(silent=false){
     if(!CLOUD.registry.enemyMeta||typeof CLOUD.registry.enemyMeta!=='object') CLOUD.registry.enemyMeta={};
     if(!Array.isArray(CLOUD.registry.deletedCharIds)) CLOUD.registry.deletedCharIds=[];
     pruneTrashOverrides();
+    pruneArchiveOverrides();
     pruneStatusOverrides();
     const delSet=new Set(CLOUD.registry.deletedCharIds);
     const rawItems=(Array.isArray(data)?data:[]).filter(ch=>ch&&ch.id!==REGISTRY_ID&&ch.name!=='__REGISTRY__'&&ch.id!==LIBRARY_ID&&ch.name!=='__POWER_LIBRARY__'&&ch.id!==PATCHNOTES_ID&&ch.name!=='__PATCHNOTES__'&&ch.id!==FEEDBACK_ID&&ch.name!=='__FEEDBACK__'&&ch.id!==ICON_STORE_ID&&ch.name!=='__CUSTOM_ICONS__'&&!delSet.has(ch.id));
@@ -2845,9 +2967,18 @@ async function fetchLobbyListJob(silent=false){
       if(ov.status==='trashed'&&!serverIds.has(ovId)) recentTrashOverrides.delete(ovId);
       else if(ov.status==='restored'&&serverIds.has(ovId)) recentTrashOverrides.delete(ovId);
     }
-    const filteredItems=rawItems.filter(ch=>recentTrashOverrides.get(ch.id)?.status!=='trashed');
+    for(const [ovId,ov] of recentArchiveOverrides.entries()){
+      if(ov.status==='archived'&&!serverIds.has(ovId)) recentArchiveOverrides.delete(ovId);
+      else if(ov.status==='unarchived'&&serverIds.has(ovId)) recentArchiveOverrides.delete(ovId);
+    }
+    const filteredItems=rawItems.filter(ch=>recentTrashOverrides.get(ch.id)?.status!=='trashed'&&recentArchiveOverrides.get(ch.id)?.status!=='archived');
     for(const [ovId,ov] of recentTrashOverrides.entries()){
       if(ov.status==='restored'&&ov.item&&!filteredItems.some(ch=>ch.id===ovId)){
+        filteredItems.push(clone(ov.item));
+      }
+    }
+    for(const [ovId,ov] of recentArchiveOverrides.entries()){
+      if(ov.status==='unarchived'&&ov.item&&!filteredItems.some(ch=>ch.id===ovId)){
         filteredItems.push(clone(ov.item));
       }
     }
@@ -3647,11 +3778,18 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
         return false;
       }
     }
+    const isTrashedDoc=Boolean(data._trashed===true);
+    const isArchivedDoc=Boolean(!isTrashedDoc&&data._archived===true);
+    if(isTrashedDoc){
+      asViewOnly=true;
+    }
     const owner=getCharOwner(targetId)||String(data.owner||data._summary?.owner||'').trim();
     const charCampId=getCharCampaignId(targetId);
     const isCampGM=charCampId&&charCampId!=='default'&&canManageCampaign(charCampId,CLOUD.currentUser);
     const isOwner=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
-    const allowedToEdit=isEnemy?canManageEnemySheet({...data,id:targetId,charId:targetId}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser));
+    const allowedToEdit=isTrashedDoc
+      ?false
+      :(isArchivedDoc?Boolean(CLOUD.isAdmin):(isEnemy?canManageEnemySheet({...data,id:targetId,charId:targetId}):Boolean(CLOUD.isAdmin||isOwner||isCampGM||(!owner&&CLOUD.currentUser))));
     if(!asViewOnly&&!allowedToEdit){
       asViewOnly=true;
     }
@@ -3664,9 +3802,16 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
       inHome:Boolean(UI.inHome),
       sheetLoaded:Boolean(UI.sheetLoaded),
       viewingRemote:Boolean(CLOUD.viewingRemote),
-      remoteCharId:String(CLOUD.remoteCharId||'')
+      remoteCharId:String(CLOUD.remoteCharId||''),
+      openSheetArchiveState:CLOUD.openSheetArchiveState?clone(CLOUD.openSheetArchiveState):null
     };
+    const nextArchiveState=isTrashedDoc
+      ?{kind:'trashed',at:String(data._trashedAt||''),by:String(data._trashedBy||'')}
+      :(isArchivedDoc
+        ?{kind:'archived',at:String(data._archivedAt||''),by:String(data._archivedBy||'')}
+        :null);
     try{
+      CLOUD.openSheetArchiveState=nextArchiveState;
       if(asViewOnly){
         CLOUD.viewingRemote=true; CLOUD.remoteCharId=targetId; UI.layoutEditMode=false;
         mergeLoaded(data);
@@ -3677,7 +3822,11 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
         UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
         noteOpenSheetLiveRev(S.charId,loadedRev);
         hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
-        toast(`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`);
+        toast(isTrashedDoc
+          ?`🗑️ Papierkorb-Vorschau: „${S.profile.name||'Charakter'}“ (schreibgeschützt)`
+          :(isArchivedDoc
+            ?`📦 Archivierter Bogen (Ansicht): „${S.profile.name||'Charakter'}“ geladen`
+            :`👁️ 👄 👁️ Ansichtsmodus: „${S.profile.name||'Charakter'}“ geladen`));
       }else{
         CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
         mergeLoaded(data);
@@ -3691,7 +3840,9 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
         UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
         noteOpenSheetLiveRev(S.charId,loadedRev);
         hooks.exitLobbyNeutralDice?.(); hooks.renderAll?.(false);
-        toast(`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
+        toast(isArchivedDoc
+          ?`📦 Archivierter Bogen „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen (nur Admin)!`
+          :`✏️ „${S.profile.name||(isEnemy?'NPC':'Charakter')}“ zum Bearbeiten geladen!`);
       }
       return true;
     }catch(renderErr){
@@ -3713,6 +3864,7 @@ export async function loadCloudCharacter(id,asViewOnly=true,autoFallbackView=fal
           UI.sheetLoaded=prevView.sheetLoaded;
           CLOUD.viewingRemote=prevView.viewingRemote;
           CLOUD.remoteCharId=prevView.remoteCharId;
+          CLOUD.openSheetArchiveState=prevView.openSheetArchiveState;
           try{hooks.renderHeader?.();}catch(_){}
           try{hooks.renderMain?.();}catch(_){}
         }
@@ -4433,13 +4585,55 @@ export async function importMultipleUserCharacters(items,opts={}){
   }
   return {ok:importedIds.length>0&&failed.length===0,importedIds,failed};
 }
+export function publishCharLobbyChange(charId,visible){
+  const cid=String(charId||'').trim();
+  if(!cid) return;
+  sendLiveBroadcast({
+    type:'char_lobby_live',
+    charId:cid,
+    visible:Boolean(visible),
+    senderTabId:LIVE_TAB_ID,
+    tsMs:Date.now()
+  });
+}
 export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
+  const archEntry=(CLOUD.archivedList||[]).find(x=>x&&x.id===id)||null;
+  if(archEntry){
+    try{
+      const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
+      const res=await cloudFetch(url,{headers:getSheetAuthHeaders(),cache:'no-store'});
+      if(res.ok){
+        const data=await res.json();
+        if(data&&!data.error){
+          mutatorFn(data);
+          if(data._summary&&typeof data._summary==='object'){
+            data._summary.owner=String(data.owner??data._summary.owner??'');
+            data._summary.campaignId=String(data.campaignId||data._summary.campaignId||'default');
+          }
+          const saveRes=await cloudFetch(getCloudEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+          if(!saveRes.ok){
+            const errOut=await saveRes.json().catch(()=>({}));
+            toast(`⚠️ ${errOut?.error||'Änderung am archivierten Bogen fehlgeschlagen.'}`);
+            return;
+          }
+          archEntry.owner=String(data.owner??archEntry.owner??'');
+          archEntry.campaignId=String(data.campaignId||archEntry.campaignId||'default');
+        }
+      }
+      refreshUIAfterSheetListChange();
+      if(successMsg) toast(successMsg);
+    }catch(err){
+      toast('⚠️ Änderung am archivierten Bogen fehlgeschlagen.');
+    }
+    return;
+  }
   if(!CLOUD.registry.publicNotes||typeof CLOUD.registry.publicNotes!=='object') CLOUD.registry.publicNotes={};
   if(CLOUD.registry.publicNotes[id]){
     upsertPublicNoteEntry(id,{campaignId:getCharCampaignId(id),owner:getCharOwner(id)});
   }
   saveRegistryLocal();
   if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
+  if(UI.modal==='adminPanel'||UI.modal==='userProfile') hooks.renderModal?.();
   try{
     const url=`${getCloudEndpoint()}?id=${encodeURIComponent(id)}`;
     const res=await cloudFetch(url,{headers:getSheetAuthHeaders()});
@@ -4475,12 +4669,179 @@ export async function updateCloudCharacterMeta(id,mutatorFn,successMsg){
     }
     await syncCloudRegistry(true);
     await fetchLobbyList(true);
-    if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
+    refreshUIAfterSheetListChange();
     if(successMsg) toast(successMsg);
   }catch(err){
     await syncCloudRegistry(true);
-    if(UI.inLobby){hooks.renderHeader?.();hooks.renderMain?.();}
+    refreshUIAfterSheetListChange();
     if(successMsg) toast(successMsg);
+  }
+}
+export async function fetchArchivedCharacters(silent=false){
+  if(!CLOUD.isAdmin){
+    CLOUD.archivedList=[];
+    CLOUD.archivedError='';
+    return [];
+  }
+  CLOUD.archivedLoading=true;
+  CLOUD.archivedError='';
+  if(!silent && (UI.modal==='adminPanel'||UI.modal==='userProfile')) hooks.renderModal?.();
+  try{
+    const res=await fetchJsonNoStore(getCloudEndpoint(),{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ action:'listArchived' })
+    });
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data=await res.json();
+    pruneArchiveOverrides();
+    pruneTrashOverrides();
+    let list=Array.isArray(data)?data.filter(Boolean):[];
+    list=list.filter(a=>recentArchiveOverrides.get(a.id)?.status!=='unarchived'&&recentTrashOverrides.get(a.id)?.status!=='trashed');
+    for(const [ovId,ov] of recentArchiveOverrides.entries()){
+      if(ov.status==='archived'&&ov.item&&!list.some(a=>a.id===ovId)&&recentTrashOverrides.get(ovId)?.status!=='trashed'){
+        list.unshift(clone(ov.item));
+      }
+    }
+    CLOUD.archivedList=list;
+    return CLOUD.archivedList;
+  }catch(err){
+    CLOUD.archivedError='Charakter-Archiv konnte nicht vom Server geladen werden.';
+    if(!silent) toast('⚠️ Charakter-Archiv konnte nicht geladen werden.');
+    return CLOUD.archivedList||[];
+  }finally{
+    CLOUD.archivedLoading=false;
+    if(UI.modal==='adminPanel'||UI.modal==='userProfile') hooks.renderModal?.();
+  }
+}
+export async function archiveCloudCharacter(id){
+  if(!CLOUD.isAdmin){
+    toast('🔒 Nur der Admin kann Charakterbögen archivieren.');
+    return false;
+  }
+  const cid=String(id||'').trim();
+  if(!cid) return false;
+  try{
+    const isEnemy=isEnemySheet(cid);
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({ action:'archiveSheet', charId:cid })
+    });
+    const out=await res.json().catch(()=>({}));
+    if(!res.ok){
+      toast(`⚠️ ${out?.error||'Archivierung fehlgeschlagen.'}`);
+      return false;
+    }
+    const item=out?.item||null;
+    recordArchiveOverride(cid,'archived',item);
+    recentTrashOverrides.delete(cid);
+    if(!isEnemy) archiveCharPublicNotesToCampaign(cid);
+    if(CLOUD.registry.publicNotes) delete CLOUD.registry.publicNotes[cid];
+    if(CLOUD.registry.enemyMeta) delete CLOUD.registry.enemyMeta[cid];
+    if(CLOUD.registry.claims) delete CLOUD.registry.claims[cid];
+    if(CLOUD.registry.charCampaigns) delete CLOUD.registry.charCampaigns[cid];
+    dropCharActiveOrderAndLobby(cid);
+    removeLobbyListItem(cid);
+    CLOUD.trashedList=(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid);
+    if(item){
+      CLOUD.archivedList=[clone(item),...(CLOUD.archivedList||[]).filter(a=>a&&a.id!==cid)];
+    }
+    if(D.dMode==='character'&&D.oppCharId===cid){
+      D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
+    }
+    if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&S?.charId===cid){
+      CLOUD.openSheetArchiveState={kind:'archived',at:String(item?.archivedAt||''),by:String(item?.archivedBy||CLOUD.currentUser||'Admin')};
+    }
+    if(CLOUD.confirmAdminTrashCharId===cid) CLOUD.confirmAdminTrashCharId=null;
+    if(CLOUD.confirmPermDelTrashId===cid) CLOUD.confirmPermDelTrashId=null;
+    saveRegistryLocal();
+    refreshUIAfterSheetListChange();
+    sendLiveBroadcast({
+      type:'sheet_archive_live',
+      action:'archived',
+      charId:cid,
+      item,
+      senderTabId:LIVE_TAB_ID,
+      tsMs:Date.now()
+    });
+    toast(`📦 „${item?.name||'Charakterbogen'}“ wurde ins Charakter-Archiv verschoben (für Spieler ausgeblendet).`);
+    await syncCloudRegistry(true);
+    await fetchLobbyList(true);
+    refreshUIAfterSheetListChange();
+    return true;
+  }catch(err){
+    toast('⚠️ Archivierung fehlgeschlagen.');
+    return false;
+  }
+}
+export async function unarchiveCloudCharacter(id,{toHome=false}={}){
+  if(!CLOUD.isAdmin){
+    toast('🔒 Nur der Admin kann Charakterbögen aus dem Archiv wiederherstellen.');
+    return false;
+  }
+  const cid=String(id||'').trim();
+  if(!cid) return false;
+  try{
+    const res=await cloudFetch(getCloudEndpoint(),{
+      method:'POST',
+      cache:'no-store',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({ action:'unarchiveSheet', charId:cid, toHome:Boolean(toHome) })
+    });
+    const out=await res.json().catch(()=>({}));
+    if(!res.ok){
+      toast(`⚠️ ${out?.error||'Wiederherstellung aus dem Archiv fehlgeschlagen.'}`);
+      return false;
+    }
+    const item=out?.item||null;
+    const lobbyVisible=toHome?false:(out?.lobbyVisible!==false);
+    recordArchiveOverride(cid,'unarchived',item);
+    if(Array.isArray(CLOUD.registry.deletedCharIds)){
+      CLOUD.registry.deletedCharIds=CLOUD.registry.deletedCharIds.filter(x=>x!==cid);
+    }
+    if(item){
+      const validCampIds=new Set(getCampaigns().map(c=>c.id));
+      const effCamp=validCampIds.has(item.campaignId)?item.campaignId:'default';
+      if(!CLOUD.registry.claims) CLOUD.registry.claims={};
+      if(item.owner) CLOUD.registry.claims[cid]=item.owner;
+      if(!CLOUD.registry.charCampaigns) CLOUD.registry.charCampaigns={};
+      CLOUD.registry.charCampaigns[cid]=effCamp;
+      if(item.sheetType==='enemy'){
+        if(!CLOUD.registry.enemyMeta) CLOUD.registry.enemyMeta={};
+        CLOUD.registry.enemyMeta[cid]=normalizeEnemyMeta(item.enemyMeta||{},validCampIds);
+      }else{
+        if(!CLOUD.registry.charLobby||typeof CLOUD.registry.charLobby!=='object') CLOUD.registry.charLobby={};
+        CLOUD.registry.charLobby[cid]=lobbyVisible;
+      }
+      upsertLobbyListItem(item);
+    }
+    CLOUD.archivedList=(CLOUD.archivedList||[]).filter(a=>a&&a.id!==cid);
+    if(CLOUD.confirmAdminTrashCharId===cid) CLOUD.confirmAdminTrashCharId=null;
+    if(UI.sheetLoaded&&S?.charId===cid){
+      CLOUD.openSheetArchiveState=null;
+    }
+    saveRegistryLocal();
+    refreshUIAfterSheetListChange();
+    sendLiveBroadcast({
+      type:'sheet_archive_live',
+      action:'unarchived',
+      charId:cid,
+      lobbyVisible,
+      item,
+      senderTabId:LIVE_TAB_ID,
+      tsMs:Date.now()
+    });
+    const destLabel=item?.sheetType==='enemy'?'NSC-Verwaltung':(toHome?'privat auf Startseite':(lobbyVisible?'Lobby':'Startseite'));
+    toast(`↩️ „${item?.name||'Charakterbogen'}“ wurde aus dem Archiv wiederhergestellt (${destLabel}).`);
+    await syncCloudRegistry(true);
+    await fetchLobbyList(true);
+    refreshUIAfterSheetListChange();
+    return true;
+  }catch(err){
+    toast('⚠️ Wiederherstellung aus dem Archiv fehlgeschlagen.');
+    return false;
   }
 }
 export async function fetchTrashedCharacters(silent=false){
@@ -4491,7 +4852,7 @@ export async function fetchTrashedCharacters(silent=false){
   }
   CLOUD.trashedLoading=true;
   CLOUD.trashedError='';
-  if(!silent && UI.modal==='adminPanel') hooks.renderModal?.();
+  if(!silent && (UI.modal==='adminPanel'||UI.modal==='userProfile')) hooks.renderModal?.();
   try{
     const res=await fetchJsonNoStore(getCloudEndpoint(),{
       method:'POST',
@@ -4516,18 +4877,19 @@ export async function fetchTrashedCharacters(silent=false){
     return CLOUD.trashedList||[];
   }finally{
     CLOUD.trashedLoading=false;
-    if(UI.modal==='adminPanel') hooks.renderModal?.();
+    if(UI.modal==='adminPanel'||UI.modal==='userProfile') hooks.renderModal?.();
   }
 }
 export async function deleteCloudCharacter(id){
   try{
     const cid=String(id||'').trim();
     if(!cid) return;
-    const isEnemy=isEnemySheet(cid);
-    const owner=getCharOwner(cid);
-    const allowed=canManageChar(cid);
-    if((owner||isEnemy)&&!allowed){
-      toast(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses NPCs/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`);
+    const archItem=(CLOUD.archivedList||[]).find(a=>a&&a.id===cid)||null;
+    const isEnemy=Boolean(archItem?archItem.sheetType==='enemy':isEnemySheet(cid));
+    const owner=archItem?String(archItem.owner||'').trim():getCharOwner(cid);
+    const allowed=archItem?Boolean(CLOUD.isAdmin):canManageChar(cid);
+    if((owner||isEnemy||archItem)&&!allowed){
+      toast(archItem?'🔒 Nur der Admin kann archivierte Bögen in den Papierkorb verschieben.':(isEnemy?'🔒 Keine Berechtigung zum Löschen dieses NPCs/dieser Vorlage.':`🔒 Nur „${owner}“, der Kampagnen-Spielleiter oder der Admin kann diesen Charakter löschen.`));
       return;
     }
     const res=await cloudFetch(getCloudEndpoint(),{
@@ -4544,6 +4906,7 @@ export async function deleteCloudCharacter(id){
       toast(`⚠️ ${out?.error||'Verschieben in den Papierkorb fehlgeschlagen.'}`);
       return;
     }
+    recentArchiveOverrides.delete(cid);
     recordTrashOverride(cid,'trashed',out?.item||null);
     if(!isEnemy) archiveCharPublicNotesToCampaign(cid);
     if(CLOUD.registry.publicNotes) delete CLOUD.registry.publicNotes[cid];
@@ -4552,13 +4915,20 @@ export async function deleteCloudCharacter(id){
     dropCharAccountMeta(cid);
     if(CLOUD.registry.charCampaigns) delete CLOUD.registry.charCampaigns[cid];
     removeLobbyListItem(cid);
+    CLOUD.archivedList=(CLOUD.archivedList||[]).filter(a=>a&&a.id!==cid);
     if(out?.item){
       CLOUD.trashedList=[clone(out.item),...(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid)];
+    }
+    if(UI.sheetLoaded&&!UI.inLobby&&!UI.inHome&&S?.charId===cid){
+      CLOUD.openSheetArchiveState={kind:'trashed',at:String(out?.item?.trashedAt||''),by:String(out?.item?.trashedBy||'')};
+      CLOUD.viewingRemote=true;
+      CLOUD.remoteCharId=cid;
     }
     if(D.dMode==='character'&&D.oppCharId===cid){
       D.oppCharId=''; D.oppWeaponId=''; D.oppSkillId=''; D.oppSitActive={};
     }
     CLOUD.confirmDelCloudId=null;
+    CLOUD.confirmAdminTrashCharId=null;
     saveRegistryLocal();
     refreshUIAfterSheetListChange();
     sendLiveBroadcast({
@@ -4619,6 +4989,9 @@ export async function restoreTrashedCharacter(id){
     }
     CLOUD.trashedList=(CLOUD.trashedList||[]).filter(t=>t&&t.id!==cid);
     if(CLOUD.confirmPermDelTrashId===cid) CLOUD.confirmPermDelTrashId=null;
+    if(UI.sheetLoaded&&S?.charId===cid){
+      CLOUD.openSheetArchiveState=null;
+    }
     saveRegistryLocal();
     refreshUIAfterSheetListChange();
     sendLiveBroadcast({
