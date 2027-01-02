@@ -5,9 +5,9 @@ import { icon } from './icons.js';
 import {
   openCtxMenu, closeCtxMenu, getCampaigns, getActiveCampaigns, getArchivedCampaigns, setActiveCampaign, isUserInCampaign, isGlobalGM, isCampaignMainGM, canManageCampaign, getGmManageableCampaigns, canToggleEnemyStatus, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, isEnemyDiceVisibleInCampaign, getAccessibleCampaigns, getCreatableCampaigns, getUserAvatar, renderUserNamePill, getActiveLiveCampaignId, getCampaignFilteredDiceFeed, save, load, S, UI, CLOUD, getCharOwner, getCharCampaignId, canManageChar, NPC_STANCES, getNpcStanceMeta
 } from './state.js';
-import { isCharLobbyVisible, renderMfaLoginStepHtml, renderHomeHtml, renderNewCharModeTabsHtml, renderNewCharImportBodyHtml } from './account.js';
+import { isCharLobbyVisible, setCharLobbyVisibility, renderMfaLoginStepHtml, renderHomeHtml, renderNewCharModeTabsHtml, renderNewCharImportBodyHtml } from './account.js';
 import {
-  renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
+  renderLobbyLiveDiceHtml, getCampaignSharedPages, extractPublicPages, updateCloudCharacterMeta, archiveCloudCharacter, toggleEnemyActiveStatus, toggleEnemyCampaignAssignment, toggleEnemyDiceVisibility, toggleEnemyArchived, cloneEnemyToCampaign, getEnemyFoldersForScope, moveEnemyToFolder
 } from './cloud.js';
 import {
   renderRtfToolbarHtml
@@ -20,11 +20,18 @@ const ico = (name, cls = 'w-3.5 h-3.5') => icon(name, cls);
 
 export function setLobbyCharCampaign(cid,newCampId){
   const cleanCampId=String(newCampId||'default').trim()||'default';
-  const owner=getCharOwner(cid), isMyChar=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
-  if(!CLOUD.isAdmin&&!isMyChar&&!canManageCampaign(getCharCampaignId(cid))) return;
+  const archEntry=(CLOUD.archivedList||[]).find(x=>x&&x.id===cid)||null;
+  const owner=archEntry?String(archEntry.owner||'').trim():getCharOwner(cid), isMyChar=Boolean(owner&&CLOUD.currentUser&&owner.toLowerCase()===CLOUD.currentUser.toLowerCase());
+  if(!CLOUD.isAdmin&&(archEntry||(!isMyChar&&!canManageCampaign(getCharCampaignId(cid))))) return;
   const camps=CLOUD.isAdmin?getActiveCampaigns():getCreatableCampaigns(CLOUD.currentUser);
   const targetCamp=camps.find(c=>c.id===cleanCampId)||camps[0]||{id:'default',name:'Ohne Kampagne / Allgemein'};
   const effCampId=targetCamp.id;
+  if(archEntry){
+    archEntry.campaignId=effCampId;
+    const archName=archEntry.name||'Charakter';
+    updateCloudCharacterMeta(cid,d=>{d.campaignId=effCampId;if(d._summary)d._summary.campaignId=effCampId;},`„${archName}“ (Archiv) in „${targetCamp.name}“ verschoben.`);
+    return;
+  }
   if(!CLOUD.registry.charCampaigns||typeof CLOUD.registry.charCampaigns!=='object') CLOUD.registry.charCampaigns={};
   CLOUD.registry.charCampaigns[cid]=effCampId;
   const ch=CLOUD.list.find(x=>x.id===cid);
@@ -36,6 +43,12 @@ export function setLobbyCharCampaign(cid,newCampId){
 export function setLobbyCharOwner(cid,newOwnRaw){
   if(!CLOUD.isAdmin) return;
   const newOwn=String(newOwnRaw||'').trim();
+  const archEntry=(CLOUD.archivedList||[]).find(x=>x&&x.id===cid)||null;
+  if(archEntry){
+    archEntry.owner=newOwn;
+    updateCloudCharacterMeta(cid,d=>{d.owner=newOwn;if(d._summary)d._summary.owner=newOwn;},newOwn?`Besitzer (Archiv) auf „${newOwn}“ geändert`:'Archivierter Charakter auf „Frei“ gesetzt');
+    return;
+  }
   if(newOwn) CLOUD.registry.claims[cid]=newOwn;
   else CLOUD.registry.claims[cid]='';
   const ch=CLOUD.list.find(x=>x.id===cid);
@@ -44,9 +57,9 @@ export function setLobbyCharOwner(cid,newOwnRaw){
   updateCloudCharacterMeta(cid,d=>{d.owner=newOwn;if(d._summary)d._summary.owner=newOwn;},newOwn?`Besitzer auf „${newOwn}“ geändert`:'Charakter auf „Frei“ gesetzt');
 }
 export function openLobbyCharCampPicker(anchorEl,cid){
-  const ch=CLOUD.list.find(x=>x.id===cid);
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid)||(CLOUD.archivedList||[]).find(x=>x&&x.id===cid)||null;
   const charName=ch?.name||'Charakter';
-  const curCampId=getCharCampaignId(cid);
+  const curCampId=ch&&(CLOUD.archivedList||[]).some(a=>a&&a.id===cid)?String(ch.campaignId||'default'):getCharCampaignId(cid);
   const camps=CLOUD.isAdmin?getActiveCampaigns():getCreatableCampaigns(CLOUD.currentUser);
   const items=[
     {type:'label',label:`Kampagne für „${charName}“`},
@@ -62,9 +75,9 @@ export function openLobbyCharCampPicker(anchorEl,cid){
 }
 export function openLobbyCharOwnerPicker(anchorEl,cid){
   if(!CLOUD.isAdmin) return;
-  const ch=CLOUD.list.find(x=>x.id===cid);
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===cid)||(CLOUD.archivedList||[]).find(x=>x&&x.id===cid)||null;
   const charName=ch?.name||'Charakter';
-  const curOwner=getCharOwner(cid);
+  const curOwner=ch&&(CLOUD.archivedList||[]).some(a=>a&&a.id===cid)?String(ch.owner||'').trim():getCharOwner(cid);
   const regUsers=Object.keys(CLOUD.registry.users||{}).sort((a,b)=>a.localeCompare(b,'de'));
   const allCampaigns=getCampaigns();
   const knownUsers=sortAlpha([
@@ -129,6 +142,7 @@ export function openLobbyCharMenu(anchorEl,cid,forceOpen=false){
       onClick:()=>{openLobbyCharCampPicker(anchorEl,cid);}
     });
     if(CLOUD.isAdmin){
+      const lobbyVis=isCharLobbyVisible(cid);
       items.push({
         icon:ico('admin'),
         iconHtml:true,
@@ -136,6 +150,23 @@ export function openLobbyCharMenu(anchorEl,cid,forceOpen=false){
         badge:owner||'Frei',
         keepOpen:true,
         onClick:()=>{openLobbyCharOwnerPicker(anchorEl,cid);}
+      });
+      items.push({
+        icon:ico(lobbyVis?'home':'eye'),
+        iconHtml:true,
+        label:lobbyVis?'Zur Startseite schicken (Lobby aus)':'In Lobby freigeben (Lobby an)',
+        sub:lobbyVis
+          ?(owner?`Aus Lobby ausblenden – bleibt auf Startseite von „${owner}“`:'Aus der Lobby ausblenden (privat)')
+          :'Charakter wieder in der Lobby anzeigen',
+        badge:lobbyVis?'LOBBY AN':'PRIVAT',
+        onClick:()=>{setCharLobbyVisibility(cid,!lobbyVis);}
+      });
+      items.push({
+        icon:ico('archive'),
+        iconHtml:true,
+        label:'Ins Charakter-Archiv verschieben',
+        sub:'Für Spieler ausblenden – im Admin-Fenster einsehbar & wiederherstellbar',
+        onClick:()=>{archiveCloudCharacter(cid);}
       });
     }
     if(isCampGM||(CLOUD.isAdmin&&charCampId!=='default')){

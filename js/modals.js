@@ -15,7 +15,7 @@ import {
   formatPwUseCosts, getEffectivePoolCap, getReservedSrcList, calcActiveMods, buildPowerExportPack, getSuggestedAugmentsForPower, calcPwCost, calcProg, getPwSecOptionsFlat, cresName, getResLabel, getAttrTot, getLpMax, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresMax, getExtraSecMax, DEFAULT_SEC_FORMULAS, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, fmtSrcLines, findPwItem, findEqItem, renderDynamicRtfHtml
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, fetchTrashedCharacters, syncSheetPresenceLifecycle
+  updateLobbyLiveDiceDOM, syncCloudRegistry, getCloudSyncBadgeInfo, renderCloudSyncBadgeHtml, getAllLibraryPacks, getSortedPatchnoteEntries, getNewestPatchnoteId, isPatchnoteCollapsed, saveCustomIconsToServer, saveTokenMarkersToServer, getUserNotifications, renderNotifBellBtnHtml, renderNotifsModalHtml, refreshUserNotificationsBg, fetchTrashedCharacters, fetchArchivedCharacters, syncSheetPresenceLifecycle
 } from './cloud.js';
 import {
   renderDice
@@ -977,8 +977,18 @@ export function renderHeader(){
   const canEditCurrentSheet=canManageChar(S.charId);
   const canAdoptCurrentSheet=!sheetIsEnemy||canManageEnemySheet(S.charId);
   const isForeignPrivileged=!CLOUD.viewingRemote&&!sheetIsEnemy&&Boolean(sheetOwnerName)&&!isOwnSheet&&canEditCurrentSheet;
-  const viewBanner=CLOUD.viewingRemote?`<div class="st-view-banner px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-bold flex items-center gap-1.5 min-w-0 flex-1" data-tip="Fremder Charakterbogen im reinen Ansichtsmodus – alle Änderungen sind gesperrt (nur Besitzer, Kampagnen-SL oder Admin können bearbeiten)."><span class="shrink-0">${icon('lock','w-3.5 h-3.5')}</span><span class="truncate">Nur Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl}) · Schreibgeschützt</span>${sheetOwnerName?`<span class="hidden md:inline-flex st-chip !py-0 !px-1.5 text-[10px]">von ${esc(sheetOwnerName)}</span>`:''}</div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0">${canEditCurrentSheet?`<button type="button" data-action="cloud-edit-char" data-id="${esc(S.charId)}" data-tip="${CLOUD.isAdmin&&!isOwnSheet?'Fremden Bogen mit Admin-Rechten bearbeiten':(!isOwnSheet?'Fremden Bogen als Spielleitung bearbeiten':'Eigenen Charakterbogen zum Bearbeiten öffnen')}" class="btn btn-pri py-1 px-2 text-xs">${icon('edit','w-3.5 h-3.5')}<span>Bearbeiten</span>${!isOwnSheet?`<span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'} !py-0 !px-1.5 !text-[9px]">${CLOUD.isAdmin?'Admin':'SL'}</span>`:''}</button>`:''}<button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button>${canAdoptCurrentSheet?`<button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button>`:''}<a href="?lobby=1" data-action="cloud-exit-view" data-tip="Zurück zur Lobby" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
-  const privEditBanner=isForeignPrivileged?`<div class="st-priv-banner${CLOUD.isAdmin?'':' is-gm'} px-2.5 sm:px-5 lg:px-8 py-1 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0" data-tip="Du bearbeitest diesen fremden Charakterbogen mit ${CLOUD.isAdmin?'Admin':'Spielleiter'}-Rechten."><span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'}">${icon(CLOUD.isAdmin?'crown':'shield','w-3 h-3')}<span>${CLOUD.isAdmin?'Admin-Bearbeitung':'Spielleiter-Bearbeitung'}</span></span><span class="truncate">Bogen von <strong>${esc(sheetOwnerName)}</strong></span></div><button type="button" data-action="cloud-view-char" data-id="${esc(S.charId)}" data-tip="In den schreibgeschützten Ansichtsmodus wechseln" class="btn btn-ghost !py-0.5 !px-2 text-[11px]">${icon('eye','w-3 h-3')}<span>Zur Ansicht</span></button></div></div>`:'';
+  const openArchState=CLOUD.isAdmin&&CLOUD.openSheetArchiveState?CLOUD.openSheetArchiveState:null;
+  const isArchivedSheet=Boolean(openArchState?.kind==='archived');
+  const isTrashedSheet=Boolean(openArchState?.kind==='trashed');
+  const canAdminQuickLobby=Boolean(CLOUD.isAdmin&&!sheetIsEnemy&&!isArchivedSheet&&!isTrashedSheet&&!isOwnSheet&&S.charId);
+  const sheetLobbyVis=canAdminQuickLobby?isCharLobbyVisible(S.charId):true;
+  const adminQuickLobbyHtml=canAdminQuickLobby
+    ?`<span class="st-chip ${sheetLobbyVis?'is-ok':'is-info'} !py-0 !px-1.5 text-[10px]">${sheetLobbyVis?'In Lobby':'Privat · Startseite'}</span><button type="button" data-action="admin-toggle-char-lobby" data-id="${esc(S.charId)}" data-tip="${sheetLobbyVis?'Charakter zurück zur Startseite des Besitzers schicken (Lobby aus)':'Charakter wieder in der Lobby freigeben (Lobby an)'}" class="btn py-0.5 px-2 text-[11px] font-semibold">${icon(sheetLobbyVis?'home':'eye','w-3 h-3')}<span>${sheetLobbyVis?'Lobby aus':'Lobby an'}</span></button>`
+    :'';
+  const archiveBanner=isArchivedSheet?`<div class="px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs border-b border-amber-400/50 bg-amber-500/15"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-1.5 min-w-0 font-bold st-txt-warn">${icon('archive','w-3.5 h-3.5 shrink-0')}<span>Archivierter Charakterbogen (nur für Admin sichtbar)</span>${openArchState.at?`<span class="text-[11px] font-normal t-mut">· ${esc(openArchState.at)}</span>`:''}${sheetOwnerName?`<span class="st-chip !py-0 !px-1.5 text-[10px]">von ${esc(sheetOwnerName)}</span>`:''}</div><div class="flex flex-wrap items-center gap-1.5 shrink-0"><button type="button" data-action="admin-unarchive-char" data-id="${esc(S.charId)}" class="btn btn-ok py-1 px-2 text-[11px] font-bold">${icon('rotateCcw','w-3 h-3')}<span>Wiederherstellen</span></button>${!sheetIsEnemy?`<button type="button" data-action="admin-unarchive-char-home" data-id="${esc(S.charId)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('home','w-3 h-3')}<span>→ Startseite</span></button>`:''}<button type="button" data-action="open-admin-panel" class="btn py-1 px-2 text-[11px] font-semibold">${icon('admin','w-3 h-3')}<span>Admin-Fenster</span></button></div></div></div>`:'';
+  const trashBanner=isTrashedSheet?`<div class="px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs border-b border-rose-400/45 bg-rose-500/10"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-1.5 min-w-0 font-bold st-txt-danger">${icon('trash','w-3.5 h-3.5 shrink-0')}<span>Papierkorb-Vorschau (schreibgeschützt · nur für Admin)</span>${openArchState.at?`<span class="text-[11px] font-normal t-mut">· ${esc(openArchState.at)}</span>`:''}${openArchState.by?`<span class="text-[11px] font-normal t-mut">(von ${esc(openArchState.by)})</span>`:''}</div><div class="flex flex-wrap items-center gap-1.5 shrink-0"><button type="button" data-action="admin-restore-trash" data-id="${esc(S.charId)}" class="btn btn-ok py-1 px-2 text-[11px] font-bold">${icon('rotateCcw','w-3 h-3')}<span>Wiederherstellen</span></button><button type="button" data-action="admin-archive-char" data-id="${esc(S.charId)}" class="btn py-1 px-2 text-[11px] font-semibold border-amber-400/50 bg-amber-500/15 st-txt-warn">${icon('archive','w-3 h-3')}<span>Ins Archiv</span></button><button type="button" data-action="open-admin-panel" class="btn py-1 px-2 text-[11px] font-semibold">${icon('admin','w-3 h-3')}<span>Admin-Fenster</span></button></div></div></div>`:'';
+  const viewBanner=CLOUD.viewingRemote?`<div class="st-view-banner px-2.5 sm:px-5 lg:px-8 py-1.5 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2"><div class="font-bold flex flex-wrap items-center gap-1.5 min-w-0 flex-1" data-tip="Fremder Charakterbogen im reinen Ansichtsmodus – alle Änderungen sind gesperrt (nur Besitzer, Kampagnen-SL oder Admin können bearbeiten)."><span class="shrink-0">${icon('lock','w-3.5 h-3.5')}</span><span class="truncate">Nur Ansicht: <strong>${esc(S.profile.name||'Unbenannt')}</strong> (St. ${P.lvl}) · Schreibgeschützt</span>${sheetOwnerName?`<span class="hidden md:inline-flex st-chip !py-0 !px-1.5 text-[10px]">von ${esc(sheetOwnerName)}</span>`:''}${adminQuickLobbyHtml}</div><div class="flex items-center gap-1 sm:gap-1.5 shrink-0">${canEditCurrentSheet&&!isTrashedSheet?`<button type="button" data-action="cloud-edit-char" data-id="${esc(S.charId)}" data-tip="${CLOUD.isAdmin&&!isOwnSheet?'Fremden Bogen mit Admin-Rechten bearbeiten':(!isOwnSheet?'Fremden Bogen als Spielleitung bearbeiten':'Eigenen Charakterbogen zum Bearbeiten öffnen')}" class="btn btn-pri py-1 px-2 text-xs">${icon('edit','w-3.5 h-3.5')}<span>Bearbeiten</span>${!isOwnSheet?`<span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'} !py-0 !px-1.5 !text-[9px]">${CLOUD.isAdmin?'Admin':'SL'}</span>`:''}</button>`:''}<button type="button" data-action="cloud-reload-view" aria-label="Ansicht aktualisieren" data-tip="Ansicht vom Server aktualisieren" class="btn py-1 px-2 text-xs">${icon('refresh','w-3.5 h-3.5')}<span class="hidden sm:inline"> Aktualisieren</span></button>${canAdoptCurrentSheet?`<button type="button" data-action="cloud-adopt-copy" data-tip="Übernimmt diesen Charakter als neuen eigenen Bogen in deinen lokalen Speicher" class="btn btn-ok py-1 px-2 text-xs">${icon('copy','w-3.5 h-3.5')}<span class="hidden min-[380px]:inline"> Kopie</span><span class="hidden sm:inline"> übernehmen</span></button>`:''}<a href="?lobby=1" data-action="cloud-exit-view" data-tip="Zurück zur Lobby" class="btn btn-pri py-1 px-2 sm:px-3 text-xs">${icon('chevronLeft','w-3.5 h-3.5')}<span class="hidden min-[360px]:inline"> Lobby</span></a></div></div></div>`:'';
+  const privEditBanner=isForeignPrivileged?`<div class="st-priv-banner${CLOUD.isAdmin?'':' is-gm'} px-2.5 sm:px-5 lg:px-8 py-1 text-xs"><div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap items-center gap-1.5 min-w-0" data-tip="Du bearbeitest diesen fremden Charakterbogen mit ${CLOUD.isAdmin?'Admin':'Spielleiter'}-Rechten."><span class="${CLOUD.isAdmin?'st-badge-admin':'st-badge-gm'}">${icon(CLOUD.isAdmin?'crown':'shield','w-3 h-3')}<span>${CLOUD.isAdmin?'Admin-Bearbeitung':'Spielleiter-Bearbeitung'}</span></span><span class="truncate">Bogen von <strong>${esc(sheetOwnerName)}</strong></span>${adminQuickLobbyHtml}</div><button type="button" data-action="cloud-view-char" data-id="${esc(S.charId)}" data-tip="In den schreibgeschützten Ansichtsmodus wechseln" class="btn btn-ghost !py-0.5 !px-2 text-[11px]">${icon('eye','w-3 h-3')}<span>Zur Ansicht</span></button></div></div>`:'';
   const enemyBanner=sheetIsEnemy?(()=>{
     const em=getEnemyMeta(S.charId);
     const allCamps=getCampaigns();
@@ -1023,7 +1033,7 @@ export function renderHeader(){
   const tabCntVal=id=>id==='skills'?S.skills.length:id==='powers'?pwTot:id==='chronicle'?S.chronicleLog.length:null;
   const tabCntId=id=>id==='skills'?'hdrSkCnt':id==='powers'?'hdrPwCnt':id==='chronicle'?'hdrLogCnt':'';
 
-  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${viewBanner}${privEditBanner}${enemyBanner}<header class="hdr-glass"><div class="st-sh-wrap max-w-[1600px] mx-auto">
+  $('hdrMount').innerHTML=`<div class="h-[2px] w-full accent-bar"></div>${archiveBanner}${trashBanner}${viewBanner}${privEditBanner}${enemyBanner}<header class="hdr-glass"><div class="st-sh-wrap max-w-[1600px] mx-auto">
     <div class="st-sh-row1">
       <div class="flex items-center gap-1.5 min-w-0 flex-1 md:hidden">
         <button type="button" data-action="toggle-mobile-nav" class="st-topbar-btn is-icon" aria-label="Navigation öffnen">${icon('menu','w-4 h-4')}</button>
@@ -1838,12 +1848,210 @@ export function renderPatchnotesTabHtml(){
     ${cardsHtml}
   </div>`;
 }
+export function buildAdminAllCharsModel({ ownerFilterOverride = null, ignoreFilters = false } = {}){
+  const activeList=Array.isArray(CLOUD.list)?CLOUD.list:[];
+  const archivedList=Array.isArray(CLOUD.archivedList)?CLOUD.archivedList:[];
+  const trashedList=Array.isArray(CLOUD.trashedList)?CLOUD.trashedList:[];
+  const allCamps=getCampaigns();
+  const campNameMap=new Map(allCamps.map(c=>[c.id,c.id==='default'?(c.name||'Ohne Kampagne / Allgemein'):(c.name||'Kampagne')]));
+  const byId=new Map();
+  const pushEntry=(ch,source)=>{
+    if(!ch||!ch.id) return;
+    const id=String(ch.id).trim();
+    if(!id||byId.has(id)) return;
+    const isArchived=source==='archived';
+    const isTrashed=source==='trashed';
+    const isEnemy=Boolean(ch.sheetType==='enemy'||(!isArchived&&!isTrashed&&isEnemySheet(id)));
+    const owner=isArchived||isTrashed?String(ch.owner||'').trim():String(getCharOwner(id)||ch.owner||'').trim();
+    const rawCamp=isArchived||isTrashed?String(ch.campaignId||'default').trim()||'default':String(getCharCampaignId(id)||ch.campaignId||'default').trim()||'default';
+    const lobbyVisible=!isArchived&&!isTrashed&&!isEnemy&&isCharLobbyVisible(id);
+    const status=isTrashed?'trashed':(isArchived?'archived':(isEnemy?'npc':(lobbyVisible?'lobby':'home')));
+    const campName=campNameMap.get(rawCamp)||(rawCamp==='default'?'Allgemein':rawCamp);
+    byId.set(id,{
+      id,
+      raw:ch,
+      name:String(ch.name||'').trim()||(isEnemy?'Unbenannter NSC':'Unbenannter Held'),
+      ancestry:String(ch.ancestry||'').trim(),
+      concept:String(ch.concept||'').trim(),
+      avatar:String(ch.avatar||''),
+      level:Math.max(1,toInt(ch.level,1)),
+      lpCurrent:ch.lpCurrent??8,
+      lpMax:ch.lpMax??8,
+      mlpCurrent:ch.mlpCurrent??8,
+      mlpMax:ch.mlpMax??8,
+      owner,
+      campaignId:rawCamp,
+      campName,
+      isEnemy,
+      isArchived,
+      isTrashed,
+      lobbyVisible,
+      status,
+      enemyIsActive:Boolean(ch.enemyMeta?.isEnemy),
+      archivedAt:String(ch.archivedAt||''),
+      archivedBy:String(ch.archivedBy||''),
+      trashedAt:String(ch.trashedAt||''),
+      trashedBy:String(ch.trashedBy||'')
+    });
+  };
+  activeList.forEach(ch=>pushEntry(ch,'active'));
+  archivedList.forEach(ch=>pushEntry(ch,'archived'));
+  trashedList.forEach(ch=>pushEntry(ch,'trashed'));
+
+  const allEntries=[...byId.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  const heroesAll=allEntries.filter(e=>!e.isEnemy);
+  const npcsAll=allEntries.filter(e=>e.isEnemy);
+
+  const counts={
+    total:allEntries.length,
+    heroesTotal:heroesAll.length,
+    npcCount:npcsAll.length,
+    lobbyCount:heroesAll.filter(e=>e.status==='lobby').length,
+    homeCount:heroesAll.filter(e=>e.status==='home').length,
+    archivedCount:allEntries.filter(e=>e.isArchived).length,
+    trashedCount:allEntries.filter(e=>e.isTrashed).length,
+    archivedHeroesCount:heroesAll.filter(e=>e.isArchived).length,
+    trashedHeroesCount:heroesAll.filter(e=>e.isTrashed).length
+  };
+
+  const ownerSet=new Set();
+  Object.keys(CLOUD.registry?.users||{}).forEach(k=>{if(k&&!CLOUD.registry.users[k]?._deleted)ownerSet.add(k);});
+  allEntries.forEach(e=>{if(e.owner)ownerSet.add(e.owner);});
+  const ownerOptions=[...ownerSet].sort((a,b)=>a.localeCompare(b,'de'));
+  const hasUnowned=allEntries.some(e=>!e.owner);
+
+  const typeFlt=ignoreFilters?'all':(CLOUD.adminCharType||'heroes');
+  const statusFlt=ignoreFilters?'all':(CLOUD.adminCharStatus||'all');
+  const ownerFlt=ownerFilterOverride!==null?String(ownerFilterOverride):(ignoreFilters?'':String(CLOUD.adminCharOwner||''));
+  const campFlt=ignoreFilters?'':String(CLOUD.adminCharCamp||'');
+  const searchQ=ignoreFilters?'':String(CLOUD.adminCharSearch||'').trim().toLowerCase();
+
+  const filtered=allEntries.filter(e=>{
+    if(typeFlt==='heroes'&&e.isEnemy) return false;
+    if(typeFlt==='enemies'&&!e.isEnemy) return false;
+    if(statusFlt==='lobby'&&e.status!=='lobby') return false;
+    if(statusFlt==='home'&&e.status!=='home') return false;
+    if(statusFlt==='archived'&&!e.isArchived) return false;
+    if(statusFlt==='trashed'&&!e.isTrashed) return false;
+    if(ownerFlt==='__unowned__'&&e.owner) return false;
+    if(ownerFlt&&ownerFlt!=='__unowned__'&&e.owner.toLowerCase()!==ownerFlt.toLowerCase()) return false;
+    if(campFlt&&e.campaignId!==campFlt) return false;
+    if(searchQ){
+      const hay=[e.name,e.ancestry,e.concept,e.owner,e.campName,e.id].filter(Boolean).join(' ').toLowerCase();
+      if(!hay.includes(searchQ)) return false;
+    }
+    return true;
+  });
+
+  return {allEntries,filtered,counts,ownerOptions,hasUnowned,campNameMap,allCamps,typeFlt,statusFlt,ownerFlt,campFlt,searchQ};
+}
+
+export function renderAdminCharRowHtml(entry,{compact=false}={}){
+  const e=entry;
+  const init=String(e.name||'H').trim().slice(0,2).toUpperCase();
+  const isTrashAsk=CLOUD.confirmAdminTrashCharId===e.id;
+  const isPermAsk=CLOUD.confirmPermDelTrashId===e.id;
+  const metaParts=[`St. ${e.level}`,e.ancestry,e.concept].filter(Boolean).join(' · ');
+  const rowCls=e.isTrashed
+    ?'bg-rose-500/5 border-rose-400/35'
+    :(e.isArchived?'bg-amber-500/10 border-amber-400/35':'bg-[var(--st-subtle)] bdr-line');
+  const statusChip=e.isTrashed
+    ?`<span class="st-chip border-rose-400/50 bg-rose-500/20 st-txt-danger shrink-0">${icon('trash','w-3 h-3')}<span>Papierkorb</span></span>`
+    :(e.isArchived
+      ?`<span class="st-chip is-warn shrink-0">${icon('archive','w-3 h-3')}<span>Archiviert</span></span>`
+      :(e.isEnemy
+        ?`<span class="st-chip is-npc shrink-0">${e.enemyIsActive?'NSC':'Vorlage'}</span>`
+        :(e.lobbyVisible
+          ?`<span class="st-chip is-ok shrink-0">${icon('eye','w-3 h-3')}<span>Lobby</span></span>`
+          :`<span class="st-chip is-info shrink-0">${icon('home','w-3 h-3')}<span>Startseite · Privat</span></span>`)));
+  const ownerHtml=e.owner
+    ?(!compact?`<button type="button" data-action="open-user-profile" data-user="${esc(e.owner)}" class="st-chip hover:underline cursor-pointer max-w-[140px]">${icon('user','w-3 h-3')}<span class="truncate">${esc(e.owner)}</span></button>`:`<span class="st-chip max-w-[140px]">${icon('user','w-3 h-3')}<span class="truncate">${esc(e.owner)}</span></span>`)
+    :`<span class="st-chip">Frei</span>`;
+  const subStamp=e.isTrashed
+    ?(e.trashedAt?` • ${esc(e.trashedAt)}${e.trashedBy?` (${esc(e.trashedBy)})`:''}`:'')
+    :(e.isArchived&&e.archivedAt?` • ${esc(e.archivedAt)}${e.archivedBy?` (${esc(e.archivedBy)})`:''}`:'');
+
+  let actsHtml='';
+  if(e.isTrashed){
+    actsHtml=`<a href="?char=${encodeURIComponent(e.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('eye','w-3.5 h-3.5')}<span>Ansehen</span></a>
+      <button type="button" data-action="admin-restore-trash" data-id="${esc(e.id)}" class="btn btn-ok py-1 px-2 text-[11px] font-bold">${icon('rotateCcw','w-3 h-3')}<span>Wiederherstellen</span></button>
+      <button type="button" data-action="admin-archive-char" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold border-amber-400/50 bg-amber-500/15 st-txt-warn">${icon('archive','w-3 h-3')}<span>Ins Archiv</span></button>
+      ${isPermAsk
+        ?`<button type="button" data-action="admin-confirm-perm-del-trash" data-id="${esc(e.id)}" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-[11px] font-black">Endgültig? (2/2)</button><button type="button" data-action="admin-cancel-perm-del-trash" class="btn py-1 px-2 text-[11px]">✕</button>`
+        :`<button type="button" data-action="admin-ask-perm-del-trash" data-id="${esc(e.id)}" class="btn btn-err py-1 px-2 text-[11px] font-semibold">${icon('trash','w-3 h-3')}<span>Permanent</span></button>`}`;
+  }else if(e.isArchived){
+    actsHtml=`<a href="?char=${encodeURIComponent(e.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('eye','w-3.5 h-3.5')}<span>Ansehen</span></a>
+      <a href="?char=${encodeURIComponent(e.id)}" data-action="cloud-edit-char" data-id="${esc(e.id)}" class="btn btn-pri py-1 px-2 text-[11px] font-semibold">${icon('edit','w-3 h-3')}<span>Bearbeiten</span></a>
+      <button type="button" data-action="admin-unarchive-char" data-id="${esc(e.id)}" class="btn btn-ok py-1 px-2 text-[11px] font-bold">${icon('rotateCcw','w-3 h-3')}<span>Wiederherstellen</span></button>
+      ${!e.isEnemy?`<button type="button" data-action="admin-unarchive-char-home" data-id="${esc(e.id)}" data-tip="Aus dem Archiv privat auf die Startseite des Besitzers wiederherstellen" class="btn py-1 px-2 text-[11px] font-semibold">${icon('home','w-3 h-3')}<span>→ Startseite</span></button>`:''}
+      ${!e.isEnemy?`<button type="button" data-action="admin-pick-char-camp" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('campaigns','w-3 h-3')}<span>Kampagne</span></button>
+      <button type="button" data-action="admin-pick-char-owner" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('user','w-3 h-3')}<span>Besitzer</span></button>`:''}
+      <button type="button" data-action="export-cloud-char" data-id="${esc(e.id)}" aria-label="Exportieren" data-tip="Als JSON exportieren" class="btn py-1 px-2 text-[11px]">${icon('download','w-3 h-3')}</button>
+      ${isTrashAsk
+        ?`<button type="button" data-action="admin-trash-char-confirm" data-id="${esc(e.id)}" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-[11px] font-black">Papierkorb? (2/2)</button><button type="button" data-action="admin-trash-char-cancel" class="btn py-1 px-2 text-[11px]">✕</button>`
+        :`<button type="button" data-action="admin-trash-char-ask" data-id="${esc(e.id)}" aria-label="In Papierkorb" data-tip="In den Admin-Papierkorb verschieben" class="btn btn-err py-1 px-2 text-[11px] font-semibold">${icon('trash','w-3 h-3')}</button>`}`;
+  }else{
+    actsHtml=`<a href="?char=${encodeURIComponent(e.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('eye','w-3.5 h-3.5')}<span>Ansehen</span></a>
+      <a href="?char=${encodeURIComponent(e.id)}" data-action="cloud-edit-char" data-id="${esc(e.id)}" class="btn btn-pri py-1 px-2 text-[11px] font-semibold">${icon('edit','w-3 h-3')}<span>Bearbeiten</span></a>
+      ${!e.isEnemy?`<button type="button" data-action="admin-toggle-char-lobby" data-id="${esc(e.id)}" data-tip="${e.lobbyVisible?'Zur Startseite des Besitzers zurückschicken (Lobby aus)':'Charakter wieder in der Lobby freigeben (Lobby an)'}" class="st-switch-btn min-h-[28px] !py-1 !px-2 text-[11px] ${e.lobbyVisible?'is-on':''}">${icon(e.lobbyVisible?'eye':'home','w-3 h-3')}<span>${e.lobbyVisible?'Lobby an':'Startseite'}</span></button>
+      <button type="button" data-action="admin-pick-char-camp" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('campaigns','w-3 h-3')}<span>Kampagne</span></button>
+      <button type="button" data-action="admin-pick-char-owner" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('user','w-3 h-3')}<span>Besitzer</span></button>`:''}
+      <button type="button" data-action="export-cloud-char" data-id="${esc(e.id)}" aria-label="Exportieren" data-tip="Als JSON exportieren" class="btn py-1 px-2 text-[11px]">${icon('download','w-3 h-3')}</button>
+      <button type="button" data-action="admin-archive-char" data-id="${esc(e.id)}" data-tip="Ins Charakter-Archiv verschieben (für Spieler ausgeblendet)" class="btn py-1 px-2 text-[11px] font-semibold border-amber-400/50 bg-amber-500/15 st-txt-warn">${icon('archive','w-3 h-3')}<span>Archiv</span></button>
+      ${isTrashAsk
+        ?`<button type="button" data-action="admin-trash-char-confirm" data-id="${esc(e.id)}" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2 text-[11px] font-black">Papierkorb? (2/2)</button><button type="button" data-action="admin-trash-char-cancel" class="btn py-1 px-2 text-[11px]">✕</button>`
+        :`<button type="button" data-action="admin-trash-char-ask" data-id="${esc(e.id)}" aria-label="Löschen" data-tip="In den Admin-Papierkorb verschieben" class="btn btn-err py-1 px-2 text-[11px] font-semibold">${icon('trash','w-3 h-3')}</button>`}`;
+  }
+
+  return `<div class="p-2.5 rounded-xl border ${rowCls} space-y-2 text-xs min-w-0">
+    <div class="flex items-start gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-lg overflow-hidden border bdr-line bg-[var(--surf)] shrink-0 flex items-center justify-center font-bold text-[11px]">
+        ${safeImgUrl(e.avatar)?`<img src="${esc(safeImgUrl(e.avatar))}" class="w-full h-full object-cover" alt=""/>`:esc(init)}
+      </div>
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span class="font-black text-xs sm:text-sm truncate">${esc(e.name)}</span>
+          ${e.isEnemy?`<span class="st-chip is-npc shrink-0">NSC</span>`:`<span class="st-chip is-acc shrink-0">Held</span>`}
+          ${statusChip}
+          ${ownerHtml}
+        </div>
+        <div class="text-[11px] t-mut break-words tabular">${esc(metaParts)} • ${icon(e.campaignId==='default'?'globe':'folder','w-3 h-3 inline align-text-bottom')} ${esc(e.campName)}${subStamp}</div>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t bdr-line min-w-0">${actsHtml}</div>
+  </div>`;
+}
+
+export function renderAdminCharsListInnerHtml(model=null){
+  const m=model||buildAdminAllCharsModel();
+  if((CLOUD.archivedLoading||CLOUD.trashedLoading||CLOUD.loading)&&!m.allEntries.length){
+    return `<div class="text-xs t-mut text-center py-4">⏳ Lade Charakterbögen vom Server…</div>`;
+  }
+  if(!m.filtered.length){
+    return `<div class="text-xs t-mut italic text-center py-4">Keine Charakterbögen passend zu den aktuellen Filtern gefunden.</div>`;
+  }
+  return m.filtered.map(e=>renderAdminCharRowHtml(e,{compact:false})).join('');
+}
+
+export function refreshAdminCharsListDOM(){
+  if(UI.modal!=='adminPanel') return;
+  const listEl=document.querySelector('[data-admin-chars-list="1"]');
+  const cntEl=document.querySelector('[data-admin-chars-count="1"]');
+  if(!listEl) return;
+  const model=buildAdminAllCharsModel();
+  const snap=captureScrollState(listEl);
+  listEl.innerHTML=renderAdminCharsListInnerHtml(model);
+  if(cntEl) cntEl.textContent=`${model.filtered.length} von ${model.counts.total}`;
+  restoreScrollState(listEl,snap,{preserveWindow:false});
+}
+
 export function getActiveModalScrollKey(){
   if(!UI.modal) return '';
   return `${UI.modal}:${UI.modal==='adminPanel'?(CLOUD.isAdmin?'1':'0'):''}:${UI.infoTab||''}:${UI.notifsTab||''}:${FEEDBACK.activeTab||''}:${PWLIB.tab||''}:${UI.listType||''}:${UI.profileUser||''}`;
 }
 export function openAdminPanel(){
   closeCtxMenu();
+  CLOUD.confirmAdminTrashCharId=null;
   CLOUD.confirmPermDelTrashId=null;
   CLOUD.confirmEmptyTrash=false;
   UI.adminReturnModal='';
@@ -1851,6 +2059,7 @@ export function openAdminPanel(){
   UI.modal='adminPanel';
   renderModal(false,true);
   if(CLOUD.isAdmin){
+    fetchArchivedCharacters(true);
     fetchTrashedCharacters(true);
   }
 }
@@ -1877,11 +2086,12 @@ export function renderAdminPanelModalHtml(){
   const fbItems=Array.isArray(FEEDBACK?.items)?FEEDBACK.items:[];
   const fbBacklog=Array.isArray(FEEDBACK?.backlog)?FEEDBACK.backlog:[];
   const trashedList=Array.isArray(CLOUD.trashedList)?CLOUD.trashedList:[];
+  const allCharsModel=isAdm?buildAdminAllCharsModel():null;
   const logoUrl=String(CLOUD.registry?.lobbyLogo||'');
 
   const titleHtml=`${isAdm?'Admin-Verwaltung':'Admin-Zugang'} <span class="st-badge-admin ml-1.5 align-middle" data-tip="Konto-gebundene Verwaltung">${icon('crown','w-3 h-3')}<span>${isAdm?(isSuper?'Super-Admin':'Co-Admin'):'Geschützt'}</span></span>`;
   const subHtml=isAdm
-    ?'Zentrale Steuerung für Administratoren, Einladungscode, Kampagnen, Accounts, Spielleiter, Papierkorb &amp; Icons'
+    ?'Zentrale Steuerung für Administratoren, Einladungscode, Charakterbögen, Archiv, Kampagnen, Accounts, Spielleiter, Papierkorb &amp; Icons'
     :'Admin-Rechte sind fest an den Inhaber-Account und ernannte Co-Admins gebunden.';
 
   let bodyHtml='';
@@ -1905,6 +2115,56 @@ export function renderAdminPanelModalHtml(){
     </div>`;
     footHtml=`<button type="button" data-action="close-modal" class="btn btn-pri px-5">Schließen</button>`;
   }else{
+    const cm=allCharsModel;
+    const cc=cm.counts;
+    const allCharsSectionHtml=`<div class="subcard st-admin-callout p-3.5 space-y-3 border border-[var(--st-bdr-strong)]">
+      <div class="flex flex-wrap items-start justify-between gap-2 border-b bdr-line pb-2">
+        <div class="min-w-0 space-y-1">
+          <div class="text-xs sm:text-sm font-black text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('users','w-4 h-4 text-acc')}
+            <span>Alle Charakterbögen (Verwaltung &amp; Archiv)</span>
+            <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span>
+            <span data-admin-chars-count="1" class="st-chip is-acc tabular">${cm.filtered.length} von ${cc.total}</span>
+          </div>
+          <div class="text-[11px] t-mut">Sieh jeden Charakterbogen aller Spieler ein (Lobby, Privat auf Startseite, Charakter-Archiv &amp; Papierkorb), schicke Bögen zurück zur Startseite (Lobby aus), archiviere oder lösche sie.</div>
+        </div>
+        <button type="button" data-action="admin-refresh-all-chars" ${CLOUD.archivedLoading||CLOUD.trashedLoading||CLOUD.loading?'disabled':''} data-tip="Aktive Bögen, Charakter-Archiv &amp; Papierkorb neu laden" class="btn py-1 px-2.5 text-xs font-bold shrink-0">${icon('refresh',`w-3.5 h-3.5 ${CLOUD.archivedLoading||CLOUD.trashedLoading?'animate-spin':''}`)}<span>Neu laden</span></button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+        ${[
+          ['all',`Alle (${cc.total})`],
+          ['lobby',`Lobby (${cc.lobbyCount})`],
+          ['home',`Startseite / Privat (${cc.homeCount})`],
+          ['archived',`Archiv (${cc.archivedCount})`],
+          ['trashed',`Papierkorb (${cc.trashedCount})`]
+        ].map(([st,lbl])=>`<button type="button" data-action="admin-char-filter-status" data-status="${st}" class="btn py-1 px-2 text-[11px] font-semibold tabular ${cm.statusFlt===st?'btn-pri':''}">${lbl}</button>`).join('')}
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span class="text-[10px] font-bold uppercase tracking-wider t-mut mr-0.5">Typ:</span>
+        ${[
+          ['heroes',`Helden (${cc.heroesTotal})`],
+          ['enemies',`NSCs & Vorlagen (${cc.npcCount})`],
+          ['all',`Alle (${cc.total})`]
+        ].map(([tp,lbl])=>`<button type="button" data-action="admin-char-filter-type" data-type="${tp}" class="btn py-0.5 px-2 text-[11px] font-semibold tabular ${cm.typeFlt===tp?'btn-pri':''}">${lbl}</button>`).join('')}
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input type="search" data-admin-char-search="1" value="${esc(CLOUD.adminCharSearch||'')}" placeholder="Name, Volk, Spieler, ID suchen…" aria-label="Charakterbögen suchen" class="inp w-full py-1.5 px-2.5 text-base sm:text-xs font-medium"/>
+        <select data-admin-char-owner-sel="1" aria-label="Nach Spieler filtern" class="inp w-full py-1.5 px-2 text-base sm:text-xs font-medium">
+          <option value="">Alle Spieler</option>
+          ${cm.hasUnowned?`<option value="__unowned__" ${cm.ownerFlt==='__unowned__'?'selected':''}>Frei (ohne Besitzer)</option>`:''}
+          ${cm.ownerOptions.map(u=>`<option value="${esc(u)}" ${cm.ownerFlt.toLowerCase()===u.toLowerCase()?'selected':''}>${esc(u)}</option>`).join('')}
+        </select>
+        <select data-admin-char-camp-sel="1" aria-label="Nach Kampagne filtern" class="inp w-full py-1.5 px-2 text-base sm:text-xs font-medium">
+          <option value="">Alle Kampagnen</option>
+          ${cm.allCamps.map(c=>`<option value="${esc(c.id)}" ${cm.campFlt===c.id?'selected':''}>${esc(c.id==='default'?(c.name||'Ohne Kampagne / Allgemein'):(c.name||'Kampagne'))}${c.archived?' (Archiv)':''}</option>`).join('')}
+        </select>
+      </div>
+      ${CLOUD.archivedError?`<div class="text-[11px] st-txt-warn font-bold bg-amber-500/10 rounded-lg p-2 border border-amber-400/40">⚠️ ${esc(CLOUD.archivedError)}</div>`:''}
+      <div class="space-y-2 max-h-96 overflow-y-auto pr-0.5" data-scroll-key="adminAllCharsList" data-admin-chars-list="1">
+        ${renderAdminCharsListInnerHtml(cm)}
+      </div>
+    </div>`;
+
     const campMgmtSectionHtml=`<div class="subcard st-admin-callout p-3.5 space-y-3 border ${archivedCamps.length?'border-amber-400/50 bg-amber-500/5':''}">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
         <div class="min-w-0">
@@ -1980,7 +2240,7 @@ export function renderAdminPanelModalHtml(){
             <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin einsehbar">Nur Admin</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black tabular ${trashedList.length?'bg-rose-500/25 st-txt-danger border border-rose-400/50':'bg-[var(--st-subtle)] t-mut border bdr-line'}">${trashedList.length}</span>
           </div>
-          <div class="text-[11px] t-mut">Gelöschte Helden, NPCs &amp; Vorlagen landen zuerst hier und können wiederhergestellt oder endgültig entfernt werden.</div>
+          <div class="text-[11px] t-mut">Gelöschte Helden, NPCs &amp; Vorlagen landen zuerst hier und können eingesehen, archiviert, wiederhergestellt oder endgültig entfernt werden.</div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           <button type="button" data-action="admin-refresh-trash" ${CLOUD.trashedLoading?'disabled':''} data-tip="Papierkorb vom Server neu laden" class="btn py-1 px-2 text-xs font-extrabold ${CLOUD.trashedLoading?'animate-spin':''}">🔄</button>
@@ -2015,6 +2275,8 @@ export function renderAdminPanelModalHtml(){
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <a href="?char=${encodeURIComponent(ch.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(ch.id)}" data-tip="Papierkorb-Bogen schreibgeschützt ansehen" class="btn py-1 px-2 text-[11px] font-semibold">${icon('eye','w-3.5 h-3.5')}<span>Ansehen</span></a>
+                <button type="button" data-action="admin-archive-char" data-id="${esc(ch.id)}" data-tip="Aus dem Papierkorb ins Charakter-Archiv verschieben" class="btn py-1 px-2 text-[11px] font-semibold border-amber-400/50 bg-amber-500/15 st-txt-warn">${icon('archive','w-3 h-3')}<span>Ins Archiv</span></button>
                 <button type="button" data-action="admin-restore-trash" data-id="${esc(ch.id)}" data-tip="Charakterbogen komplett wiederherstellen" class="btn btn-ok py-1 px-2.5 text-[11px] font-black">↩️ Wiederherstellen</button>
                 ${isConfirm
                   ?`<button type="button" data-action="admin-confirm-perm-del-trash" data-id="${esc(ch.id)}" class="btn bg-rose-600 text-white border-rose-500 py-1 px-2.5 text-[11px] font-black">Endgültig? (2/2)</button><button type="button" data-action="admin-cancel-perm-del-trash" class="btn py-1 px-2 text-[11px]">✕</button>`
@@ -2259,14 +2521,16 @@ export function renderAdminPanelModalHtml(){
         </div>`:''}
         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
           <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Registrierte Spieler-Accounts in dieser Instanz (Verwaltung weiter unten unter „Accounts &amp; Spielleiter“).">${icon('users','w-3 h-3')} ${regUsers.length} ${regUsers.length===1?'Account':'Accounts'}</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Alle Helden- &amp; NSC-Bögen insgesamt (inkl. ${cc.homeCount} privat auf Startseite).">${icon('campaigns','w-3 h-3')} ${cc.heroesTotal} Helden${cc.homeCount?` (${cc.homeCount} privat)`:''}</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular ${cc.archivedCount?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}" data-tip="Status-Anzeige: Archivierte Charakterbögen (für Spieler ausgeblendet, nur für Admins einsehbar &amp; wiederherstellbar).">${icon('archive','w-3 h-3')} ${cc.archivedCount} Bögen archiviert</span>
           <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Accounts mit globalen Spielleiter-Rechten (NSCs verwalten, Kampagnen leiten, verdeckte Würfe sehen).">${icon('shield','w-3 h-3')} ${globalGms.length} Spielleiter</span>
           <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Aktive Kampagnen insgesamt (${campOwnLabel} + 1 fester Standard-Bereich „Ohne Kampagne / Allgemein“).">${icon('campaigns','w-3 h-3')} ${activeCampTotal} Kampagnen aktiv</span>
-          <span class="pill cursor-help py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}" data-tip="Status-Anzeige: Archivierte Kampagnen (aus der Lobby ausgeblendet, weiter unten jederzeit wiederherstellbar).">${icon('archive','w-3 h-3')} ${archivedCamps.length} archiviert</span>
-          <span class="pill cursor-help py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}" data-tip="Status-Anzeige: Gelöschte Charakterbögen im Admin-Papierkorb (weiter unten wiederherstellbar oder endgültig löschbar).">${icon('trash','w-3 h-3')} ${trashedList.length} im Papierkorb</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular ${archivedCamps.length?'border-amber-400/60 bg-amber-500/15 st-txt-warn':''}" data-tip="Status-Anzeige: Archivierte Kampagnen (aus der Lobby ausgeblendet, weiter unten jederzeit wiederherstellbar).">${icon('archive','w-3 h-3')} ${archivedCamps.length} Kamp. archiviert</span>
+          <span class="pill cursor-help py-0.5 px-2 tabular ${trashedList.length?'border-rose-400/60 bg-rose-500/15 st-txt-danger':''}" data-tip="Status-Anzeige: Gelöschte Charakterbögen im Admin-Papierkorb (weiter unten einsehbar, archivierbar, wiederherstellbar oder endgültig löschbar).">${icon('trash','w-3 h-3')} ${trashedList.length} im Papierkorb</span>
           <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: ${customIconCnt} von ${SYSTEM_ICON_DEFS.length} System-Icons durch eigene Grafiken ersetzt (anpassbar unter „Icons &amp; Karten-Markierungen“).">${icon('palette','w-3 h-3')} ${customIconCnt}/${SYSTEM_ICON_DEFS.length} Icons</span>
           <span class="pill cursor-help py-0.5 px-2 tabular" data-tip="Status-Anzeige: Offene Rückmeldungen und Fehlermeldungen aus dem Spieler-Feedback.">${icon('feedback','w-3 h-3')} ${fbItems.length} offenes Feedback</span>
         </div>
-        <p class="text-[11px] t-mut leading-relaxed">Du kannst Kampagnen archivieren, wiederherstellen oder löschen, Spieler zuordnen, Einmal-Passwörter ausgeben sowie gelöschte Bögen aus dem Papierkorb wiederherstellen.</p>
+        <p class="text-[11px] t-mut leading-relaxed">Du kannst jeden Charakterbogen einsehen, zwischen Lobby und Startseite umschalten, ins Charakter-Archiv verschieben, Kampagnen archivieren, Spieler zuordnen sowie gelöschte Bögen aus dem Papierkorb einsehen oder wiederherstellen.</p>
       </div>
 
       <!-- 2. Administratoren, Einladungscode, Cloud-Backup, Snapshots, Datenrettung & Echtzeit-Relay -->
@@ -2277,10 +2541,13 @@ export function renderAdminPanelModalHtml(){
       ${recoverySectionHtml}
       ${liveRelaySectionHtml}
 
-      <!-- 3. Kampagnen-Verwaltung (Aktiv & Archiv) -->
+      <!-- 3. Alle Charakterbögen (Verwaltung & Archiv) -->
+      ${allCharsSectionHtml}
+
+      <!-- 4. Kampagnen-Verwaltung (Aktiv & Archiv) -->
       ${campMgmtSectionHtml}
 
-      <!-- 4. Papierkorb -->
+      <!-- 5. Papierkorb -->
       ${trashSectionHtml}
 
       <!-- 3. Zentrale Admin-Werkzeuge -->
@@ -2892,6 +3159,35 @@ export function renderModalBody(m,fromRenderAll=false){
           ${canAdminResetTarget?`<button type="button" data-action="admin-reset-user-pw" data-user="${esc(targetKey)}" data-tip="Zufälliges 12-stelliges Einmal-Passwort für diesen Account erzeugen (Nur Admin)" class="btn py-1.5 px-3 text-xs font-semibold border-[var(--st-warn-b)] bg-[var(--st-warn-s)] text-[var(--st-warn)]">${icon('key','w-3.5 h-3.5')}<span>Einmal-Passwort erzeugen</span></button>${targetHas2faProf?renderAdminReset2faControlsHtml(targetKey,false):''}`:`<span class="text-[11px] t-mut">${targetIsSuperProf?'Inhaber-Account ist gegen Zurücksetzen geschützt.':'Nur der Inhaber kann Co-Admins zurücksetzen.'}</span>`}
         </div>
       </div>`:'');
+    let adminProfileCharsHtml='';
+    if(CLOUD.isAdmin===true){
+      const profModel=buildAdminAllCharsModel({ownerFilterOverride:targetKey,ignoreFilters:true});
+      const pRows=profModel.filtered;
+      const pLobby=pRows.filter(e=>!e.isEnemy&&e.status==='lobby').length;
+      const pHome=pRows.filter(e=>!e.isEnemy&&e.status==='home').length;
+      const pArch=pRows.filter(e=>e.isArchived).length;
+      const pTrash=pRows.filter(e=>e.isTrashed).length;
+      adminProfileCharsHtml=`<div class="subcard st-admin-callout p-3.5 space-y-2.5 border border-[var(--st-bdr-strong)]">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bdr-line pb-2">
+          <div class="text-xs sm:text-sm font-bold text-[var(--txt)] flex flex-wrap items-center gap-1.5">
+            ${icon('users','w-4 h-4 text-acc')}
+            <span>Charakterbögen von ${esc(targetKey)}</span>
+            <span class="st-badge-admin !py-0 !px-1.5 !text-[9px]" data-tip="Nur für Admin sichtbar">Nur Admin</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 text-[10px] tabular">
+            <span class="st-chip is-ok">${pLobby} Lobby</span>
+            <span class="st-chip is-info">${pHome} Privat</span>
+            <span class="st-chip ${pArch?'is-warn':''}">${pArch} Archiv</span>
+            <span class="st-chip ${pTrash?'border-rose-400/50 bg-rose-500/20 st-txt-danger':''}">${pTrash} Papierkorb</span>
+          </div>
+        </div>
+        ${(CLOUD.archivedLoading||CLOUD.trashedLoading)&&!pRows.length
+          ?`<div class="text-xs t-mut text-center py-3">⏳ Lade Charakterbögen…</div>`
+          :(pRows.length
+            ?`<div class="space-y-2 max-h-80 overflow-y-auto pr-0.5" data-scroll-key="profileAdminCharsList">${pRows.map(e=>renderAdminCharRowHtml(e,{compact:true})).join('')}</div>`
+            :`<div class="text-xs t-mut italic py-1">Keine Charakterbögen für diesen Account vorhanden.</div>`)}
+      </div>`;
+    }
     m.innerHTML=modalShell(`Benutzerprofil: ${esc(targetKey)}`,isSelf?'Dein persönlicher Account – Name, Passwort, 2FA &amp; User-ID':'Admin-Profilansicht &amp; Account-Verwaltung',
       `<div class="space-y-4">
         <div class="subcard p-4 border-2 bdr-acc bg-acc-soft/20 flex flex-col sm:flex-row items-start sm:items-center gap-4">
@@ -2932,6 +3228,7 @@ export function renderModalBody(m,fromRenderAll=false){
           </div>
         </div>`:`<div class="subcard p-3 text-xs t-mut flex items-center gap-2">${icon('shield','w-4 h-4 text-[var(--st-warn)] shrink-0')}<span>Dieser Account ist geschützt und kann hier nicht umbenannt werden.</span></div>`}
 
+        ${adminProfileCharsHtml}
         ${pwOrAdminSecHtml}
         ${adminHistoryHtml}
       </div>`,
