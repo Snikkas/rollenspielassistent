@@ -2154,7 +2154,7 @@ export function setPwReadWidth(key){
   safeStorageSet(PW_READ_WIDTH_KEY,p.k);
   hooks.renderMain?.();
 }
-export function setPwMode(mode){
+export function setPwMode(mode, { skipRender = false } = {}){
   const prev=UI.pwMode==='edit'?'edit':'view';
   const m=mode==='edit'?'edit':'view';
   UI.pwMode=m;
@@ -2164,7 +2164,7 @@ export function setPwMode(mode){
   closePwDropdown();
   closeCtxMenu();
   hooks.onPwMode?.(prev, m);
-  hooks.renderMain?.();
+  if(!skipRender) hooks.renderMain?.();
 }
 export const LIVE_TAB_ID=uid();
 export let PATCHNOTES = { loaded:false, loading:false, saving:false, error:'', entries:[], lastLoadedTs:'', editingId:null, draft:null, confirmDelId:null, sortOrder:'desc', collapsedIds:{}, boxState:{} };

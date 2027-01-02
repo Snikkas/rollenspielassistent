@@ -2711,7 +2711,7 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'set-pw-mode': setPwMode(el.dataset.mode); break;
+    case 'set-pw-mode': setAllTabWidgetsMode('powers', el.dataset.mode); break;
     case 'open-pw-quick-edit': {
       const k=el.dataset.kind==='augment'?'augment':'power', id=String(el.dataset.id||''), it=findPwItem(k,id);
       if(it){
