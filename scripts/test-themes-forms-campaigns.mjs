@@ -3080,6 +3080,171 @@ await (async () => {
       passed++;
       console.log('✓ Test #35: Karten-Spieleransicht-UI (Toggle/Perspektive/Read-only-Chat) & Live/Beta-Labels');
     }
+
+    // Test #36: Admin Lobby an/aus (inkl. default), Lobby-⋮-Menü, Admin-Charakterverwaltung & Spielerprofil
+    {
+      const { setCharLobbyVisibility } = await import('../js/account.js');
+      const { openLobbyCharMenu, renderLobbyCharsGridInnerHtml } = await import('../js/lobby.js');
+      const { renderAdminPanelModalHtml, renderModal } = await import('../js/modals.js');
+      const { CTX_MENU } = stateMod;
+
+      const prevIsAdmin = CLOUD.isAdmin;
+      const prevUser = CLOUD.currentUser;
+      const prevList = CLOUD.list;
+      const prevArch = CLOUD.archivedList;
+      const prevTrash = CLOUD.trashedList;
+      const prevReg = CLOUD.registry;
+      const prevModal = UI.modal;
+      const prevProfile = UI.profileUser;
+      const prevGetById = globalThis.document.getElementById;
+      const fakeModalMount = { innerHTML: '', dataset: {}, querySelector: () => null, querySelectorAll: () => [] };
+      const fakeCtxMount = { innerHTML: '', dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ width: 240, height: 220 }) };
+      globalThis.document.getElementById = (id) => {
+        if (id === 'modalMount') return fakeModalMount;
+        if (id === 'ctxMenuMount') return fakeCtxMount;
+        return prevGetById.call(globalThis.document, id);
+      };
+
+      try {
+        CLOUD.registry = {
+          users: {
+            Snikkas: { userId: 'u_snk', createdAt: '01.01.2026' },
+            Bob: { userId: 'u_bob', createdAt: '02.01.2026' }
+          },
+          campaigns: [
+            { id: 'default', name: 'Ohne Kampagne / Allgemein', allowedUsers: [], gmUsers: [], archived: false },
+            { id: 'camp_a', name: 'Schattenpakt', allowedUsers: ['Bob'], gmUsers: [], archived: false }
+          ],
+          claims: { c_camp: 'Bob', c_def: 'Bob', c_priv: 'Bob' },
+          charCampaigns: { c_camp: 'camp_a', c_def: 'default', c_priv: 'camp_a' },
+          charLobby: { c_camp: true, c_def: true, c_priv: false },
+          enemyMeta: {},
+          enemyFolders: [],
+          initiatives: {},
+          publicNotes: {},
+          campaignSharedNotes: {},
+          deletedCharIds: [],
+          gmUsers: [],
+          lobbyLogo: '',
+          diceFeed: [],
+          diceClearedAt: 0,
+          diceClearedByCamp: {},
+          charStats: {}
+        };
+        CLOUD.list = [
+          { id: 'c_camp', name: 'Kampagnenheld', owner: 'Bob', campaignId: 'camp_a', sheetType: 'character', level: 3 },
+          { id: 'c_def', name: 'Defaultheld', owner: 'Bob', campaignId: 'default', sheetType: 'character', level: 1 },
+          { id: 'c_priv', name: 'Privatheld', owner: 'Bob', campaignId: 'camp_a', sheetType: 'character', level: 2 }
+        ];
+        CLOUD.archivedList = [
+          { id: 'c_arch', name: 'Archivheld', owner: 'Bob', campaignId: 'camp_a', sheetType: 'character', level: 4, archived: true, archivedAt: '02.01.2027', archivedBy: 'Snikkas' }
+        ];
+        CLOUD.trashedList = [
+          { id: 'c_trash', name: 'Papierkorbheld', owner: 'Bob', campaignId: 'default', sheetType: 'character', level: 5, trashedAt: '02.01.2027', trashedBy: 'Bob' }
+        ];
+        CLOUD.adminCharSearch = '';
+        CLOUD.adminCharStatus = 'all';
+        CLOUD.adminCharOwner = '';
+        CLOUD.adminCharCamp = '';
+        CLOUD.adminCharType = 'heroes';
+        CLOUD.loading = false;
+        CLOUD.archivedLoading = false;
+        CLOUD.trashedLoading = false;
+
+        // 1. Admin schickt Kampagnen- & Default-Charakter zurück zur Startseite (Lobby aus)
+        CLOUD.isAdmin = true;
+        CLOUD.currentUser = 'Snikkas';
+        assert.equal(setCharLobbyVisibility('c_camp', false, { silentToast: true }), true);
+        assert.equal(isCharLobbyVisible('c_camp'), false);
+        assert.equal(setCharLobbyVisibility('c_def', false, { silentToast: true }), true);
+        assert.equal(isCharLobbyVisible('c_def'), false);
+
+        const campGridAfterHide = renderLobbyCharsGridInnerHtml({ id: 'camp_a', name: 'Schattenpakt' });
+        const defGridAfterHide = renderLobbyCharsGridInnerHtml({ id: 'default', name: 'Ohne Kampagne / Allgemein' });
+        assert.ok(!campGridAfterHide.includes('Kampagnenheld'), 'Versteckter Kampagnenheld verschwindet aus Lobby');
+        assert.ok(!defGridAfterHide.includes('Defaultheld'), 'Versteckter Defaultheld verschwindet aus Lobby');
+
+        // Besitzer sieht sie weiterhin auf eigener Startseite
+        CLOUD.isAdmin = false;
+        CLOUD.currentUser = 'Bob';
+        const bobOwnIds = ownCharacters().map(x => x.id);
+        assert.ok(bobOwnIds.includes('c_camp') && bobOwnIds.includes('c_def'), 'Besitzer behält beide auf eigener Startseite');
+
+        // Admin gibt sie wieder frei
+        CLOUD.isAdmin = true;
+        CLOUD.currentUser = 'Snikkas';
+        assert.equal(setCharLobbyVisibility('c_camp', true, { silentToast: true }), true);
+        assert.equal(setCharLobbyVisibility('c_def', true, { silentToast: true }), true);
+        assert.ok(renderLobbyCharsGridInnerHtml({ id: 'camp_a', name: 'Schattenpakt' }).includes('Kampagnenheld'));
+        assert.ok(renderLobbyCharsGridInnerHtml({ id: 'default', name: 'Ohne Kampagne / Allgemein' }).includes('Defaultheld'));
+
+        // 2. openLobbyCharMenu: Admin sieht Lobby-aus & Archiv in Kampagne UND default; Spieler nicht
+        const dummyAnchor = { getBoundingClientRect: () => ({ left: 10, right: 40, top: 10, bottom: 30, width: 30, height: 20 }), closest: () => null };
+        openLobbyCharMenu(dummyAnchor, 'c_def', true);
+        const admDefLabels = (CTX_MENU.opts?.items || []).map(it => it.label || '');
+        assert.ok(admDefLabels.includes('Zur Startseite schicken (Lobby aus)'), 'Admin-Menü in default enthält Lobby-aus');
+        assert.ok(admDefLabels.includes('Ins Charakter-Archiv verschieben'), 'Admin-Menü in default enthält Archivieren');
+
+        openLobbyCharMenu(dummyAnchor, 'c_camp', true);
+        const admCampLabels = (CTX_MENU.opts?.items || []).map(it => it.label || '');
+        assert.ok(admCampLabels.includes('Zur Startseite schicken (Lobby aus)'), 'Admin-Menü in Kampagne enthält Lobby-aus');
+        assert.ok(admCampLabels.includes('Ins Charakter-Archiv verschieben'), 'Admin-Menü in Kampagne enthält Archivieren');
+
+        CLOUD.isAdmin = false;
+        CLOUD.currentUser = 'Bob';
+        openLobbyCharMenu(dummyAnchor, 'c_camp', true);
+        const bobLabels = (CTX_MENU.opts?.items || []).map(it => it.label || '');
+        assert.ok(!bobLabels.includes('Zur Startseite schicken (Lobby aus)'), 'Normaler Spieler sieht keinen Admin-Lobby-Eintrag');
+        assert.ok(!bobLabels.includes('Ins Charakter-Archiv verschieben'), 'Normaler Spieler sieht keinen Archiv-Eintrag');
+
+        // 3. Admin-Panel zeigt aktive, private, archivierte & Papierkorb-Bögen + Filter + scroll-key
+        CLOUD.isAdmin = true;
+        CLOUD.currentUser = 'Snikkas';
+        const admHtmlAll = renderAdminPanelModalHtml();
+        assert.ok(admHtmlAll.includes('data-scroll-key="adminAllCharsList"'), 'Admin-Liste besitzt stabilen data-scroll-key');
+        for (const nm of ['Kampagnenheld', 'Defaultheld', 'Privatheld', 'Archivheld', 'Papierkorbheld']) {
+          assert.ok(admHtmlAll.includes(nm), `Admin-Panel zeigt ${nm}`);
+        }
+        CLOUD.adminCharStatus = 'home';
+        const admHtmlHome = renderAdminPanelModalHtml();
+        assert.ok(admHtmlHome.includes('Privatheld') && !admHtmlHome.includes('Kampagnenheld') && !admHtmlHome.includes('Archivheld'), 'Filter home zeigt nur private Startseiten-Bögen');
+        CLOUD.adminCharStatus = 'archived';
+        const admHtmlArch = renderAdminPanelModalHtml();
+        assert.ok(admHtmlArch.includes('Archivheld') && !admHtmlArch.includes('Privatheld'), 'Filter archived zeigt nur archivierte Bögen');
+        CLOUD.adminCharStatus = 'all';
+        CLOUD.adminCharCamp = 'default';
+        const admHtmlDef = renderAdminPanelModalHtml();
+        assert.ok(admHtmlDef.includes('Defaultheld') && !admHtmlDef.includes('Kampagnenheld'), 'Kampagnenfilter default funktioniert');
+        CLOUD.adminCharCamp = '';
+        CLOUD.adminCharSearch = 'archiv';
+        const admHtmlSearch = renderAdminPanelModalHtml();
+        assert.ok(admHtmlSearch.includes('Archivheld') && !admHtmlSearch.includes('Defaultheld'), 'Suchfilter funktioniert');
+        CLOUD.adminCharSearch = '';
+
+        // 4. Benutzerprofil zeigt für Admin interaktive Spieler-Charakterliste inkl. Archiv & Privat
+        UI.modal = 'userProfile';
+        UI.profileUser = 'Bob';
+        renderModal(true, true);
+        assert.ok(fakeModalMount.innerHTML.includes('data-scroll-key="profileAdminCharsList"'), 'Profil-Admin-Liste besitzt data-scroll-key');
+        assert.ok(fakeModalMount.innerHTML.includes('Privatheld'), 'Admin sieht privaten Bogen im Spielerprofil');
+        assert.ok(fakeModalMount.innerHTML.includes('Archivheld'), 'Admin sieht archivierten Bogen im Spielerprofil');
+        assert.ok(fakeModalMount.innerHTML.includes('data-action="admin-toggle-char-lobby"'), 'Admin kann Lobby an/aus im Profil schalten');
+        assert.ok(fakeModalMount.innerHTML.includes('data-action="admin-archive-char"'), 'Admin kann im Profil archivieren');
+      } finally {
+        CLOUD.isAdmin = prevIsAdmin;
+        CLOUD.currentUser = prevUser;
+        CLOUD.list = prevList;
+        CLOUD.archivedList = prevArch;
+        CLOUD.trashedList = prevTrash;
+        CLOUD.registry = prevReg;
+        UI.modal = prevModal;
+        UI.profileUser = prevProfile;
+        globalThis.document.getElementById = prevGetById;
+      }
+
+      passed++;
+      console.log('✓ Test #36: Admin Lobby an/aus (inkl. default), Lobby-Menü, Admin-Charakterverwaltung & Spielerprofil');
+    }
   } finally {
     globalThis.document.getElementById = origGetById;
     globalThis.fetch = origFetch;
