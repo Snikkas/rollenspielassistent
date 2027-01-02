@@ -807,14 +807,42 @@ export function moveOwnChar(charId, dir) {
   hooks.renderMain?.();
 }
 
-export function toggleCharLobby(charId) {
-  if (!owns(charId) && !CLOUD.isAdmin) return;
+export function setCharLobbyVisibility(charId, visible, { silentToast = false } = {}) {
+  const cid = String(charId || '').trim();
+  if (!cid || (!owns(cid) && !CLOUD.isAdmin)) return false;
   if (!CLOUD.registry.charLobby || typeof CLOUD.registry.charLobby !== 'object') CLOUD.registry.charLobby = {};
-  CLOUD.registry.charLobby[charId] = !isCharLobbyVisible(charId) ? true : false;
+  const nextVis = Boolean(visible);
+  CLOUD.registry.charLobby[cid] = nextVis;
   saveRegistryLocal();
   hooks.syncCloudRegistry?.(true);
+  hooks.publishCharLobbyChange?.(cid, nextVis);
+  hooks.renderHeader?.();
   hooks.renderMain?.();
-  toast(CLOUD.registry.charLobby[charId] === false ? 'Charakter ist privat und nicht in der Lobby.' : 'Charakter ist in der Lobby freigegeben.');
+  if (UI.modal === 'adminPanel' || UI.modal === 'userProfile') hooks.renderModal?.();
+  if (!silentToast) {
+    const ch = (CLOUD.list || []).find(x => x && x.id === cid);
+    const owner = String(getCharOwner(cid) || ch?.owner || '').trim();
+    const charName = String(ch?.name || (S?.charId === cid ? S.profile?.name : '') || '').trim() || 'Charakter';
+    const isAdminForeign = Boolean(CLOUD.isAdmin && !owns(cid));
+    if (!nextVis) {
+      if (isAdminForeign) {
+        toast(owner
+          ? `„${charName}“ wurde zurück zur Startseite von ${owner} geschickt (Lobby aus).`
+          : `„${charName}“ wurde aus der Lobby ausgeblendet (Lobby aus).`);
+      } else {
+        toast('Charakter ist privat und nicht in der Lobby.');
+      }
+    } else {
+      toast(isAdminForeign
+        ? `„${charName}“ ist wieder in der Lobby sichtbar (Lobby an).`
+        : 'Charakter ist in der Lobby freigegeben.');
+    }
+  }
+  return true;
+}
+
+export function toggleCharLobby(charId) {
+  return setCharLobbyVisibility(charId, !isCharLobbyVisible(charId));
 }
 
 export function toggleCharStats(charId) {
