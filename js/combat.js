@@ -8,7 +8,7 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
-  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
+  S, D, UI, CLOUD, DUEL, COMBAT, LIVE_TAB_ID, diceLogs, normIniDir, getWeaponSubtype, isArmorShield, isWeaponBlockable, hasNoPrimaryBlockZone, getShieldBlockZones, normDmgType, getMeleeAttrDmgType, getDmgTypeLabel, dmgTypeLabelToOpt, getSheetMlpDmgTypeList, normDmgPool, expandDmgPools, findStatusDef, getStatusSpecKeys, getStatusSpecStacksForKey, statusSpecMatchesRollIdx, guardStatusOpsNoConflict, getCharCampaignId, getCharOwner, getActiveLiveCampaignId, canManageCampaign, isGlobalGM, isEnemySheet, getEnemyMeta, shouldHideOpponentDetails, toast, triggerNiceEasterEgg, logChron, save, makeWoundEntry, normWoundsList
 } from './state.js';
 import {
   calcActiveMods, getSheetShields, getWeaponRollMeta, getShieldRollMeta, findPwItem, getPowerActionRollMeta, getZoneArmorModEntries, evalEqStatVal, evalDynamicFormula, getStatusDamageMods, getPowerDamageBonusMods, getArmorTagProtBonus
@@ -785,7 +785,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
   const noZone = poolMeta.noZone;
   const activePower = (!isLob && COMBAT.powerId) ? findPwItem(COMBAT.powerKind || 'power', COMBAT.powerId) : null;
   const pwRollIdx = Math.max(0, toInt(COMBAT.powerRollIdx, 0));
-  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
+  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx, { prepPaused: Boolean(D.prepPaused) }) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
   const allowWeapon = !powerMeta || powerMeta.useWeapon;
   const hitWeaponId = (hit.weaponId !== undefined && hit.weaponId !== null) ? hit.weaponId : COMBAT.weaponId;
@@ -839,9 +839,10 @@ export function calculateCombatDamage(hitOrIdx = 0){
       : 0)
     : 0;
   const weaponDmg = toInt(selOpt.val, 0) + weaponExtraBonus;
-  const powerDmgBonus = powerMeta
-    ? toInt(isMlp ? powerMeta.dmgBonusMlpVal : pool === 'ap' ? powerMeta.dmgBonusApVal : pool === 'map' ? powerMeta.dmgBonusMapVal : powerMeta.dmgBonusVal, 0)
-    : 0;
+  const powerDmgBonusEval = powerMeta
+    ? (isMlp ? powerMeta.dmgBonusMlpEval : pool === 'ap' ? powerMeta.dmgBonusApEval : pool === 'map' ? powerMeta.dmgBonusMapEval : powerMeta.dmgBonusEval)
+    : null;
+  const powerDmgBonus = powerDmgBonusEval ? toInt(powerDmgBonusEval.val, 0) : 0;
   const fxParts = isLob ? [] : activeDmgParts(S);
   const fxDmgBonus = isStamina ? 0 : fxParts.reduce((s, p) => s + p.val, 0);
   const verheerendX = isStamina ? 0 : findTagNumericVal(tags, /^verheerend\b/i);
@@ -970,6 +971,7 @@ export function calculateCombatDamage(hitOrIdx = 0){
     activePower,
     powerMeta,
     powerDmgBonus,
+    powerDmgBonusEval,
     pwDmgOut,
     isFixedDmg,
     fxDmgBonus,
@@ -1103,7 +1105,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
             op: sp.op === 'remove' ? 'remove' : 'apply',
             removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
             k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-            overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+            overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1)
           };
         });
       });
@@ -1364,7 +1366,7 @@ export function initCombatFromRoll({ T, res, isManualBlocked = false, isAtkBlk20
             durN: sp.durN || 1,
             durOwner: sp.durOwner || 'target',
             overrideInternal: Boolean(sp.overrideInternal),
-            iniDir: sp.iniDir || 1,
+            iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1),
             checked,
             saveTest: hasSave ? sp.saveTest : null,
             saveSpecId
@@ -1498,7 +1500,7 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
           op: sp.op === 'remove' ? 'remove' : 'apply',
           removeMode: sp.removeMode === 'stacks' ? 'stacks' : 'all',
           k, stacks: evStk, durType: sp.durType || 'default', durN: sp.durN || 1, durOwner: sp.durOwner || 'target',
-          overrideInternal: Boolean(sp.overrideInternal), iniDir: sp.iniDir || 1
+          overrideInternal: Boolean(sp.overrideInternal), iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1)
         };
       }));
       const guarded = guardStatusOpsNoConflict(rawEntries);
@@ -1536,8 +1538,9 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
     const effAttrKey = String(hand.attrKey || (weapon ? getWeaponRollMeta(weapon).attrKey : '') || '').trim().toUpperCase();
     const tags = getWeaponAllTags(weapon, ammo);
     const nichtParierbar = hasTagMatch(tags, /^nicht\s+parierbar\b/i);
-    const handOpp = hand.T?.opp?.ready ? hand.T.opp : opp;
+    const handOpp = hand.T?.opp ? (hand.T.opp.ready ? hand.T.opp : null) : opp;
     const oppCat = handOpp?.oppRollCat || '';
+    const oppDefLabel = String(handOpp?.oppShortLabel || oppCat || '').trim();
     const isDefBlock = Boolean(handOpp && oppCat === 'Blocken');
     const isDefParryUnparryable = Boolean(handOpp && oppCat === 'Parieren' && nichtParierbar);
     const canResolveBlock = Boolean(isDefBlock || isDefParryUnparryable);
@@ -1630,7 +1633,7 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
             durN: sp.durN || 1,
             durOwner: sp.durOwner || 'target',
             overrideInternal: Boolean(sp.overrideInternal),
-            iniDir: sp.iniDir || 1,
+            iniDir: normIniDir(sp.iniDir, k === 'abgelenkt' ? -1 : 1),
             checked,
             saveTest: hasSave ? sp.saveTest : null,
             saveSpecId
@@ -1727,6 +1730,8 @@ export function initCombatFromDualWieldRoll({ hands = [], attackerName = '', ski
           rollIdx: rh.rollIdx,
           handRole: hand.role === 'off' ? 'off' : 'main',
           handLabel: hand.handLabel || (hand.role === 'off' ? '🤚 NH' : '🖐️ HH'),
+          oppDefCat: oppCat,
+          oppDefLabel,
           weaponId: weapon?.id || null,
           shieldId: null,
           ammoId: ammo?.id || null,
@@ -2005,7 +2010,7 @@ function buildHiddenEnemyDmgFormula(calc){
   if(calc.mehrfachschussBonus) parts.push(`+ ${calc.mehrfachschussBonus} Mehrfachschuss (${calc.mehrfachschussX})`);
   if(calc.dmgMod) parts.push(`${calc.dmgMod > 0 ? '+' : '−'} ${Math.abs(calc.dmgMod)} Mod`);
   if(calc.blockRed) parts.push(`− ${calc.blockRed} Block`);
-  return `${parts.join(' ')} → ${calc.finalDmg} ${calc.poolLbl} (nach Gegner-Rüstung)`;
+  return `${parts.join(' ')} → ${calc.finalDmg} ${calc.poolLbl} (nach Ziel-Rüstung)`;
 }
 
 export function publishCombatDamageToFeed(hitIdx = 0){
@@ -2443,7 +2448,7 @@ export async function acceptCombatDamageOffer(offerId){
   const resKey = pMeta.resKey;
   const useOverflow = Boolean(pMeta.isStamina && offer.apOverflowToLp !== false);
   const targetIsEnemy = isEnemySheet(offer.targetCharId);
-  let logText = `💥 Schaden erhalten (${offer.attackerName || 'Gegner'}, ${offer.weaponName || 'Angriff'}, ${offer.zoneName || 'Zone'}): −${amt} ${poolLbl}${offer.thresholdLabel ? ` [${offer.thresholdLabel}]` : ''}`;
+  let logText = `💥 Schaden erhalten (${offer.attackerName || 'Angreifer'}, ${offer.weaponName || 'Angriff'}, ${offer.zoneName || 'Zone'}): −${amt} ${poolLbl}${offer.thresholdLabel ? ` [${offer.thresholdLabel}]` : ''}`;
   const isOwnOpen = isEditableOpenSheet(offer.targetCharId);
   let prevVal = null, newVal = null;
   let overflow = { apExcess: 0, lpLoss: 0, mapExcess: 0, mlpLoss: 0 };
@@ -2567,7 +2572,7 @@ export async function acceptCombatDamageOffer(offerId){
         srcName: offer.weaponName || offer.attackerName || 'Treffer',
         casterCharId: offer.attackerCharId || '',
         targetName: offer.targetName || 'Ziel',
-        actorName: offer.attackerName || 'Gegner',
+        actorName: offer.attackerName || 'Angreifer',
         campaignId: offer.campaignId || getActiveDiceCampaignId()
       });
       if(stRes?.ok){
@@ -3194,21 +3199,21 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const targetIsEnemy = Boolean(COMBAT.targetCharId && isEnemySheet(COMBAT.targetCharId));
   const th = calc.threshold;
   const thCls = th.level === 'heavy'
-    ? 'border-rose-500 bg-rose-500/20 text-rose-200'
+    ? 'is-danger'
     : th.level === 'medium'
-      ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+      ? 'is-warn'
       : th.level === 'light'
-        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-        : 'bdr-line bg-black/20 t-mut';
+        ? 'is-warn'
+        : '';
   const hiAttr = `data-hit-idx="${hitIdx}"`;
 
   const isCustomZone = Boolean(calc.zoneName && !calc.hitZones.some(z => String(z.zone || '').trim().toLowerCase() === calc.zoneName.toLowerCase()));
   const zoneBtnsHtml = (isCustomZone
-    ? `<button type="button" data-action="combat-set-zone" ${hiAttr} data-zone="${esc(calc.zoneName)}" data-tip="Individuelle Block-/Trefferzone: ${esc(calc.zoneName)}" class="btn py-1 px-2 text-[11px] font-extrabold btn-pri">🛡️ ${esc(calc.zoneName)}</button>`
+    ? `<button type="button" data-action="combat-set-zone" ${hiAttr} data-zone="${esc(calc.zoneName)}" data-tip="Individuelle Block-/Trefferzone: ${esc(calc.zoneName)}" class="btn py-1 px-2 text-[11px] font-bold btn-pri">🛡 ${esc(calc.zoneName)}</button>`
     : '') + calc.hitZones.map(z => {
     const zn = String(z.zone || '').trim();
     const act = zn.toLowerCase() === calc.zoneName.toLowerCase();
-    return `<button type="button" data-action="combat-set-zone" ${hiAttr} data-zone="${esc(zn)}" data-tip="Trefferzone ${esc(zn)} (${esc(z.range || '')}${z.size ? ', ' + esc(z.size) : ''})" class="btn py-1 px-2 text-[11px] font-extrabold ${act ? 'btn-pri' : 'opacity-85 hover:opacity-100'}">${esc(zn)}${z.range ? ` <span class="text-[9px] opacity-75 tabular">(${esc(z.range)})</span>` : ''}</button>`;
+    return `<button type="button" data-action="combat-set-zone" ${hiAttr} data-zone="${esc(zn)}" data-tip="Trefferzone ${esc(zn)} (${esc(z.range || '')}${z.size ? ', ' + esc(z.size) : ''})" class="btn py-1 px-2 text-[11px] font-bold ${act ? 'btn-pri' : 'opacity-85 hover:opacity-100'}">${esc(zn)}${z.range ? ` <span class="text-[9px] opacity-75 tabular">(${esc(z.range)})</span>` : ''}</button>`;
   }).join('');
 
   const showOptVal = Boolean(calc.weapon || calc.atkShield);
@@ -3217,7 +3222,7 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const dmgTypeBtnsHtml = calc.opts.map(o => {
     const act = selKeySet.has(o.key);
     const valSpan = (showOptVal || o.val) ? ` <span class="opacity-80">+${o.val}</span>` : '';
-    return `<button type="button" data-action="combat-set-dmgtype" ${hiAttr} data-dmgtype="${esc(o.key)}" class="btn py-1 px-2 text-[11px] font-extrabold tabular ${act ? 'btn-pri' : 'opacity-85 hover:opacity-100'}">${isMultiTypeMode ? (act ? '☑ ' : '☐ ') : ''}${o.fromPower ? '✨ ' : ''}${esc(o.shortLabel || o.label)}${valSpan}</button>`;
+    return `<button type="button" data-action="combat-set-dmgtype" ${hiAttr} data-dmgtype="${esc(o.key)}" class="btn py-1 px-2 text-[11px] font-bold tabular ${act ? 'btn-pri' : 'opacity-85 hover:opacity-100'}">${isMultiTypeMode ? (act ? '☑ ' : '☐ ') : ''}${o.fromPower ? '✨ ' : ''}${esc(o.shortLabel || o.label)}${valSpan}</button>`;
   }).join('');
 
   const shieldBlockBtnsHtml = (!hideTarget && calc.targetShields && calc.targetShields.length)
@@ -3225,36 +3230,36 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         const act = hitEntry.blockShieldId === sh.id;
         const shName = String(sh.name || '').trim() || 'Schild';
         const sp = calcArmorPieceProtection(sh, calc.selOpt, calc.pool, calc.targetM, calc.targetSheet);
-        return `<button type="button" data-action="combat-set-block-shield" ${hiAttr} data-id="${esc(sh.id)}" data-tip="Addiert den Schild-Rüstungswert (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'}) zur normalen Zonenrüstung" class="btn py-1 px-2.5 text-[11px] font-extrabold tabular ${act ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100' : 'opacity-80 hover:opacity-100'}">${act ? '☑' : '☐'} 🛡️ ${esc(shName)} (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'})</button>`;
+        return `<button type="button" data-action="combat-set-block-shield" ${hiAttr} data-id="${esc(sh.id)}" data-tip="Addiert den Schild-Rüstungswert (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'}) zur normalen Zonenrüstung" class="btn py-1 px-2.5 text-[11px] font-bold tabular ${act ? 'st-tone-info' : 'opacity-85 hover:opacity-100'}">${act ? '☑' : '☐'} 🛡 ${esc(shName)} (+${sp.total} ${calc.pool === 'mlp' ? 'mRP' : 'gRP'})</button>`;
       }).join('')
     : '';
 
   const blockToggleHtml = hitEntry.isBlocked
     ? `<div class="flex flex-wrap items-center gap-1.5">
         ${shieldBlockBtnsHtml}
-        <button type="button" data-action="combat-toggle-block-red" ${hiAttr} data-tip="Schadensreduktion der blockfähigen Waffe. Ersetzt die Standard-Blockreduktion und wird nicht zusätzlich addiert." class="btn py-1 px-2.5 text-[11px] font-extrabold ${(hitEntry.blockItemRed && !calc.blockShield) ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'opacity-80'}">${(hitEntry.blockItemRed && !calc.blockShield) ? '☑' : '☐'} ⚔️ Blockfähige Waffe (−2 Schaden)</button>
-        ${calc.durchschlagX ? `<span class="px-2 py-1 rounded-lg border text-[10px] font-black tabular ${calc.durchschlagApplied ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200' : 'border-cyan-400/35 bg-cyan-500/10 text-cyan-300/80'}">⚡ Durchschlag (${calc.durchschlagX})${calc.durchschlagApplied ? ' AKTIV!' : ''}</span>` : ''}
+        <button type="button" data-action="combat-toggle-block-red" ${hiAttr} data-tip="Schadensreduktion der blockfähigen Waffe. Ersetzt die Standard-Blockreduktion und wird nicht zusätzlich addiert." class="btn py-1 px-2.5 text-[11px] font-bold ${(hitEntry.blockItemRed && !calc.blockShield) ? 'st-tone-warn' : 'opacity-85'}">${(hitEntry.blockItemRed && !calc.blockShield) ? '☑' : '☐'} Blockfähige Waffe (−2 Schaden)</button>
+        ${calc.durchschlagX ? `<span class="st-dice-chip ${calc.durchschlagApplied ? 'is-info' : ''} !py-0.5 !px-2 font-black tabular">Durchschlag (${calc.durchschlagX})${calc.durchschlagApplied ? ' aktiv' : ''}</span>` : ''}
       </div>`
     : '';
 
   const critBannerHtml = calc.isCrit
-    ? `<div class="text-[11px] font-black px-2.5 py-1 rounded-lg border border-amber-400/75 bg-amber-500/20 text-amber-200 tabular">★ ${calc.headCrit?'Kopf: kritische Ziffer 3 (Endziffer 1–3). ':'Kritischer Erfolg beim Trefferwurf: '}+${calc.critBonus} Extraschaden aktiv!</div>`
+    ? `<div class="st-dice-card st-dice-warn !py-1.5 !px-2.5 text-[11px] font-black st-txt-warn tabular">★ ${calc.headCrit?'Kopf: kritische Ziffer 3 (Endziffer 1–3). ':'Kritischer Erfolg beim Trefferwurf: '}+${calc.critBonus} Extraschaden aktiv!</div>`
     : '';
 
   const blockedBannerHtml = hitEntry.isBlocked
-    ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border border-amber-400/65 bg-amber-500/15 text-amber-200 leading-snug">
-        🛡️ ${hitEntry.blockReason === 'nicht_parierbar'
+    ? `<div class="st-dice-card st-dice-warn !py-1.5 !px-2.5 text-[11px] font-bold leading-snug">
+        <span class="st-txt-warn font-black">${hitEntry.blockReason === 'nicht_parierbar'
           ? '„Nicht parierbar“ – Parade zählt als Blocken'
-          : 'Erfolgreich geblockt'}: statisch <strong class="text-white">3 EG</strong> (kein kritischer Treffer) • Verteidiger bestimmt die geblockte Trefferzone${calc.blockShield && !hideTarget ? ` (inkl. 🛡️ ${esc(calc.blockShield.name || 'Schild')} + Zonenrüstung)` : (hitEntry.blockItemRed ? ' (inkl. −2 Schaden durch blockfähige Waffe + Zonenrüstung)' : ' (+ dahinterliegende Rüstung)')}.
+          : 'Erfolgreich geblockt'}:</span> statisch <strong>3 EG</strong> (kein kritischer Treffer) • Verteidiger bestimmt die geblockte Trefferzone${calc.blockShield && !hideTarget ? ` (inkl. ${esc(calc.blockShield.name || 'Schild')} + Zonenrüstung)` : (hitEntry.blockItemRed ? ' (inkl. −2 Schaden durch blockfähige Waffe + Zonenrüstung)' : ' (+ dahinterliegende Rüstung)')}.
       </div>`
     : '';
 
   const verheerendHtml = calc.verheerendX
-    ? `<div class="text-[10px] font-extrabold px-2 py-1 rounded-lg border tabular ${calc.verheerendBonus ? 'border-orange-400/60 bg-orange-500/20 text-orange-200' : 'bdr-line bg-black/20 t-mut'}">🔥 Verheerend (${calc.verheerendX}): ${calc.verheerendBonus ? `+${calc.verheerendBonus} Schaden aktiv (${calc.eg} ≥ 5 EG)` : `inaktiv (${calc.eg} < 5 EG)`}</div>`
+    ? `<div class="st-dice-chip ${calc.verheerendBonus ? 'is-warn' : ''} !py-1 !px-2 font-bold tabular">Verheerend (${calc.verheerendX}): ${calc.verheerendBonus ? `+${calc.verheerendBonus} Schaden aktiv (${calc.eg} ≥ 5 EG)` : `inaktiv (${calc.eg} < 5 EG)`}</div>`
     : '';
 
   const mehrfachschussHtml = calc.mehrfachschussX
-    ? `<div class="text-[10px] font-extrabold px-2 py-1 rounded-lg border tabular ${calc.mehrfachschussBonus ? 'border-amber-400/60 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/20 t-mut'}">🏹 Mehrfachschuss (${calc.mehrfachschussX}): ${calc.mehrfachschussBonus ? `+${calc.mehrfachschussBonus} Schaden aktiv (⌊${calc.eg} / ${calc.mehrfachschussX}⌋)` : `inaktiv (${calc.eg} < ${calc.mehrfachschussX} EG)`}</div>`
+    ? `<div class="st-dice-chip ${calc.mehrfachschussBonus ? 'is-warn' : ''} !py-1 !px-2 font-bold tabular">Mehrfachschuss (${calc.mehrfachschussX}): ${calc.mehrfachschussBonus ? `+${calc.mehrfachschussBonus} Schaden aktiv (⌊${calc.eg} / ${calc.mehrfachschussX}⌋)` : `inaktiv (${calc.eg} < ${calc.mehrfachschussX} EG)`}</div>`
     : '';
 
   const pMeta = calc.poolMeta;
@@ -3264,26 +3269,26 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const armorRowsHtml = calc.armor.pieces.length
     ? calc.armor.pieces.map(p => {
         if(p.isShieldBlock){
-          return `<div class="flex items-center justify-between gap-2 text-[11px] tabular min-w-0 px-1.5 py-0.5 -mx-1.5 rounded bg-cyan-500/15 border border-cyan-400/35"><span class="truncate font-extrabold text-cyan-200">${esc(p.name)}</span><span class="text-cyan-200/90 shrink-0">${p.grp ? `gRP ${p.grp} + ` : ''}${esc(p.specDesc)} = <strong class="text-cyan-200">+${p.total}</strong></span></div>`;
+          return `<div class="flex items-center justify-between gap-2 text-[11px] tabular min-w-0 st-dice-chip is-info is-row !py-0.5 !px-1.5"><span class="truncate font-extrabold">${esc(p.name)}</span><span class="shrink-0 opacity-90">${p.grp ? `gRP ${p.grp} + ` : ''}${esc(p.specDesc)} = <strong>+${p.total}</strong></span></div>`;
         }
-        return `<div class="flex items-center justify-between gap-2 text-[11px] tabular min-w-0"><span class="truncate font-bold">${esc(p.name)}</span><span class="t-mut shrink-0">${p.grp ? `gRP ${p.grp} + ` : ''}${esc(p.specDesc)} = <strong class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${p.total}</strong></span></div>`;
+        return `<div class="flex items-center justify-between gap-2 text-[11px] tabular min-w-0"><span class="truncate font-semibold">${esc(p.name)}</span><span class="t-mut shrink-0">${p.grp ? `gRP ${p.grp} + ` : ''}${esc(p.specDesc)} = <strong class="${isMlpPool ? 'st-txt-npc' : 'st-txt-ok'}">${p.total}</strong></span></div>`;
       }).join('')
     : `<div class="text-[11px] t-mut">${calc.targetSheet ? (isMlpPool ? 'Keine angelegte Rüstung bietet mentale Rüstungspunkte (mRP).' : `Keine angelegte Rüstung deckt „${esc(calc.zoneName)}“ ab.`) : 'Kein Ziel-Charakterbogen gewählt (Rüstung über ± manuell anpassbar).'}</div>`;
 
   const armorSectionHtml = isStaminaPool
     ? ''
     : (hideTarget
-      ? `<div class="p-2 rounded-lg bg-black/25 border bdr-line flex items-center justify-between gap-2 text-[11px] t-mut min-w-0">
-          <span class="font-bold ${isMlpPool ? 'text-indigo-300/90' : 'text-emerald-300/90'}">${isMlpPool ? '🧠 Mentale Rüstung' : `🛡️ Rüstung (${esc(calc.fullZoneName)})`}</span>
-          <span class="text-[10px] font-semibold">🔒 Automatisch verrechnet (Details verborgen)</span>
+      ? `<div class="st-combat-armor-box flex items-center justify-between gap-2 text-[11px] t-mut min-w-0">
+          <span class="font-bold ${isMlpPool ? 'st-txt-npc' : 'st-txt-ok'}">${isMlpPool ? 'Mentale Rüstung' : `Rüstung (${esc(calc.fullZoneName)})`}</span>
+          <span class="text-[10px] font-semibold">Automatisch verrechnet (Details verborgen)</span>
         </div>`
-      : `<div class="p-2 rounded-lg bg-black/25 border ${calc.blockShield ? 'border-cyan-400/45' : (isMlpPool ? 'border-indigo-400/35' : 'bdr-line')} space-y-1 min-w-0">
+      : `<div class="st-combat-armor-box ${calc.blockShield ? 'is-shield' : (isMlpPool ? 'is-mlp' : '')} space-y-1 min-w-0">
           <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold">
-            <span class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'} uppercase tracking-wider">${isMlpPool ? '🧠 Mentale Rüstung (global)' : `🛡️ Rüstung (${esc(calc.fullZoneName)} • ${esc(calc.selOpt.shortLabel || calc.selOpt.label)})`}${calc.blockShield ? ' <span class="text-cyan-300">+ Schild</span>' : ''}</span>
-            <span class="${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'} tabular">Gesamt: ${calc.armor.total}</span>
+            <span class="${isMlpPool ? 'st-txt-npc' : 'st-txt-ok'} uppercase tracking-wider">${isMlpPool ? 'Mentale Rüstung (global)' : `Rüstung (${esc(calc.fullZoneName)} • ${esc(calc.selOpt.shortLabel || calc.selOpt.label)})`}${calc.blockShield ? ' <span class="st-txt-info">+ Schild</span>' : ''}</span>
+            <span class="${isMlpPool ? 'st-txt-npc' : 'st-txt-ok'} tabular">Gesamt: ${calc.armor.total}</span>
           </div>
           ${armorRowsHtml}
-          ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${(!noZonePool && hitEntry.isBlocked) ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : (isMlpPool ? 'Mentale Rüstungspunkte (mRP) aus aktiven Kräften & Augmenten' : 'Generelle Rüstungspunkte (gRP Überall) aus aktiven Kräften & Augmenten')}">${(!noZonePool && hitEntry.isBlocked) ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'mRP' : 'gRP Überall'})`}</span><span class="font-bold ${isMlpPool ? 'text-indigo-300' : 'text-emerald-300'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
+          ${calc.armor.globalMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut" data-tip="${(!noZonePool && hitEntry.isBlocked) ? 'Standardwert für Schadensreduktion durch blockfähige Gegenstände. Gilt nur, wenn keine blockfähige Waffe und kein Schild mit Rüstungswert verrechnet wird.' : (isMlpPool ? 'Mentale Rüstungspunkte (mRP) aus aktiven Kräften & Augmenten' : 'Generelle Rüstungspunkte (gRP Überall) aus aktiven Kräften & Augmenten')}">${(!noZonePool && hitEntry.isBlocked) ? 'Standard-Blockreduktion' : `Aktive Effekte (${isMlpPool ? 'mRP' : 'gRP Überall'})`}</span><span class="font-bold ${isMlpPool ? 'st-txt-npc' : 'st-txt-ok'}">${fmtSign(calc.armor.globalMod)}</span></div>` : ''}
           ${calc.armor.standardSkipped ? `<div class="text-[10px] t-mut">Standard-Blockreduktion entfällt, weil bereits ein blockfähiger Gegenstand verrechnet wird.</div>` : ''}
           ${calc.armor.manualMod ? `<div class="flex items-center justify-between gap-2 text-[11px] tabular"><span class="t-mut">Manueller Rüstungs-Mod</span><span class="font-bold">${fmtSign(calc.armor.manualMod)}</span></div>` : ''}
         </div>`);
@@ -3293,24 +3298,24 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         const hasPart = calc.partialArmors && calc.partialArmors.length > 0;
         const partNames = hasPart ? calc.partialArmors.map(p => `${p.name} (${p.matchedSubs.join(', ')})`).join(' • ') : '';
         const warnHtml = (hasPart && !calc.subZoneName)
-          ? `<div class="p-1.5 px-2 rounded-lg border border-amber-400/60 bg-amber-500/15 text-[10px] font-extrabold text-amber-200 flex flex-wrap items-center justify-between gap-1.5">
-              <span>🛡️ Teilrüstung aktiv${hideTarget ? '' : `: ${esc(partNames)}`} – Detailzone bestimmen!</span>
-              <button type="button" data-action="combat-roll-subhz" ${hiAttr} class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">🔍 Detail-W100</button>
+          ? `<div class="st-dice-card st-dice-warn !py-1.5 !px-2 text-[10px] font-bold st-txt-warn flex flex-wrap items-center justify-between gap-1.5">
+              <span>Teilrüstung aktiv${hideTarget ? '' : `: ${esc(partNames)}`} – Detailzone bestimmen!</span>
+              <button type="button" data-action="combat-roll-subhz" ${hiAttr} class="btn py-0.5 px-2 text-[10px] font-black st-tone-warn">Detail-W100</button>
             </div>`
           : '';
         const subBtns = [
-          `<button type="button" data-action="combat-set-subzone" ${hiAttr} data-subzone="" class="btn py-0.5 px-2 text-[10px] font-extrabold ${!calc.subZoneName ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">Allgemein</button>`,
+          `<button type="button" data-action="combat-set-subzone" ${hiAttr} data-subzone="" class="btn py-0.5 px-2 text-[10px] font-bold ${!calc.subZoneName ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">Allgemein</button>`,
           ...calc.subZones.map(sz => {
             const sn = String(sz.zone || '').trim();
             const act = sn.toLowerCase() === calc.subZoneName.toLowerCase();
-            return `<button type="button" data-action="combat-set-subzone" ${hiAttr} data-subzone="${esc(sn)}" data-tip="Detailzone ${esc(calc.zoneName)} → ${esc(sn)} (${esc(sz.range || '')})" class="btn py-0.5 px-2 text-[10px] font-extrabold ${act ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">${esc(sn)}${sz.range ? ` <span class="text-[9px] opacity-75 tabular">(${esc(sz.range)})</span>` : ''}</button>`;
+            return `<button type="button" data-action="combat-set-subzone" ${hiAttr} data-subzone="${esc(sn)}" data-tip="Detailzone ${esc(calc.zoneName)} → ${esc(sn)} (${esc(sz.range || '')})" class="btn py-0.5 px-2 text-[10px] font-bold ${act ? 'btn-pri' : 'opacity-80 hover:opacity-100'}">${esc(sn)}${sz.range ? ` <span class="text-[9px] opacity-75 tabular">(${esc(sz.range)})</span>` : ''}</button>`;
           })
         ].join('');
-        return `<div class="pt-1.5 border-t border-white/10 space-y-1.5 min-w-0">
+        return `<div class="st-combat-section space-y-1.5 min-w-0">
           ${warnHtml}
           <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🔍 Detailzone (${esc(calc.zoneName)})${hitEntry.lastSubHzRoll !== null ? ` • W100 = <strong class="text-cyan-300">${hitEntry.lastSubHzRoll}</strong>` : ''}</span>
-            <button type="button" data-action="combat-roll-subhz" ${hiAttr} data-tip="Würfelt per W100 genau aus, welcher Bereich von „${esc(calc.zoneName)}“ getroffen wird" class="btn py-0.5 px-2 text-[10px] font-extrabold border-cyan-400/55 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25">🔍 Genau würfeln</button>
+            <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Detailzone (${esc(calc.zoneName)})${hitEntry.lastSubHzRoll !== null ? ` • W100 = <strong class="st-txt-info">${hitEntry.lastSubHzRoll}</strong>` : ''}</span>
+            <button type="button" data-action="combat-roll-subhz" ${hiAttr} data-tip="Würfelt per W100 genau aus, welcher Bereich von „${esc(calc.zoneName)}“ getroffen wird" class="btn py-0.5 px-2 text-[10px] font-bold st-tone-info">Genau würfeln</button>
           </div>
           <div class="flex flex-wrap gap-1 min-w-0">${subBtns}</div>
         </div>`;
@@ -3319,14 +3324,14 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
 
   const ovBoxHtml = isStaminaPool
     ? `<div class="pt-1.5 space-y-1 text-left">
-        <div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-lg border ${calc.applyApOverflow ? 'border-amber-400/55 bg-amber-500/12' : 'bdr-line bg-black/20'} text-[11px]">
-          <button type="button" data-action="combat-toggle-ap-overflow" ${hiAttr} class="inline-flex items-center gap-1.5 font-extrabold ${calc.applyApOverflow ? 'text-amber-200' : 't-mut'}">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 st-dice-box-subtle px-2 py-1 text-[11px]">
+          <button type="button" data-action="combat-toggle-ap-overflow" ${hiAttr} class="inline-flex items-center gap-1.5 font-bold ${calc.applyApOverflow ? 'st-txt-warn' : 't-mut'}">
             <span>${calc.applyApOverflow ? '☑' : '☐'}</span>
-            <span>⚠️ ${pMeta.label}-Überlauf-Regel (Überschuss unter 0 → ×2 ${pMeta.overflowLabel}-Verlust)</span>
+            <span>${pMeta.label}-Überlauf-Regel (Überschuss unter 0 → ×2 ${pMeta.overflowLabel}-Verlust)</span>
           </button>
         </div>
         ${(calc.applyApOverflow && calc.overflow.known && !hideTarget && calc.overflow.loss > 0)
-          ? `<div class="px-2.5 py-1.5 rounded-lg border border-rose-400/70 bg-rose-500/20 text-rose-100 text-[11px] font-extrabold tabular">⚠️ Überlauf aktiv: ${pMeta.label} ${calc.overflow.cur} → 0 (Überschuss ${calc.overflow.excess} × 2) ⇒ <strong class="text-rose-200">−${calc.overflow.loss} ${calc.overflow.overflowLabel}</strong> (${calc.overflow.curLife} → ${calc.overflow.nextLife})</div>`
+          ? `<div class="st-dice-card st-dice-danger !py-1.5 !px-2.5 text-[11px] font-extrabold tabular">Überlauf aktiv: ${pMeta.label} ${calc.overflow.cur} → 0 (Überschuss ${calc.overflow.excess} × 2) ⇒ <strong>−${calc.overflow.loss} ${calc.overflow.overflowLabel}</strong> (${calc.overflow.curLife} → ${calc.overflow.nextLife})</div>`
           : (calc.applyApOverflow && calc.overflow.known && !hideTarget
             ? `<div class="px-2 py-0.5 text-[10px] t-mut tabular">Ziel hat aktuell ${calc.overflow.cur} ${pMeta.label} → kein Überlauf nötig (Rest: ${calc.overflow.next} ${pMeta.label}).</div>`
             : '')}
@@ -3336,34 +3341,34 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const thresholdSectionHtml = isStaminaPool
     ? ovBoxHtml
     : (hideTarget
-      ? `<div class="inline-flex flex-wrap items-center justify-center gap-1 px-2.5 py-1 rounded-lg border bdr-line bg-black/20 t-mut text-[10px] font-bold max-w-full">🔒 Verwundungsschwellen des Gegners verborgen (SL sieht Details im Schadensangebot)</div>`
-      : `<div class="inline-flex flex-wrap items-center justify-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold max-w-full ${thCls}">
+      ? `<div class="st-dice-chip !py-1 !px-2.5 text-[10px] font-bold">Verwundungsschwellen des Ziels verborgen (SL sieht Details im Schadensangebot)</div>`
+      : `<div class="st-dice-chip ${thCls} !py-1 !px-2.5 text-[11px] font-extrabold">
           ${th.label ? `<span>${esc(th.label)}</span>` : `<span>✓ Keine ${th.kindWord}sschwelle erreicht</span>`}
-          <span class="opacity-75 text-[10px]">(Schwelle: ≥ ${th.light} / ≥ ${th.medium} / ≥ ${th.heavy})</span>
-        </div>${calc.dmgCapped ? `<div class="text-[10px] font-extrabold text-amber-300 tabular">🛡️ Max. ${calc.poolLbl}-Verlust gedeckelt: ${calc.uncappedDmg} → <strong>${calc.maxDmgCap} ${calc.poolLbl}</strong> (${calc.pool === 'mlp' ? 'Schwere Traumaschwelle' : 'Schwere Verwundungsschwelle'})</div>` : ''}`);
+          <span class="opacity-75 text-[10px]">(≥ ${th.light} / ≥ ${th.medium} / ≥ ${th.heavy})</span>
+        </div>${calc.dmgCapped ? `<div class="text-[10px] font-extrabold st-txt-warn tabular">Max. ${calc.poolLbl}-Verlust gedeckelt: ${calc.uncappedDmg} → <strong>${calc.maxDmgCap} ${calc.poolLbl}</strong> (${calc.pool === 'mlp' ? 'Schwere Traumaschwelle' : 'Schwere Verwundungsschwelle'})</div>` : ''}`);
 
   const canDirect = canDirectApplyCombatDamage(COMBAT.targetCharId);
   const magInfo = (calc.weapon && hasActiveMagazines(calc.weapon)) ? getWeaponNextShotInfo(calc.weapon, S) : null;
   const ammoBtnHtml = magInfo
     ? `<div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="combat-spend-ammo" ${hiAttr} ${magInfo.count <= 0 ? 'disabled' : ''} class="btn flex-1 min-w-[160px] py-1.5 px-3 text-xs font-extrabold ${hitEntry.ammoSpent ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200' : 'border-amber-400/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'}">${hitEntry.ammoSpent ? `✓ Abgefeuert • ${esc(magInfo.mag?.name || 'Magazin')}: ${magInfo.count}/${magInfo.cap}` : `🏹 −1 Schuss (${esc(magInfo.mag?.name || 'Magazin')}: ${magInfo.count}/${magInfo.cap}${magInfo.isOverride ? ` • ★ ${esc(calc.ammoName)}` : ''})`}</button>
-        <button type="button" data-action="wp-mag-reload" data-wid="${esc(calc.weapon.id)}" ${!magInfo.nextReloadMag ? 'disabled' : ''} class="btn py-1.5 px-2.5 text-xs font-black shrink-0 ${magInfo.count === 0 && magInfo.nextReloadMag ? 'btn-ok' : 'bdr-acc bg-acc-soft text-acc'}">🔄 Nachladen</button>
+        <button type="button" data-action="combat-spend-ammo" ${hiAttr} ${magInfo.count <= 0 ? 'disabled' : ''} class="btn flex-1 min-w-[160px] py-1.5 px-3 text-xs font-bold ${hitEntry.ammoSpent ? 'st-tone-ok' : 'st-tone-warn'}">${hitEntry.ammoSpent ? `✓ Abgefeuert • ${esc(magInfo.mag?.name || 'Magazin')}: ${magInfo.count}/${magInfo.cap}` : `−1 Schuss (${esc(magInfo.mag?.name || 'Magazin')}: ${magInfo.count}/${magInfo.cap}${magInfo.isOverride ? ` • ${esc(calc.ammoName)}` : ''})`}</button>
+        <button type="button" data-action="wp-mag-reload" data-wid="${esc(calc.weapon.id)}" ${!magInfo.nextReloadMag ? 'disabled' : ''} class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 ${magInfo.count === 0 && magInfo.nextReloadMag ? 'btn-ok' : 'st-tone-acc'}">Nachladen</button>
       </div>`
     : (calc.ammo
-      ? `<button type="button" data-action="combat-spend-ammo" ${hiAttr} ${toInt(calc.ammo.qty, 0) <= 0 ? 'disabled' : ''} class="btn w-full py-1.5 px-3 text-xs font-extrabold ${hitEntry.ammoSpent ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200' : 'border-amber-400/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'}">${hitEntry.ammoSpent ? `✓ −1 ${esc(calc.ammoName)} verbraucht (Vorrat: ${toInt(calc.ammo.qty, 0)})` : `🏹 −1 ${esc(calc.ammoName)} verbrauchen (Vorrat: ${toInt(calc.ammo.qty, 0)})`}</button>`
+      ? `<button type="button" data-action="combat-spend-ammo" ${hiAttr} ${toInt(calc.ammo.qty, 0) <= 0 ? 'disabled' : ''} class="btn w-full py-1.5 px-3 text-xs font-bold ${hitEntry.ammoSpent ? 'st-tone-ok' : 'st-tone-warn'}">${hitEntry.ammoSpent ? `✓ −1 ${esc(calc.ammoName)} verbraucht (Vorrat: ${toInt(calc.ammo.qty, 0)})` : `−1 ${esc(calc.ammoName)} verbrauchen (Vorrat: ${toInt(calc.ammo.qty, 0)})`}</button>`
       : '');
 
   const allCheckedSt = (Array.isArray(hitEntry.statusOffers) ? hitEntry.statusOffers : []).filter(st => st && st.checked !== false);
   const pendingCheckedSt = allCheckedSt.filter(st => !st.autoApplied);
   const canSendSomething = calc.finalDmg > 0 || pendingCheckedSt.length > 0;
   const applyActionsHtml = COMBAT.targetCharId
-    ? `<div class="space-y-1.5 pt-1 border-t border-white/10">
+    ? `<div class="space-y-1.5 st-combat-section">
         <div class="grid grid-cols-1 ${canDirect ? 'sm:grid-cols-2' : ''} gap-1.5">
-          <button type="button" data-action="combat-send-offer" ${hiAttr} ${!canSendSomething ? 'disabled' : ''} data-tip="Sendet ein Live-Aktionsbanner an ${targetIsEnemy ? 'die Spielleitung' : 'den Spieler von ' + esc(calc.targetName || 'Ziel')}, um Schaden &amp; Statuseffekte zu übernehmen" class="btn py-1.5 px-2.5 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30">${calc.finalDmg > 0 ? (targetIsEnemy ? `💥 −${calc.finalDmg} ${calc.poolLbl} an SL senden` : `💥 −${calc.finalDmg} ${calc.poolLbl} an Ziel senden`) : `✨ Status-Vorschlag senden`}</button>
-          ${canDirect ? `<button type="button" data-action="combat-apply-direct" ${hiAttr} ${(!canSendSomething || hitEntry.directApplying) ? 'disabled' : ''} data-tip="Zieht den Betrag über den atomaren Server-Endpunkt direkt am Bogen ab (inkl. AP/mAP-Überlauf &amp; Statuseffekte)" class="btn py-1.5 px-2.5 text-xs font-black border-amber-400/65 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30">${hitEntry.directApplying ? '⏳ Wende an...' : (calc.finalDmg > 0 ? '⚡ Direkt abziehen (SL)' : '⚡ Status anwenden')}</button>` : ''}
+          <button type="button" data-action="combat-send-offer" ${hiAttr} ${!canSendSomething ? 'disabled' : ''} data-tip="Sendet ein Live-Aktionsbanner an ${targetIsEnemy ? 'die Spielleitung' : 'den Spieler von ' + esc(calc.targetName || 'Ziel')}, um Schaden &amp; Statuseffekte zu übernehmen" class="btn py-1.5 px-2.5 text-xs font-black st-tone-danger">${calc.finalDmg > 0 ? (targetIsEnemy ? `−${calc.finalDmg} ${calc.poolLbl} an SL senden` : `−${calc.finalDmg} ${calc.poolLbl} an Ziel senden`) : `Status-Vorschlag senden`}</button>
+          ${canDirect ? `<button type="button" data-action="combat-apply-direct" ${hiAttr} ${(!canSendSomething || hitEntry.directApplying) ? 'disabled' : ''} data-tip="Zieht den Betrag über den atomaren Server-Endpunkt direkt am Bogen ab (inkl. AP/mAP-Überlauf &amp; Statuseffekte)" class="btn py-1.5 px-2.5 text-xs font-black st-tone-warn">${hitEntry.directApplying ? 'Wende an…' : (calc.finalDmg > 0 ? 'Direkt abziehen (SL)' : 'Status anwenden (SL)')}</button>` : ''}
         </div>
-        ${hitEntry.offerNote ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border break-words ${hitEntry.offerStatus === 'applied' ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200' : hitEntry.offerStatus === 'declined' ? 'border-amber-400/50 bg-amber-500/10 text-amber-200' : 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'}">${esc(hitEntry.offerNote)}</div>` : ''}
-        ${(hitEntry.directAppliedNote && hitEntry.directAppliedNote !== hitEntry.offerNote) ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 break-words">${esc(hitEntry.directAppliedNote)}</div>` : ''}
+        ${hitEntry.offerNote ? `<div class="st-dice-card ${hitEntry.offerStatus === 'applied' ? 'st-dice-ok st-txt-ok' : hitEntry.offerStatus === 'declined' ? 'st-dice-warn st-txt-warn' : 'st-dice-npc st-txt-npc'} !py-1.5 !px-2.5 text-[11px] font-bold break-words">${esc(hitEntry.offerNote)}</div>` : ''}
+        ${(hitEntry.directAppliedNote && hitEntry.directAppliedNote !== hitEntry.offerNote) ? `<div class="st-dice-card st-dice-ok st-txt-ok !py-1.5 !px-2.5 text-[11px] font-bold break-words">${esc(hitEntry.directAppliedNote)}</div>` : ''}
       </div>`
     : '';
 
@@ -3379,32 +3384,32 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
   const saveGroups = [...saveGroupsMap.values()];
   const pendingSaveGroups = saveGroups.filter(g => !g.result);
   const saveTestsStripHtml = saveGroups.length
-    ? `<div class="p-2 rounded-lg border border-amber-400/45 bg-amber-500/10 space-y-1.5">
+    ? `<div class="st-dice-card st-dice-warn !p-2 space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="text-[10px] font-black text-amber-200 uppercase tracking-wider">🎲 Separate Status-Tests</span>
-          ${pendingSaveGroups.length > 1 ? `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="__all__" class="btn py-0.5 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">⚡ Alle ${pendingSaveGroups.length} Tests würfeln</button>` : ''}
+          <span class="text-[10px] font-black st-txt-warn uppercase tracking-wider">Separate Status-Tests</span>
+          ${pendingSaveGroups.length > 1 ? `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="__all__" class="btn py-0.5 px-2 text-[10px] font-black st-tone-warn">Alle ${pendingSaveGroups.length} Tests würfeln</button>` : ''}
         </div>
         ${saveGroups.map(g => {
           const names = g.items.map(e => `${e.op === 'remove' ? '−' : ''}${e.name}${e.stacks > 1 ? ` ×${e.stacks}` : ''}`).join(', ');
           const r = g.result;
           const lbl = formatStatusSaveTestShort(g.saveTest);
           const trig = r ? Boolean(r.triggered ?? r.failed) : false;
-          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-md border ${r ? (trig ? 'border-sky-400/55 bg-sky-500/15' : 'border-emerald-400/55 bg-emerald-500/15') : 'border-amber-400/40 bg-black/25'} text-[11px]">
+          return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 ${r ? (trig ? 'st-dice-card st-dice-info' : 'st-dice-card st-dice-ok') : 'st-dice-box-subtle'} text-[11px]">
             <div class="min-w-0 flex-1">
-              <span class="font-black text-amber-100">${esc(lbl)}</span>
+              <span class="font-bold st-txt-warn">${esc(lbl)}</span>
               <span class="t-mut"> → ${esc(names)}</span>
             </div>
             ${r
-              ? `<span class="text-[10px] font-black tabular ${trig ? 'text-sky-200' : 'text-emerald-200'}">${trig ? `✨ ${r.r}/${r.th} (ausgelöst)` : `🛡️ ${r.r}/${r.th} (kein Effekt)`}</span>`
-              : `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="${esc(g.gid)}" class="btn py-0.5 px-2 text-[10px] font-black border-amber-400/60 bg-amber-500/20 text-amber-100 shrink-0">🎲 Test würfeln</button>`}
+              ? `<span class="text-[10px] font-black tabular ${trig ? 'st-txt-info' : 'st-txt-ok'}">${trig ? `${r.r}/${r.th} (ausgelöst)` : `${r.r}/${r.th} (kein Effekt)`}</span>`
+              : `<button type="button" data-action="combat-roll-save-test" ${hiAttr} data-specid="${esc(g.gid)}" class="btn py-0.5 px-2 text-[10px] font-bold st-tone-warn shrink-0">Test würfeln</button>`}
           </div>`;
         }).join('')}
       </div>`
     : '';
 
-  const statusBoxHtml = `<div class="p-2 rounded-xl border border-sky-400/35 bg-sky-500/8 space-y-1.5 min-w-0">
+  const statusBoxHtml = `<div class="st-dice-card st-dice-info !p-2 space-y-1.5 min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-[10px] font-extrabold text-sky-300 uppercase tracking-wider">✨ Statuseffekte am Ziel</span>
+        <span class="text-[10px] font-extrabold st-txt-info uppercase tracking-wider">Statuseffekte am Ziel</span>
         <select data-combat-add-status="${hitIdx}" class="inp py-0.5 px-2 text-[11px] font-bold max-w-[185px]">
           <option value="">+ Status anhängen…</option>
           ${renderTimedStatusOptionsHtml(S)}
@@ -3415,32 +3420,32 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
         const on = st.checked !== false;
         const isRem = st.op === 'remove';
         const dTxt = isRem ? (st.removeMode === 'stacks' ? `−${Math.max(1, toInt(st.stacks, 1))} Stapel` : 'alle Stapel') : (st.durType === 'default' ? 'Effekt-Standard' : durLabel(st.durType || 'manual', st.durN || 1));
-        return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 rounded-lg border text-xs ${on ? (isRem ? 'border-rose-400/55 bg-rose-500/15 text-rose-100' : 'border-sky-400/55 bg-sky-500/15 text-sky-100') : 'bdr-line bg-black/20 t-mut opacity-75'}">
-          <button type="button" data-action="combat-st-toggle" ${hiAttr} data-sidx="${sIdx}" class="inline-flex items-center gap-1.5 font-extrabold text-left min-w-0 flex-1 cursor-pointer">
+        return `<div class="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1 text-xs ${on ? (isRem ? 'st-dice-card st-dice-danger' : 'st-dice-card st-dice-info') : 'st-dice-box-subtle t-mut opacity-75'}">
+          <button type="button" data-action="combat-st-toggle" ${hiAttr} data-sidx="${sIdx}" class="inline-flex items-center gap-1.5 font-bold text-left min-w-0 flex-1 cursor-pointer">
             <span>${on ? '☑' : '☐'}</span>
-            <span class="truncate">${isRem ? '🧹 −' : `${esc(st.icon || '✨')} `}${esc(st.name || st.k)}</span>
-            <span class="text-[10px] opacity-80 font-bold">(${esc(dTxt)})</span>
-            ${st.saveTest?.enabled ? `<span class="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[9px] font-black shrink-0">🎲 ${esc(formatStatusSaveTestShort(st.saveTest))}</span>` : ''}
-            ${st.autoApplied ? `<span class="px-1 py-0.2 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[9px] font-black shrink-0">✓ aktiv</span>` : ''}
+            <span class="truncate">${isRem ? '− ' : `${esc(st.icon || '✨')} `}${esc(st.name || st.k)}</span>
+            <span class="text-[10px] opacity-80 font-semibold">(${esc(dTxt)})</span>
+            ${st.saveTest?.enabled ? `<span class="st-dice-chip is-warn !py-0 !px-1 !text-[9px] shrink-0">${esc(formatStatusSaveTestShort(st.saveTest))}</span>` : ''}
+            ${st.autoApplied ? `<span class="st-dice-chip is-ok !py-0 !px-1 !text-[9px] shrink-0">✓ aktiv</span>` : ''}
           </button>
           <div class="inline-flex items-center gap-1 shrink-0 tabular">
             ${(!isRem || st.removeMode === 'stacks') ? `<button type="button" data-action="combat-st-step" ${hiAttr} data-sidx="${sIdx}" data-d="-1" class="btn w-6 h-6 p-0 text-[10px] font-black">−</button>
             <span class="min-w-[1.5rem] text-center text-[11px] font-black">${Math.max(1, toInt(st.stacks, 1))}×</span>
             <button type="button" data-action="combat-st-step" ${hiAttr} data-sidx="${sIdx}" data-d="1" class="btn w-6 h-6 p-0 text-[10px] font-black">+</button>` : ''}
-            <button type="button" data-action="combat-st-rm" ${hiAttr} data-sidx="${sIdx}" class="btn w-6 h-6 p-0 text-[10px] hover:text-rose-400">✕</button>
+            <button type="button" data-action="combat-st-rm" ${hiAttr} data-sidx="${sIdx}" class="btn w-6 h-6 p-0 text-[10px] hover:opacity-100 st-txt-danger">✕</button>
           </div>
         </div>`;
       }).join('')}</div>` : '<div class="text-[10px] t-mut">Optional: Statuseffekte anhängen, die direkt am Ziel synchronisiert werden.</div>'}
-      ${hitEntry.statusAppliedNote ? `<div class="text-[11px] font-extrabold px-2 py-1 rounded-lg border border-emerald-400/55 bg-emerald-500/15 text-emerald-200 break-words">${esc(hitEntry.statusAppliedNote)}</div>` : ''}
-      ${(COMBAT.targetCharId && allCheckedSt.length) ? `<button type="button" data-action="combat-apply-status-direct" ${hiAttr} ${hitEntry.statusApplying ? 'disabled' : ''} class="btn w-full py-1 px-2.5 text-xs font-black border-sky-400/60 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30">${hitEntry.statusApplying ? '⏳ Synchronisiere Statuseffekte…' : (pendingCheckedSt.length ? `✨ Statuseffekte direkt auf „${esc(calc.targetName || 'Ziel')}“ anwenden` : `↻ Statuseffekte erneut auf „${esc(calc.targetName || 'Ziel')}“ synchronisieren`)}</button>` : (!COMBAT.targetCharId && allCheckedSt.length ? '<div class="text-[10px] text-amber-300 font-bold">ℹ️ Wähle oben unter „Gegner / Ziel“ einen Charakter, um die Statuseffekte direkt synchron anzuwenden.</div>' : '')}
+      ${hitEntry.statusAppliedNote ? `<div class="st-dice-card st-dice-ok st-txt-ok !py-1 !px-2 text-[11px] font-bold break-words">${esc(hitEntry.statusAppliedNote)}</div>` : ''}
+      ${(COMBAT.targetCharId && allCheckedSt.length) ? `<button type="button" data-action="combat-apply-status-direct" ${hiAttr} ${hitEntry.statusApplying ? 'disabled' : ''} class="btn w-full py-1 px-2.5 text-xs font-bold st-tone-info">${hitEntry.statusApplying ? 'Synchronisiere Statuseffekte…' : (pendingCheckedSt.length ? `Statuseffekte direkt auf „${esc(calc.targetName || 'Ziel')}“ anwenden` : `Statuseffekte erneut auf „${esc(calc.targetName || 'Ziel')}“ synchronisieren`)}</button>` : (!COMBAT.targetCharId && allCheckedSt.length ? '<div class="text-[10px] st-txt-warn font-bold">Wähle oben unter „Ziel“ einen Charakter, um die Statuseffekte direkt synchron anzuwenden.</div>' : '')}
     </div>`;
 
   if(hitEntry.statusOnly){
     const stOnlyBody = `
       <div class="text-[11px] t-mut flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular">
-        <span>✨ <strong>${esc(calc.weaponName)}</strong></span>
+        <span><strong>${esc(calc.weaponName)}</strong></span>
         <span>•</span>
-        <span class="text-emerald-300 font-bold">Test erfolgreich (${calc.eg} EG${calc.isCrit ? ' • ★ Krit' : ''})</span>
+        <span class="st-txt-ok font-bold">Test erfolgreich (${calc.eg} EG${calc.isCrit ? ' • ★ Krit' : ''})</span>
       </div>
       ${statusBoxHtml}
     `;
@@ -3449,9 +3454,9 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
 
   const rawMismatchItem = (!calc.weaponApplies) ? (calc.rawWeapon || calc.rawShield) : null;
   const wpMismatchBanner = rawMismatchItem
-    ? `<div class="p-2 rounded-lg border border-amber-400/55 bg-amber-500/12 text-[11px] flex flex-wrap items-center justify-between gap-1.5">
-        <span class="font-bold text-amber-200 min-w-0">⚠️ <strong>${esc(String(rawMismatchItem.name || '').trim() || (calc.rawShield ? 'Schild' : getWeaponSubtype(rawMismatchItem.wType).label))}</strong> gilt nicht für ${pMeta.icon} ${pMeta.label} – Waffenschaden &amp; Tags pausiert.</span>
-        <button type="button" data-action="${calc.rawShield ? 'set-ar-dmgpool' : 'dice-wp-set-pool'}" data-id="${esc(rawMismatchItem.id)}" data-pool="${isStaminaPool ? calc.pool : 'both'}" class="btn py-0.5 px-2 text-[10px] font-black border-purple-400/60 bg-purple-500/20 text-purple-200 shrink-0">${isStaminaPool ? `Für ${pMeta.label} freigeben` : 'Für LP+mLP freigeben'}</button>
+    ? `<div class="st-dice-card st-dice-warn !p-2 text-[11px] flex flex-wrap items-center justify-between gap-1.5">
+        <span class="font-bold st-txt-warn min-w-0"><strong>${esc(String(rawMismatchItem.name || '').trim() || (calc.rawShield ? 'Schild' : getWeaponSubtype(rawMismatchItem.wType).label))}</strong> gilt nicht für ${pMeta.icon} ${pMeta.label} – Waffenschaden &amp; Tags pausiert.</span>
+        <button type="button" data-action="${calc.rawShield ? 'set-ar-dmgpool' : 'dice-wp-set-pool'}" data-id="${esc(rawMismatchItem.id)}" data-pool="${isStaminaPool ? calc.pool : 'both'}" class="btn py-0.5 px-2 text-[10px] font-bold st-tone-mlp shrink-0">${isStaminaPool ? `Für ${pMeta.label} freigeben` : 'Für LP+mLP freigeben'}</button>
       </div>`
     : '';
 
@@ -3460,48 +3465,52 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
     ? (calc.pool === 'ap' ? 'map' : calc.pool === 'map' ? 'ap' : calc.pool === 'mlp' ? 'lp' : 'mlp')
     : (missingPools[0] || '');
   const nextParallelMeta = nextParallelPool ? getCombatPoolMeta(nextParallelPool) : null;
+  const oppDefChipHtml = (!isMulti && hitEntry.oppDefCat)
+    ? `<span class="st-dice-chip is-npc !py-0 !px-1.5">vs. ${esc(hitEntry.oppDefCat)}</span>`
+    : '';
 
   const bodyInner = `
     <div class="text-[11px] t-mut flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular">
-      <span>${calc.activePower ? '' : (isStaminaPool ? `${pMeta.icon} ` : (isMlpPool ? '🧠 ' : (calc.atkShield ? '🛡️ ' : '🗡️ ')))}<strong>${esc(calc.weaponName)}</strong>${calc.ammoName ? ` + 🎯 ${esc(calc.ammoName)}` : ''}</span>
+      <span><strong>${esc(calc.weaponName)}</strong>${calc.ammoName ? ` + ${esc(calc.ammoName)}` : ''}</span>
+      ${oppDefChipHtml}
       <span>•</span>
-      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="text-emerald-300">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="text-acc">${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.pwDmgOut?.items||[]).map(pd=>` <strong class="text-rose-300">${pd.val > 0 ? `+ ${pd.val}` : `− ${Math.abs(pd.val)}`} ${esc(pd.srcName)}</strong>`).join('')}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="text-amber-200">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="text-amber-300">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="text-amber-300">(Geblockt • kein Krit)</span>' : ''}</span>
+      <span>${calc.isFixedDmg ? 'Fester Wert:' : 'Grundschaden:'} ${calc.isFixedDmg ? '' : `<strong class="st-txt-ok">${calc.eg} EG</strong>`}${calc.powerDmgBonus ? ` <strong class="${calc.powerDmgBonusEval?.hasScalingMod ? 'st-txt-teal cursor-help' : 'text-acc'}" ${calc.powerDmgBonusEval?.isFormula ? `data-tip="${esc(`${calc.powerDmgBonusEval.breakdown}${calc.powerDmgBonusEval.scalingSummary ? `\nSkalierung:\n${calc.powerDmgBonusEval.scalingSummary}` : ''}`).replace(/\n/g,'&#10;')}"` : ''}>${calc.isFixedDmg ? calc.powerDmgBonus : (calc.powerDmgBonus > 0 ? `+ ${calc.powerDmgBonus}` : `− ${Math.abs(calc.powerDmgBonus)}`)}${calc.powerDmgBonusEval?.hasScalingMod ? '*' : ''} ${esc(String(calc.activePower?.name || '').trim() || (COMBAT.powerKind === 'augment' ? 'Augment' : 'Kraft'))}</strong>` : ''}${(calc.pwDmgOut?.items||[]).map(pd=>` <strong class="st-txt-danger">${pd.val > 0 ? `+ ${pd.val}` : `− ${Math.abs(pd.val)}`} ${esc(pd.srcName)}</strong>`).join('')}${(!isStaminaPool ? (calc.fxParts||[]) : []).map(p=>` <strong class="st-txt-warn">+ ${p.val} ${esc(p.name)}</strong>`).join('')}${calc.critBonus ? ' <strong class="st-txt-warn">+ 2 Krit</strong>' : ''}${hitEntry.isBlocked ? ' <span class="st-txt-warn">(Geblockt • kein Krit)</span>' : ''}</span>
     </div>
     ${critBannerHtml}
     ${blockedBannerHtml}
     ${wpMismatchBanner}
 
-    ${isStaminaPool ? `<div class="pt-1.5 border-t border-white/10 min-w-0">
-      <div class="text-[11px] font-bold ${calc.pool === 'ap' ? 'text-amber-300/90' : 'text-sky-300/90'} flex items-center gap-1.5"><span>${pMeta.icon}</span><span>${pMeta.label}-Abzug – keine Trefferzone, keine Rüstung (manuell anpassbar). Überschuss unter 0 verursacht ×2 ${pMeta.overflowLabel}-Verlust.</span></div>
-    </div>` : (isMlpPool ? `<div class="pt-1.5 border-t border-white/10 min-w-0">
-      <div class="text-[11px] font-bold text-indigo-300/90 flex items-center gap-1.5"><span>🧠</span><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (mRP).</span></div>
-    </div>` : `<div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
+    ${isStaminaPool ? `<div class="st-combat-section min-w-0">
+      <div class="text-[11px] font-bold ${calc.pool === 'ap' ? 'st-txt-warn' : 'st-txt-info'} flex items-center gap-1.5"><span>${pMeta.icon}</span><span>${pMeta.label}-Abzug – keine Trefferzone, keine Rüstung (manuell anpassbar). Überschuss unter 0 verursacht ×2 ${pMeta.overflowLabel}-Verlust.</span></div>
+    </div>` : (isMlpPool ? `<div class="st-combat-section min-w-0">
+      <div class="text-[11px] font-bold st-txt-npc flex items-center gap-1.5"><span>Mentalschaden (mLP) – keine Trefferzone; es wirkt ausschließlich mentale Rüstung (mRP).</span></div>
+    </div>` : `<div class="space-y-1.5 st-combat-section min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">🎯 Trefferzone${hitEntry.isBlocked&&hitEntry.blockZoneUsed?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?` • 🎲 ${hitEntry.blockZoneRoll.roll}/${hitEntry.blockZoneRoll.total}`:''}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.isBlocked?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">🛡️ Geblockt (alle Zonen)</span>${hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:''}`:(hitEntry.aimedZone?` <span class="normal-case px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:''))}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="text-amber-300">${hitEntry.lastHzRoll}</strong>` : ''}</span>
+        <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider inline-flex flex-wrap items-center gap-1">Trefferzone${hitEntry.isBlocked&&hitEntry.blockZoneUsed?` <span class="normal-case st-dice-chip is-info">Blockzone: ${esc(calc.fullZoneName)}${hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?` • ${hitEntry.blockZoneRoll.roll}/${hitEntry.blockZoneRoll.total}`:''}${hitEntry.blockZoneSource?` (${esc(hitEntry.blockZoneSource)})`:''}</span>`:(hitEntry.isBlocked?` <span class="normal-case st-dice-chip is-info">Geblockt (alle Zonen)</span>${hitEntry.aimedZone?` <span class="normal-case st-dice-chip is-info">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:''}`:(hitEntry.aimedZone?` <span class="normal-case st-dice-chip is-info">Gezielt: ${esc(hitEntry.aimedZone)}</span>`:''))}${hitEntry.lastHzRoll !== null ? ` • W100 = <strong class="st-txt-warn">${hitEntry.lastHzRoll}</strong>` : ''}</span>
         <div class="flex flex-wrap items-center gap-1">
-          ${hitEntry.isBlocked&&hitEntry.blockZoneUsed&&hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?`<button type="button" data-action="combat-reroll-blockzone" ${hiAttr} data-tip="Würfelt erneut zufällig unter den ${hitEntry.blockZoneRoll.total} Blockzonen (${esc((hitEntry.blockZoneRoll.candidates||[]).join(', '))})" class="btn py-0.5 px-2 text-[11px] font-extrabold border-cyan-400/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25">🎲 Blockzone neu</button>`:''}
-          <button type="button" data-action="combat-roll-hz" ${hiAttr} class="btn py-0.5 px-2 text-[11px] font-extrabold border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">${hitEntry.lastHzRoll !== null ? '🎲 Neu würfeln' : '🎯 Trefferzone auswürfeln'}</button>
+          ${hitEntry.isBlocked&&hitEntry.blockZoneUsed&&hitEntry.blockZoneRoll&&hitEntry.blockZoneRoll.total>1?`<button type="button" data-action="combat-reroll-blockzone" ${hiAttr} data-tip="Würfelt erneut zufällig unter den ${hitEntry.blockZoneRoll.total} Blockzonen (${esc((hitEntry.blockZoneRoll.candidates||[]).join(', '))})" class="btn py-0.5 px-2 text-[11px] font-bold st-tone-info">Blockzone neu</button>`:''}
+          <button type="button" data-action="combat-roll-hz" ${hiAttr} class="btn py-0.5 px-2 text-[11px] font-bold st-tone-warn">${hitEntry.lastHzRoll !== null ? 'Neu würfeln' : 'Zone auswürfeln'}</button>
         </div>
       </div>
       <div class="flex flex-wrap gap-1 min-w-0">${zoneBtnsHtml}</div>
       ${subZoneSectionHtml}
     </div>`)}
 
-    <div class="space-y-1.5 pt-1.5 border-t border-white/10 min-w-0">
+    <div class="space-y-1.5 st-combat-section min-w-0">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">${isStaminaPool ? `${pMeta.icon} Ziel-Ressource` : (calc.activePower && !calc.weapon && !calc.atkShield ? '✨ Schadenstyp' : '⚔️ Schadensart &amp; Waffenschaden')}</span>
-          ${hitEntry.dmgTypeReason?`<span class="px-1.5 py-0.5 rounded bg-acc-soft border bdr-acc text-acc text-[10px] font-extrabold">${esc(hitEntry.dmgTypeReason)}</span>`:''}
+          <span class="text-[10px] font-extrabold t-mut uppercase tracking-wider">${isStaminaPool ? `${pMeta.label} Ziel-Ressource` : (calc.activePower && !calc.weapon && !calc.atkShield ? 'Schadenstyp' : 'Schadensart &amp; Waffenschaden')}</span>
+          ${hitEntry.dmgTypeReason?`<span class="st-dice-chip is-info !py-0 !px-1.5">${esc(hitEntry.dmgTypeReason)}</span>`:''}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          ${!isStaminaPool ? `<button type="button" data-action="combat-toggle-multi-dmgtype" ${hiAttr} data-tip="Mehrfachauswahl für Schadenstypen umschalten (z. B. Energie + Schnitt gleichzeitig)" class="btn py-0.5 px-1.5 text-[10px] font-extrabold ${isMultiTypeMode ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'opacity-75 hover:opacity-100'}">${isMultiTypeMode ? '☑' : '☐'} Mehrfach</button>` : ''}
-          <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-black/25 border bdr-line text-[10px]">
-            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="lp" class="px-1.5 py-0.5 rounded font-black ${calc.pool === 'lp' ? 'bg-rose-500/30 text-rose-200' : 't-mut'}">❤️ LP</button>
-            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="mlp" class="px-1.5 py-0.5 rounded font-black ${calc.pool === 'mlp' ? 'bg-purple-500/30 text-purple-200' : 't-mut'}">🧠 mLP</button>
-            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="ap" class="px-1.5 py-0.5 rounded font-black ${calc.pool === 'ap' ? 'bg-amber-500/30 text-amber-200' : 't-mut'}">⚡ AP</button>
-            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="map" class="px-1.5 py-0.5 rounded font-black ${calc.pool === 'map' ? 'bg-sky-500/30 text-sky-200' : 't-mut'}">🔷 mAP</button>
+          ${!isStaminaPool ? `<button type="button" data-action="combat-toggle-multi-dmgtype" ${hiAttr} data-tip="Mehrfachauswahl für Schadenstypen umschalten (z. B. Energie + Schnitt gleichzeitig)" class="btn py-0.5 px-1.5 text-[10px] font-bold ${isMultiTypeMode ? 'st-tone-warn' : 'opacity-80 hover:opacity-100'}">${isMultiTypeMode ? '☑' : '☐'} Mehrfach</button>` : ''}
+          <div class="st-seg-mini">
+            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="lp" class="st-seg-mini-btn${calc.pool === 'lp' ? ' is-active is-danger' : ''}">LP</button>
+            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="mlp" class="st-seg-mini-btn${calc.pool === 'mlp' ? ' is-active is-mlp' : ''}">mLP</button>
+            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="ap" class="st-seg-mini-btn${calc.pool === 'ap' ? ' is-active is-warn' : ''}">AP</button>
+            <button type="button" data-action="combat-set-pool" ${hiAttr} data-pool="map" class="st-seg-mini-btn${calc.pool === 'map' ? ' is-active is-info' : ''}">mAP</button>
           </div>
-          ${nextParallelMeta ? `<button type="button" data-action="combat-add-parallel-pool" ${hiAttr} data-pool="${nextParallelMeta.key}" data-tip="Fügt zusätzlich parallelen ${nextParallelMeta.icon} ${nextParallelMeta.label}-Abzug für diesen Treffer hinzu" class="btn py-0.5 px-1.5 text-[10px] font-black border-purple-400/55 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25">+ ${nextParallelMeta.icon} ${nextParallelMeta.label}</button>` : ''}
+          ${nextParallelMeta ? `<button type="button" data-action="combat-add-parallel-pool" ${hiAttr} data-pool="${nextParallelMeta.key}" data-tip="Fügt zusätzlich parallelen ${nextParallelMeta.icon} ${nextParallelMeta.label}-Abzug für diesen Treffer hinzu" class="btn py-0.5 px-1.5 text-[10px] font-bold st-tone-mlp">+ ${nextParallelMeta.label}</button>` : ''}
         </div>
       </div>
       ${!isStaminaPool ? `<div class="flex flex-wrap gap-1 min-w-0">${dmgTypeBtnsHtml}</div>` : ''}
@@ -3510,20 +3519,20 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
       ${noZonePool ? '' : blockToggleHtml}
     </div>
 
-    <div class="grid ${hideTarget ? 'grid-cols-1' : 'grid-cols-2'} gap-2 pt-1.5 border-t border-white/10 tabular">
-      <div class="subcard p-1.5 flex items-center justify-between gap-1 min-w-0">
+    <div class="grid ${hideTarget ? 'grid-cols-1' : 'grid-cols-2'} gap-2 st-combat-section tabular">
+      <div class="st-combat-stepper">
         <span class="text-[10px] font-extrabold t-mut truncate">${isStaminaPool ? `${pMeta.label}-Abzug ±` : 'Schaden ±'}</span>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" data-action="combat-dmg-step" ${hiAttr} data-d="-1" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
-          <span class="text-xs font-black min-w-[24px] text-center ${calc.dmgMod > 0 ? 'text-rose-300' : calc.dmgMod < 0 ? 'text-emerald-300' : ''}">${fmtSign(calc.dmgMod)}</span>
+          <span class="text-xs font-black min-w-[24px] text-center ${calc.dmgMod > 0 ? 'st-txt-danger' : calc.dmgMod < 0 ? 'st-txt-ok' : ''}">${fmtSign(calc.dmgMod)}</span>
           <button type="button" data-action="combat-dmg-step" ${hiAttr} data-d="1" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
         </div>
       </div>
-      ${hideTarget ? '' : `<div class="subcard p-1.5 flex items-center justify-between gap-1 min-w-0">
+      ${hideTarget ? '' : `<div class="st-combat-stepper">
         <span class="text-[10px] font-extrabold t-mut truncate">${isStaminaPool ? 'Reduktion ±' : 'Rüstung ±'}</span>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" data-action="combat-armor-step" ${hiAttr} data-d="-1" class="btn w-6 h-6 p-0 text-xs font-black">−</button>
-          <span class="text-xs font-black min-w-[24px] text-center ${calc.armor.manualMod > 0 ? 'text-emerald-300' : calc.armor.manualMod < 0 ? 'text-rose-300' : ''}">${fmtSign(calc.armor.manualMod)}</span>
+          <span class="text-xs font-black min-w-[24px] text-center ${calc.armor.manualMod > 0 ? 'st-txt-ok' : calc.armor.manualMod < 0 ? 'st-txt-danger' : ''}">${fmtSign(calc.armor.manualMod)}</span>
           <button type="button" data-action="combat-armor-step" ${hiAttr} data-d="1" class="btn w-6 h-6 p-0 text-xs font-black">+</button>
         </div>
       </div>`}
@@ -3531,9 +3540,9 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
 
     ${armorSectionHtml}
 
-    <div class="p-2.5 rounded-xl border-2 ${calc.isCrit ? 'border-amber-400/80 bg-amber-500/12' : calc.finalDmg > 0 ? (isStaminaPool ? 'border-amber-400/70 bg-amber-500/12' : 'border-rose-500/70 bg-rose-500/15') : 'border-emerald-500/50 bg-emerald-500/10'} text-center space-y-1.5 tabular">
+    <div class="st-combat-final ${calc.isCrit ? 'is-crit' : calc.finalDmg > 0 ? (isStaminaPool ? 'is-stamina' : 'is-dmg') : 'is-zero'} space-y-1.5 tabular">
       <div class="text-[11px] t-mut break-words">${esc(hideTarget ? buildHiddenEnemyDmgFormula(calc) : calc.formula)}</div>
-      <div class="text-2xl sm:text-3xl font-black ${calc.finalDmg > 0 ? (isStaminaPool ? (calc.pool === 'ap' ? 'text-amber-300' : 'text-sky-300') : 'text-rose-300') : 'text-emerald-300'}">${isStaminaPool ? pMeta.icon : '💥'} ${calc.finalDmg} ${calc.poolLbl} ${isStaminaPool ? 'Verlust' : 'Endschaden'}</div>
+      <div class="text-2xl sm:text-3xl font-black ${calc.finalDmg > 0 ? (isStaminaPool ? (calc.pool === 'ap' ? 'st-txt-warn' : 'st-txt-info') : 'st-txt-danger') : 'st-txt-ok'}">${calc.finalDmg} ${calc.poolLbl} ${isStaminaPool ? 'Verlust' : 'Endschaden'}</div>
       ${thresholdSectionHtml}
     </div>
 
@@ -3541,37 +3550,38 @@ function renderSingleCombatHitBodyHtml(hitEntry, hitIdx, isMulti){
 
     ${ammoBtnHtml}
     ${applyActionsHtml}
-    <button type="button" data-action="combat-post-feed" ${hiAttr} class="btn ${hitEntry.posted ? 'btn-ok' : 'btn-pri'} w-full py-1.5 px-3 text-xs font-black">${hitEntry.posted ? '✓ Im Live-Feed gepostet (erneut senden)' : (isMulti ? `📡 Treffer #${hitEntry.rollIdx || (hitIdx + 1)} in Live-Feed posten` : '📡 Schaden in Live-Feed posten')}</button>
+    <button type="button" data-action="combat-post-feed" ${hiAttr} class="btn ${hitEntry.posted ? 'btn-ok' : 'btn-pri'} w-full py-1.5 px-3 text-xs font-black">${hitEntry.posted ? '✓ Im Live-Feed gepostet (erneut senden)' : (isMulti ? `Treffer #${hitEntry.rollIdx || (hitIdx + 1)} in Live-Feed posten` : 'Schaden in Live-Feed posten')}</button>
   `;
 
   if(!isMulti) return { calc, html: bodyInner };
 
   const rollLbl = hitEntry.rollVal ? `Wurf ${hitEntry.rollVal}` : '';
   const handBadgeHtml = hitEntry.handRole
-    ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black shrink-0 ${hitEntry.handRole === 'off' ? 'bg-rose-500/25 text-rose-200 border border-rose-400/50' : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'}">${hitEntry.handRole === 'off' ? '🤚 NH' : '🖐️ HH'}</span>`
+    ? `<span class="st-dice-hand-badge ${hitEntry.handRole === 'off' ? 'is-off' : 'is-main'}">${hitEntry.handRole === 'off' ? 'NH' : 'HH'}</span>`
     : '';
   const hitWpShortHtml = hitEntry.handRole
-    ? `<span class="text-xs font-black text-rose-100 truncate max-w-[140px]">${esc(calc.weaponName)}</span>`
-    : `<span class="text-xs font-black text-rose-200">Treffer #${hitEntry.rollIdx || (hitIdx + 1)}</span>`;
+    ? `<span class="text-xs font-extrabold truncate max-w-[140px]">${esc(calc.weaponName)}</span>`
+    : `<span class="text-xs font-extrabold st-txt-danger">Treffer #${hitEntry.rollIdx || (hitIdx + 1)}</span>`;
   const hitHdr = `<div class="flex items-center justify-between gap-2 min-w-0">
     <button type="button" data-action="combat-hit-toggle-collapse" ${hiAttr} class="flex flex-wrap items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-      <span class="text-xs font-black text-rose-400 w-3 shrink-0">${hitEntry.collapsed ? '▸' : '▾'}</span>
+      <span class="text-xs font-black st-txt-danger w-3 shrink-0">${hitEntry.collapsed ? '▸' : '▾'}</span>
       ${handBadgeHtml}
       ${hitWpShortHtml}
-      <span class="px-1.5 py-0.2 rounded text-[10px] font-black shrink-0 ${pMeta.badgeCls}">${pMeta.icon} ${pMeta.label}</span>
+      <span class="st-dice-chip ${calc.pool === 'mlp' ? 'is-npc' : isStaminaPool ? 'is-info' : 'is-danger'} !py-0 !px-1.5 shrink-0">${pMeta.label}</span>
+      ${hitEntry.oppDefCat ? `<span class="st-dice-chip is-npc !py-0 !px-1.5 shrink-0">vs. ${esc(hitEntry.oppDefCat)}</span>` : ''}
       ${rollLbl ? `<span class="text-[10px] font-bold t-mut tabular">(${rollLbl} • ${calc.eg} EG)</span>` : ''}
-      ${!noZonePool && hitEntry.isBlocked ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/25 text-amber-200 border border-amber-400/50 shrink-0">🛡️ GEBLOCKT (3 EG)</span>` : ''}
-      ${calc.isCrit ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500 text-slate-950 shrink-0">★ KRIT +2</span>` : ''}
-      <span class="text-[10px] font-bold ${isMlpPool ? 'text-indigo-300' : isStaminaPool ? 'text-amber-300' : 'text-acc'} truncate">${noZonePool ? pMeta.icon : '🎯'} ${esc(calc.fullZoneName)}</span>
+      ${!noZonePool && hitEntry.isBlocked ? `<span class="st-dice-chip is-warn !py-0 !px-1.5 font-black shrink-0">Geblockt (3 EG)</span>` : ''}
+      ${calc.isCrit ? `<span class="st-dice-chip is-warn !py-0 !px-1.5 font-black shrink-0">★ Krit +2</span>` : ''}
+      <span class="text-[10px] font-bold ${isMlpPool ? 'st-txt-npc' : isStaminaPool ? 'st-txt-warn' : 'text-acc'} truncate">${esc(calc.fullZoneName)}</span>
     </button>
-    <span class="px-2 py-0.5 rounded-md ${pMeta.pillCls} text-white text-[11px] font-black tabular shrink-0">${calc.finalDmg} ${calc.poolLbl}</span>
+    <span class="st-dice-chip ${calc.finalDmg > 0 ? (isStaminaPool ? 'is-warn' : 'is-danger') : 'is-ok'} !px-2 !py-0.5 text-[11px] font-black tabular shrink-0">${calc.finalDmg} ${calc.poolLbl}</span>
   </div>`;
 
   return {
     calc,
-    html: `<div class="rounded-xl p-2.5 border ${calc.isCrit ? 'border-amber-400/65 bg-amber-500/5' : 'bdr-line bg-black/20'} space-y-2 min-w-0">
+    html: `<div class="st-combat-hit ${calc.isCrit ? 'is-crit' : hitEntry.isBlocked ? 'is-blocked' : ''} space-y-2 min-w-0">
       ${hitHdr}
-      ${hitEntry.collapsed ? '' : `<div class="space-y-2.5 pt-1.5 border-t border-white/10 min-w-0">${bodyInner}</div>`}
+      ${hitEntry.collapsed ? '' : `<div class="space-y-2.5 st-combat-section min-w-0">${bodyInner}</div>`}
     </div>`
   };
 }
@@ -3592,22 +3602,22 @@ export function renderCombatDamageBox(){
 
   const hdr = `<div class="flex items-center justify-between gap-2 min-w-0">
     <button type="button" data-action="combat-toggle-collapse" class="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer">
-      <span class="text-xs font-black text-rose-400 w-3.5 shrink-0">${COMBAT.collapsed ? '▸' : '▾'}</span>
-      <span class="text-xs font-black text-rose-300 truncate">💥 Schadens- &amp; Rüstungsrechner${isMulti ? ` (${effHits.length} Treffer)` : ''}</span>
-      ${c0.targetName ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 truncate max-w-[140px]">→ ${targetIsEnemy ? '👹 ' : ''}${esc(c0.targetName)}</span>` : ''}
+      <span class="text-xs font-black st-txt-danger w-3.5 shrink-0">${COMBAT.collapsed ? '▸' : '▾'}</span>
+      <span class="text-xs font-extrabold st-txt-danger truncate">Schadens- &amp; Rüstungsrechner${isMulti ? ` (${effHits.length} Treffer)` : ''}</span>
+      ${c0.targetName ? `<span class="st-chip ${targetIsEnemy ? 'is-npc' : 'is-acc'} truncate max-w-[160px]">→ ${esc(c0.targetName)}${targetIsEnemy ? ' (NSC)' : ''}</span>` : ''}
     </button>
     <div class="flex items-center gap-1.5 shrink-0">
-      <span class="px-2 py-0.5 rounded-md bg-rose-600/85 text-white text-[11px] font-black tabular">${isMulti ? `Σ ${totalBadgeTxt}` : `${c0.finalDmg} ${c0.poolLbl}`}</span>
+      <span class="st-dice-chip is-danger !px-2 !py-0.5 text-[11px] font-black tabular">${isMulti ? `Σ ${totalBadgeTxt}` : `${c0.finalDmg} ${c0.poolLbl}`}</span>
       <button type="button" data-action="combat-close" aria-label="Rechner ausblenden" class="btn w-6 h-6 p-0 text-[10px] font-black">✕</button>
     </div>
   </div>`;
 
   if(COMBAT.collapsed){
-    return `<div id="combatDamageBox" class="subcard p-2.5 border-2 border-rose-500/50 bg-rose-500/5 min-w-0">${hdr}</div>`;
+    return `<div id="combatDamageBox" class="st-combat-panel !p-2.5 min-w-0">${hdr}</div>`;
   }
 
   if(!isMulti){
-    return `<div id="combatDamageBox" class="subcard p-3 border-2 border-rose-500/50 bg-rose-500/5 space-y-2.5 min-w-0">
+    return `<div id="combatDamageBox" class="st-combat-panel space-y-2.5 min-w-0">
       ${hdr}
       ${rendered[0].html}
     </div>`;
@@ -3618,27 +3628,28 @@ export function renderCombatDamageBox(){
   const hasPendingCombinedStatuses = effHits.some(h => Array.isArray(h?.statusOffers) && h.statusOffers.some(st => st && st.checked !== false && !st.autoApplied));
   const canSendCombined = sumDmg > 0 || hasPendingCombinedStatuses;
   const lpHitCnt = effHits.filter(h => normCombatPool(h.pool) === 'lp').length;
-  const multiSummaryBar = `<div class="p-2.5 rounded-xl border border-rose-400/55 bg-rose-500/12 space-y-2 tabular min-w-0">
+  const multiSummaryBar = `<div class="st-combat-summary space-y-2 tabular min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="text-xs font-black text-rose-200">💥 Gesamtschaden (${effHits.length} Treffer): <span class="text-base text-rose-300">${totalBadgeTxt}</span></div>
-      ${lpHitCnt > 0 ? `<button type="button" data-action="combat-roll-all-hz" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25">🎯 ${lpHitCnt === 1 ? 'LP-Zone würfeln' : `Alle ${lpHitCnt} LP-Zonen würfeln`}</button>` : ''}
+      <div class="text-xs font-extrabold">Gesamtschaden (${effHits.length} Treffer): <span class="text-base font-black st-txt-danger">${totalBadgeTxt}</span></div>
+      ${lpHitCnt > 0 ? `<button type="button" data-action="combat-roll-all-hz" class="btn py-1 px-2.5 text-[11px] font-bold st-tone-warn">${lpHitCnt === 1 ? 'LP-Zone würfeln' : `Alle ${lpHitCnt} LP-Zonen würfeln`}</button>` : ''}
     </div>
     <div class="flex flex-wrap gap-1 text-[10px] font-bold">
       ${calcs.map((c, i) => {
-        const tag = c.hit.handRole ? `${c.hit.handRole === 'off' ? '🤚 NH' : '🖐️ HH'} ${c.weaponName}` : `#${c.hit.rollIdx || (i + 1)}`;
-        return `<span class="px-1.5 py-0.5 rounded border ${c.isCrit ? 'border-amber-400/70 bg-amber-500/20 text-amber-200' : 'bdr-line bg-black/30'}">${esc(tag)}: ${esc(c.fullZoneName)} → <strong class="text-rose-300">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`;
+        const tag = c.hit.handRole ? `${c.hit.handRole === 'off' ? 'NH' : 'HH'} ${c.weaponName}` : `#${c.hit.rollIdx || (i + 1)}`;
+        const defSfx = c.hit.oppDefCat ? ` (${c.hit.oppDefCat})` : '';
+        return `<span class="st-dice-chip ${c.isCrit ? 'is-warn' : ''}">${esc(tag)}${esc(defSfx)}: ${esc(c.fullZoneName)} → <strong class="st-txt-danger">${c.finalDmg} ${c.poolLbl}</strong>${c.isCrit ? ' ★' : ''}</span>`;
       }).join('')}
     </div>
-    <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
-      ${COMBAT.targetCharId ? `<button type="button" data-action="combat-send-combined-offer" ${!canSendCombined ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30">${sumDmg > 0 ? (targetIsEnemy ? '💥 Gesamt an SL senden' : '💥 Gesamt an Ziel senden') : '✨ Status-Vorschlag senden'}</button>` : ''}
-      ${(COMBAT.targetCharId && canDirect) ? `<button type="button" data-action="combat-apply-combined-direct" ${(!canSendCombined || COMBAT.combinedDirectApplying) ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black border-amber-400/65 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30">${COMBAT.combinedDirectApplying ? '⏳ Wende an...' : (sumDmg > 0 ? '⚡ Gesamt direkt abziehen (SL)' : '⚡ Status anwenden (SL)')}</button>` : ''}
-      <button type="button" data-action="combat-post-all-feed" class="btn ${COMBAT.combinedPosted ? 'btn-ok' : 'btn-pri'} flex-1 py-1.5 px-2.5 text-xs font-black">${COMBAT.combinedPosted ? '✓ Gesamt gepostet' : '📡 Gesamt in Live-Feed'}</button>
+    <div class="flex flex-wrap items-center gap-1.5 st-combat-section">
+      ${COMBAT.targetCharId ? `<button type="button" data-action="combat-send-combined-offer" ${!canSendCombined ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black st-tone-danger">${sumDmg > 0 ? (targetIsEnemy ? 'Gesamt an SL senden' : 'Gesamt an Ziel senden') : 'Status-Vorschlag senden'}</button>` : ''}
+      ${(COMBAT.targetCharId && canDirect) ? `<button type="button" data-action="combat-apply-combined-direct" ${(!canSendCombined || COMBAT.combinedDirectApplying) ? 'disabled' : ''} class="btn flex-1 py-1.5 px-2.5 text-xs font-black st-tone-warn">${COMBAT.combinedDirectApplying ? 'Wende an…' : (sumDmg > 0 ? 'Gesamt direkt abziehen (SL)' : 'Status anwenden (SL)')}</button>` : ''}
+      <button type="button" data-action="combat-post-all-feed" class="btn ${COMBAT.combinedPosted ? 'btn-ok' : 'btn-pri'} flex-1 py-1.5 px-2.5 text-xs font-black">${COMBAT.combinedPosted ? '✓ Gesamt gepostet' : 'Gesamt in Live-Feed'}</button>
     </div>
-    ${COMBAT.combinedOfferNote ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border break-words ${COMBAT.combinedOfferStatus === 'applied' ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200' : COMBAT.combinedOfferStatus === 'declined' ? 'border-amber-400/50 bg-amber-500/10 text-amber-200' : 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'}">${esc(COMBAT.combinedOfferNote)}</div>` : ''}
-    ${(COMBAT.combinedDirectAppliedNote && COMBAT.combinedDirectAppliedNote !== COMBAT.combinedOfferNote) ? `<div class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 break-words">${esc(COMBAT.combinedDirectAppliedNote)}</div>` : ''}
+    ${COMBAT.combinedOfferNote ? `<div class="st-dice-card ${COMBAT.combinedOfferStatus === 'applied' ? 'st-dice-ok st-txt-ok' : COMBAT.combinedOfferStatus === 'declined' ? 'st-dice-warn st-txt-warn' : 'st-dice-npc st-txt-npc'} !py-1.5 !px-2.5 text-[11px] font-bold break-words">${esc(COMBAT.combinedOfferNote)}</div>` : ''}
+    ${(COMBAT.combinedDirectAppliedNote && COMBAT.combinedDirectAppliedNote !== COMBAT.combinedOfferNote) ? `<div class="st-dice-card st-dice-ok st-txt-ok !py-1.5 !px-2.5 text-[11px] font-bold break-words">${esc(COMBAT.combinedDirectAppliedNote)}</div>` : ''}
   </div>`;
 
-  return `<div id="combatDamageBox" class="subcard p-3 border-2 border-rose-500/50 bg-rose-500/5 space-y-2.5 min-w-0">
+  return `<div id="combatDamageBox" class="st-combat-panel space-y-2.5 min-w-0">
     ${hdr}
     ${multiSummaryBar}
     <div class="space-y-2 min-w-0">
@@ -3657,7 +3668,7 @@ export function addParallelPoolToCombatHit(hitIdx = 0, requestedPool = ''){
   const isLob = isLobbyNeutralDice();
   const activePower = (!isLob && COMBAT.powerId) ? findPwItem(COMBAT.powerKind || 'power', COMBAT.powerId) : null;
   const pwRollIdx = Math.max(0, toInt(COMBAT.powerRollIdx, 0));
-  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx) : null;
+  const rawPowerMeta = activePower ? getPowerActionRollMeta(activePower, null, S, pwRollIdx, { prepPaused: Boolean(D.prepPaused) }) : null;
   const powerMeta = (rawPowerMeta && rawPowerMeta.enabled && rawPowerMeta.dealsEgDmg) ? rawPowerMeta : null;
   const baseWpId = (base.weaponId !== undefined && base.weaponId !== null) ? base.weaponId : COMBAT.weaponId;
   const baseShId = (base.shieldId !== undefined && base.shieldId !== null) ? base.shieldId : COMBAT.shieldId;

@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "categories": [
+    "Attribute & Sekundärwerte",
+    "Würfel & Kampf",
+    "Aktionen, Zustände & Ressourcen",
+    "Fortschritt & Kräfte"
+  ],
+  "entries": [
+    {
+      "id": "g-st-ko",
+      "abbr": "ST / KO",
+      "name": "Stärke & Konstitution",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Körperkraft & Zähigkeit; bilden die maximalen LP: ⌊(KO + ST) / 5⌋ + Mod. Siehe [[Die acht Hauptattribute]]."
+    },
+    {
+      "id": "g-pr-gw",
+      "abbr": "PR / GW",
+      "name": "Präzision & Gewandtheit",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Zielgenauigkeit, Feinmotorik, Balance, Reflexe & [[Abwehr & Blocken|Ausweichen]]. Siehe [[Die acht Hauptattribute]]."
+    },
+    {
+      "id": "g-wa-in",
+      "abbr": "WA / IN",
+      "name": "Wahrnehmung & Intelligenz",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Sinnesschärfe & Logik; bilden die Initiative: WA − IN + Mod. Siehe [[Die acht Hauptattribute]]."
+    },
+    {
+      "id": "g-au-wk",
+      "abbr": "AU / WK",
+      "name": "Ausdruck & Willenskraft",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Präsenz, Ausstrahlung & mentaler Fokus; bilden die maximalen mLP: ⌊(AU + WK) / 5⌋ + Mod. Siehe [[Die acht Hauptattribute]]."
+    },
+    {
+      "id": "g-vw-pot-tr",
+      "abbr": "Vw / Pot / Tr",
+      "name": "Attributs-Bausteine",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Volkswert (Standard 20) + Potenzial + Training (6 Blöcke je +5: 2/2/3/3/4/4 = 18 SP für +30). Siehe [[Grundwerte, Potenzial & Training]]."
+    },
+    {
+      "id": "g-lp-mlp",
+      "abbr": "LP / mLP",
+      "name": "Lebens- & Mentale LP",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Physische (⌊(KO+ST)/5⌋) und mentale (⌊(AU+WK)/5⌋) Belastbarkeit. Basis-Regenerationsrate jeweils 5. Siehe [[Sekundärwerte, Ressourcen & Rast]]."
+    },
+    {
+      "id": "g-ap-map",
+      "abbr": "AP / mAP",
+      "name": "Ausdauerpunkte",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Fix (Standard 3/3) oder skalierend ((ST+KO)/2 bzw. (AU+WK)/2). Im skalierenden Modus kostet Überzug max(1, ⌊Defizit/2⌋) LP/mLP + Erschöpfung/Ermüdung. Siehe [[Sekundärwerte, Ressourcen & Rast]]."
+    },
+    {
+      "id": "g-bew-bst",
+      "abbr": "Bew / BSt",
+      "name": "Bewegung & Bewegungsstufe",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Meter pro Bewegen-Aktion (Basis + aktive BSt). Basis-BSt = ⌊Grundbewegung / 5⌋. Siehe [[Größe & Bewegung]]."
+    },
+    {
+      "id": "g-vschw-trschw",
+      "abbr": "Verw. / Trauma",
+      "name": "Verwundungs- & Traumaschwellen",
+      "cat": "Attribute & Sekundärwerte",
+      "desc": "Standard 4 / 7 / 10 (leicht / mittel / schwer). Ein einzelner Treffer kappt LP-/mLP-Verlust bei der schweren Schwelle. Siehe [[Verwundungen & Traumata]]."
+    },
+    {
+      "id": "g-eg-meg",
+      "abbr": "EG / MEG",
+      "name": "Erfolgs- & Misserfolgsgrade",
+      "cat": "Würfel & Kampf",
+      "desc": "Erfolg: ⌈Wurf / 10⌉; Misserfolg: ⌈(101 − Wurf) / 10⌉. Schwelle > 100 bringt keinen Bonus. Siehe [[Erfolgsgrade & Krits]]."
+    },
+    {
+      "id": "g-krit-patzer",
+      "abbr": "Krit / Patzer",
+      "name": "Kritische Ziffer & Patzer",
+      "cat": "Würfel & Kampf",
+      "desc": "1 ist immer Krit (Immersieg), 100 immer Patzer. Standard-Endziffer 1 (erweiterbar 1→2→…→0 durch Tödlich (X)). Trefferwurf-Krit: +2 Extraschaden. Siehe [[Erfolgsgrade & Krits]]."
+    },
+    {
+      "id": "g-test-v",
+      "abbr": "Test-Vorteile",
+      "name": "Test-Vorteile & -Nachteile",
+      "cat": "Würfel & Kampf",
+      "desc": "1:1-Verrechnung (gedeckelt ±5: ±10 bis ±30) auf die W100-Testschwelle. Nicht stapelbar mit Skalierungs-Vorteilen. Siehe [[Vorteile & Nachteile]]."
+    },
+    {
+      "id": "g-skal-v",
+      "abbr": "Skal.-Vorteile",
+      "name": "Skalierungs-Vorteile & -Nachteile",
+      "cat": "Würfel & Kampf",
+      "desc": "Gleiche Staffelung (±10 bis ±30), wirken nur auf dynamische Attribut-Formeln ({{...}}, Kraft-Schaden etc.). Ändern keine LP-/mLP-Max oder Ini. Siehe [[Vorteile & Nachteile]]."
+    },
+    {
+      "id": "g-blocken",
+      "abbr": "Blocken",
+      "name": "Blocken (1-Wurf-System)",
+      "cat": "Würfel & Kampf",
+      "desc": "Nur ein Trefferwurf gegen den Blocker. Scheitert der Angreifer (außer 100), gilt der Treffer statisch als 3 EG ohne Krit; Verteidiger wählt Zone & Schild/Waffe. Siehe [[Abwehr & Blocken]]."
+    },
+    {
+      "id": "g-abwehr",
+      "abbr": "Abwehrreaktion",
+      "name": "Abwehrreaktion (1× / Trefferversuch)",
+      "cat": "Würfel & Kampf",
+      "desc": "Ausweichen (GW, alle Angriffe), Parieren (PR, Nahkampf; Krit entwaffnet) oder Blocken (ST, Nahbereich). Siehe [[Abwehr & Blocken]]."
+    },
+    {
+      "id": "g-zonen",
+      "abbr": "Zonen / gRP",
+      "name": "Trefferzonen & Rüstung",
+      "cat": "Würfel & Kampf",
+      "desc": "Kopf (01–10), Rumpf (11–50), Arme (51–74), Beine (75–100) sowie Schnitt-, Durchstoß-, Einschlagschutz, gRP & mRP. Siehe [[Trefferzonen & Schaden]]."
+    },
+    {
+      "id": "g-zielen",
+      "abbr": "Zielen",
+      "name": "Gezielter Trefferwurf",
+      "cat": "Würfel & Kampf",
+      "desc": "Große Zone (Rumpf): +1V · normal (Arme/Beine): ±0 · klein (Kopf): +1N. Siehe [[Trefferzonen & Schaden]]."
+    },
+    {
+      "id": "g-groesse",
+      "abbr": "Größe",
+      "name": "Charaktergröße & Trefferwürfe",
+      "cat": "Würfel & Kampf",
+      "desc": "Volumen-Regel (0 = Mensch). Bei Trefferwürfen: Ziel-Stufe − Angreifer-Stufe als Vor-/Nachteile. Siehe [[Größe & Bewegung]]."
+    },
+    {
+      "id": "g-komb",
+      "abbr": "Komb. Test",
+      "name": "Kombinierter Test",
+      "cat": "Würfel & Kampf",
+      "desc": "Gruppenprobe: Alle würfeln einzeln; bestanden, wenn Summe der EG > Summe der MEG. Siehe [[Kombinierte Tests]]."
+    },
+    {
+      "id": "g-aoe",
+      "abbr": "AoE",
+      "name": "Flächeneffekt",
+      "cat": "Würfel & Kampf",
+      "desc": "Bereichseffekt (abwehrbar) vs. konkreter Flächeneffekt (nicht abwehrbar). Platzierung gegen 40, Abweichung MEG Meter per W8. Siehe [[Flächeneffekte (AoE)]]."
+    },
+    {
+      "id": "g-runde",
+      "abbr": "Runde & Zug",
+      "name": "Kampfrunde & Zug-Budget (1.0)",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Absteigende Initiative; Zug aus Haupt (0.6) + Schnell (0.4), 2× Schnell oder Voll (1.0) + beliebig viele Freiaktionen. Siehe [[Runden, Züge & Aktionsarten]]."
+    },
+    {
+      "id": "g-akt",
+      "abbr": "Aktionsarten",
+      "name": "Haupt-, Schnell-, Voll-, Freiaktion & Einsatz",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Haupt (0.6), Schnell (0.4), Voll (1.0), Frei (0), Übergreifend (>1) und Einsatz (außerhalb Kampf). Siehe [[Runden, Züge & Aktionsarten]]."
+    },
+    {
+      "id": "g-unter",
+      "abbr": "Unterarten",
+      "name": "Reaktion, Sofortaktion, Fokusaktion & Eigenschaft",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Ergänzen Hauptaktionsarten auf Kräften (außerhalb des Zugs, jederzeit, mit Vorarbeit oder passiv). Siehe [[Runden, Züge & Aktionsarten]]."
+    },
+    {
+      "id": "g-beschl",
+      "abbr": "Beschleunigt",
+      "name": "Aktionsstufe um 1 senken",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Voll (1.0) → Haupt (0.6) → Schnell (0.4) → Frei (0). Siehe [[Runden, Züge & Aktionsarten]]."
+    },
+    {
+      "id": "g-wendung",
+      "abbr": "Wendung",
+      "name": "Wurfmanipulation (1× / Spielrunde)",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Freiaktion: wiederholt einen Wurf vor den Konsequenzen unter gleichen Bedingungen. Siehe [[Runden, Züge & Aktionsarten]]."
+    },
+    {
+      "id": "g-evergreen",
+      "abbr": "Evergreen",
+      "name": "Evergreen-Statuseffekte",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Die 4 Attributpaar-Zustände (Gestärkt/Geschwächt, Beweglich/Eingeschränkt, Konzentriert/Abgelenkt, Entschlossen/Verunsichert). Siehe [[Evergreen-Statuseffekte]]."
+    },
+    {
+      "id": "g-erw-status",
+      "abbr": "Erw. Status",
+      "name": "Erweiterte Statuseffekte",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Erschöpfung, Ermüdung, Unruhe, Nass, Schock, Leidenschaft, Schmerz, Gepflegt, Getröstet, Wehrlos & Flink. Siehe [[Erweiterte Statuseffekte]]."
+    },
+    {
+      "id": "g-vorb",
+      "abbr": "Vorbereiten",
+      "name": "Vorbereitung (+1V / +2V)",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Attribut/Basisaktion +1V, Fertigkeit/erlernte Aktion +2V — gilt für Tests UND Skalierungen (max. 1 Instanz; überbrückbar). Siehe [[Vorteile & Nachteile]]."
+    },
+    {
+      "id": "g-insp",
+      "abbr": "Inspiration",
+      "name": "Inspirations-Stapel",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Vor einem Test 1 Stapel verbrauchen → +1 Test-Vorteil auf diesen Wurf (max. 1×/Test). Siehe [[Vorteile & Nachteile]]."
+    },
+    {
+      "id": "g-res-burn",
+      "abbr": "Reservierung",
+      "name": "Gebundene & ausgebrannte Ressourcen",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Reservierung senkt das freie Maximum bis zur Aufhebung; Ausbrennen regeneriert erst bei einer erholsamen Rast. Siehe [[Sekundärwerte, Ressourcen & Rast]]."
+    },
+    {
+      "id": "g-rast",
+      "abbr": "Pause / Rast",
+      "name": "Pause, Erholsame Rast, Pflege & Trost",
+      "cat": "Aktionen, Zustände & Ressourcen",
+      "desc": "Pause: AP/mAP. Erholsame Rast: 1× LP/mLP-Regen, AP/mAP, Ausgebranntes & Erschöpfung/Ermüdung frei. Pflege/Trost: 2× Regen. Siehe [[Sekundärwerte, Ressourcen & Rast]]."
+    },
+    {
+      "id": "g-qp",
+      "abbr": "QP",
+      "name": "Qualitätspunkte",
+      "cat": "Fortschritt & Kräfte",
+      "desc": "Währung beim Handwerk, um Waffen und Rüstungen mit positiven Eigenschaften zu verbessern (Makel geben QP zurück). Siehe [[Handwerk & Qualitätspunkte]]."
+    },
+    {
+      "id": "g-ep-sp-msp",
+      "abbr": "EP / SP / MsP",
+      "name": "Erfahrung, Steigerung & Meisterschaft",
+      "cat": "Fortschritt & Kräfte",
+      "desc": "100 EP = +1 Stufe, +5 SP/Stufe (inkl. St. 1), +1 MsP alle 10 Stufen. Siehe [[Stufen, EP, SP & MsP]]."
+    },
+    {
+      "id": "g-tiers",
+      "abbr": "Kräfte-Tiers",
+      "name": "Basis, Options, Core, Ace & Game Changer",
+      "cat": "Fortschritt & Kräfte",
+      "desc": "Basis (0 SP), Tier 1 Options (1 SP), Tier 2 Core (2 SP), Tier 3 Ace (3 SP), Game Changer (3 SP + 1 MsP). Siehe [[Kräfte-Tiers & Augmente]]."
+    },
+    {
+      "id": "g-aug",
+      "abbr": "Augmente",
+      "name": "Kraft-Augmente & Gruppen-Limits",
+      "cat": "Fortschritt & Kräfte",
+      "desc": "Max. 3 Augmente pro Kraft; Kraft + Augmente zusammen max. 1 MsP. Siehe [[Kräfte-Tiers & Augmente]]."
+    }
+  ]
+}
