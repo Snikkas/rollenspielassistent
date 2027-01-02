@@ -316,7 +316,7 @@ const checkNewDoc = new Y.Doc();
 Y.applyUpdate(checkNewDoc, new Uint8Array(Buffer.from(dReadyAfterSave.snap.stateB64, 'base64')));
 assert.equal(readTree(checkNewDoc.getMap('tree')).profile?.name, 'Neuer Held');
 
-// 8. Selbstheilung: Bereits vergifteter leerer Snapshot (z. B. auf Beta) wird automatisch aus charsStore neu aufgebaut
+// 8. Selbstheilung: Bereits vergifteter leerer Snapshot inkl. veraltetem Op wird automatisch aus charsStore neu aufgebaut
 const poisonedDoc = new Y.Doc();
 poisonedDoc.getMap('tree');
 roomMap.set('snap:c_poisoned', {
@@ -324,6 +324,15 @@ roomMap.set('snap:c_poisoned', {
   stateB64: Buffer.from(Y.encodeStateAsUpdate(poisonedDoc)).toString('base64'),
   coveredAt: 0,
   at: Date.now() - 5000
+});
+const oldOpDoc = new Y.Doc();
+oldOpDoc.getMap('tree').set('stale', 'bad');
+roomMap.set('op:c_poisoned:old1', {
+  id: 'old1',
+  at: Date.now() - 4000,
+  updateB64: Buffer.from(Y.encodeStateAsUpdate(oldOpDoc)).toString('base64'),
+  actor: 'Alice',
+  tabId: 'tab1'
 });
 charsMap.set('c_poisoned', {
   charId: 'c_poisoned',
@@ -342,11 +351,46 @@ assert.equal(rHealed.status, 200);
 const dHealed = await rHealed.json();
 assert.equal(dHealed.ok, true);
 assert.notEqual(dHealed.snap?.gen, 'gen_poisoned_empty', 'Vergifteter Snapshot erhält eine neue gen');
+assert.equal(dHealed.ops.length, 0, 'Veraltete Ops eines vergifteten Snapshots werden bereinigt');
+assert.equal(roomMap.has('op:c_poisoned:old1'), false, 'Veralteter op:-Blob wurde gelöscht');
 const healedDoc = new Y.Doc();
 Y.applyUpdate(healedDoc, new Uint8Array(Buffer.from(dHealed.snap.stateB64, 'base64')));
 assert.equal(readTree(healedDoc.getMap('tree')).profile?.name, 'Geheilter Held');
 
-// 9. Client-Schutzschild: applyProjection darf einen gültigen Bogen niemals mit {} löschen
+// 8b. Selbstheilung: Teilweise vergifteter Snapshot (nur profile, fehlende attributes/secondary) wird vollständig wiederhergestellt
+const partialDoc = new Y.Doc();
+writeTree(Y, partialDoc.getMap('tree'), { profile: { name: 'Nur Profil' } });
+roomMap.set('snap:c_partial', {
+  gen: 'gen_poisoned_partial',
+  stateB64: Buffer.from(Y.encodeStateAsUpdate(partialDoc)).toString('base64'),
+  coveredAt: 0,
+  at: Date.now() - 5000
+});
+charsMap.set('c_partial', {
+  charId: 'c_partial',
+  owner: 'Alice',
+  campaignId: 'default',
+  profile: { name: 'Vollständiger Held', ancestry: 'Zwerg', concept: 'Schmied' },
+  attributes: { ST: { vw: 25, pot: 0, mod: 0, tr: [false, false, false, false, false, false] } },
+  secondary: { lpCurrent: 10, lpMod: 2 }
+});
+const rPartialHealed = await handleSheetRoom(
+  charsStore,
+  { action: 'sheetRoomPull', charId: 'c_partial' },
+  makeRoomReq('Alice')
+);
+assert.equal(rPartialHealed.status, 200);
+const dPartialHealed = await rPartialHealed.json();
+assert.equal(dPartialHealed.ok, true);
+assert.notEqual(dPartialHealed.snap?.gen, 'gen_poisoned_partial', 'Teilweise vergifteter Snapshot erhält eine neue gen');
+const partialHealedDoc = new Y.Doc();
+Y.applyUpdate(partialHealedDoc, new Uint8Array(Buffer.from(dPartialHealed.snap.stateB64, 'base64')));
+const partialTree = readTree(partialHealedDoc.getMap('tree'));
+assert.equal(partialTree.profile?.name, 'Vollständiger Held');
+assert.equal(partialTree.attributes?.ST?.vw, 25);
+assert.equal(partialTree.secondary?.lpMod, 2);
+
+// 9. Client-Schutzschild: applyProjection darf einen gültigen Bogen weder mit {} noch mit unvollständiger Projektion löschen
 const protectedSheet = {
   charId: 'c_guard',
   ...sheet(),
@@ -357,5 +401,10 @@ assert.equal(protectedSheet.charId, 'c_guard', 'charId bleibt bei leerer Projekt
 assert.equal(protectedSheet.profile?.name, 'Kael', 'profile bleibt bei leerer Projektion erhalten');
 assert.equal(protectedSheet.attributes?.ST?.vw, 20, 'attributes bleiben bei leerer Projektion erhalten');
 assert.equal(protectedSheet.secondary?.lpCurrent, 8, 'secondary bleibt bei leerer Projektion erhalten');
+applyProjection(protectedSheet, { profile: { name: 'NurProfil' } });
+assert.equal(protectedSheet.charId, 'c_guard', 'charId bleibt bei Teil-Projektion erhalten');
+assert.equal(protectedSheet.profile?.name, 'Kael', 'profile wird bei Teil-Projektion nicht überschrieben');
+assert.equal(protectedSheet.attributes?.ST?.vw, 20, 'attributes bleiben bei Teil-Projektion erhalten');
+assert.equal(protectedSheet.secondary?.lpCurrent, 8, 'secondary bleibt bei Teil-Projektion erhalten');
 
 console.log('sheet-room ok');

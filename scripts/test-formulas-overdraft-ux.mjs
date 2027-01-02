@@ -664,6 +664,29 @@ t('power roll target defense auto-preset (Incite Regret: AU + Gesang vs WK, plus
   }
 });
 
+t('normPwEntry preserves formula/dmg/regen bldMode and bldForm fields', () => {
+  const { normPwEntry } = stateMod;
+  const pForm = normPwEntry({
+    id: 'pw_formula_1',
+    name: 'Skalierende Formel',
+    bldMode: 'formula',
+    bldFormTarget: 'ap',
+    bldFormExpr: '(ST + KO) / 2',
+    bldFormRound: 'ceil'
+  }, false);
+  assert.equal(pForm.bldMode, 'formula');
+  assert.equal(pForm.bldFormTarget, 'ap');
+  assert.equal(pForm.bldFormExpr, '(ST + KO) / 2');
+  assert.equal(pForm.bldFormRound, 'ceil');
+
+  const pDmg = normPwEntry({ id: 'pw_dmg_1', bldMode: 'dmg' }, false);
+  assert.equal(pDmg.bldMode, 'dmg');
+  const pRegen = normPwEntry({ id: 'pw_regen_1', bldMode: 'regen' }, false);
+  assert.equal(pRegen.bldMode, 'regen');
+  const pBad = normPwEntry({ id: 'pw_bad_1', bldMode: 'unknown_xyz' }, false);
+  assert.equal(pBad.bldMode, 'stat');
+});
+
 let failed = 0;
 console.log('Running formulas, overdraft, exhaustion/fatigue & lobby UX tests...');
 for (const { name, fn } of tests) {

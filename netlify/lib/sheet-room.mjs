@@ -40,11 +40,15 @@ function validCharId(charId) {
   return Boolean(charId && !charId.startsWith("_") && /^[A-Za-z0-9_-]{1,80}$/.test(charId));
 }
 
-function isUsableSheetObj(obj) {
-  return Boolean(obj && typeof obj === "object" && !Array.isArray(obj) && obj.profile && typeof obj.profile === "object");
+function isUsableSheetObj(obj, refSheet = null) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  if (!obj.profile || typeof obj.profile !== "object") return false;
+  if (refSheet?.attributes && typeof refSheet.attributes === "object" && (!obj.attributes || typeof obj.attributes !== "object")) return false;
+  if (refSheet?.secondary && typeof refSheet.secondary === "object" && (!obj.secondary || typeof obj.secondary !== "object")) return false;
+  return true;
 }
 
-function isSnapUsable(snap, ops = []) {
+function isSnapUsable(snap, ops = [], refSheet = null) {
   if (!snap?.stateB64 || !snap.gen) return false;
   try {
     const doc = new Y.Doc();
@@ -54,7 +58,7 @@ function isSnapUsable(snap, ops = []) {
       try { applySafe(doc, op.updateB64); } catch (e) {}
     }
     const treeObj = readTree(doc.getMap("tree"));
-    return isUsableSheetObj(treeObj);
+    return isUsableSheetObj(treeObj, refSheet);
   } catch (e) {
     return false;
   }
@@ -152,19 +156,19 @@ async function buildAndStoreSnap(room, charId, sheet, { overwrite = false } = {}
   };
   if (!overwrite) {
     const again = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
-    if (again?.stateB64 && again.gen && isSnapUsable(again)) return again;
+    if (again?.stateB64 && again.gen && isSnapUsable(again, [], sheet)) return again;
   }
   await room.setJSON(snapKey(charId), snap);
   return (await room.get(snapKey(charId), { type: "json" }).catch(() => null)) || snap;
 }
 
 async function ensureSnap(room, chars, charId, preloadedSheet = undefined) {
-  const existing = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
-  if (existing?.stateB64 && existing.gen && isSnapUsable(existing)) return existing;
   let sheet = preloadedSheet;
   if (sheet === undefined) {
     try { sheet = await chars.get(charId, { type: "json" }); } catch (e) { sheet = null; }
   }
+  const existing = await room.get(snapKey(charId), { type: "json" }).catch(() => null);
+  if (existing?.stateB64 && existing.gen && isSnapUsable(existing, [], sheet)) return existing;
   if (!isUsableSheetObj(sheet)) return null;
   return await buildAndStoreSnap(room, charId, sheet, { overwrite: Boolean(existing) });
 }
@@ -246,10 +250,10 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
     }
     let snap = null;
     let ops = initialOps;
-    if (existingSnap?.stateB64 && existingSnap.gen && isSnapUsable(existingSnap, initialOps)) {
+    if (existingSnap?.stateB64 && existingSnap.gen && isSnapUsable(existingSnap, initialOps, sheet)) {
       snap = existingSnap;
     } else if (isUsableSheetObj(sheet)) {
-      // Selbstheilung: fehlenden oder zuvor leer angelegten Raum-Snapshot sauber aus dem gespeicherten Bogen aufbauen
+      // Selbstheilung: fehlenden oder zuvor leer/teilweise vergiftet angelegten Raum-Snapshot sauber aus dem gespeicherten Bogen aufbauen
       snap = await buildAndStoreSnap(room, charId, sheet, { overwrite: Boolean(existingSnap) });
       if (existingSnap && initialOps.length) {
         for (const op of initialOps) {
@@ -313,7 +317,7 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
         room.get(snapKey(charId), { type: "json" }).catch(() => null),
         listOps(room, charId)
       ]);
-      if (ops.length >= COMPACT_AT && snap) await compact(room, charId, snap, ops);
+      if (ops.length >= COMPACT_AT && snap && isSnapUsable(snap, ops, sheet)) await compact(room, charId, snap, ops);
     }
     return respond({ ok: true, id, at });
   }

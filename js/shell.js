@@ -1,5 +1,5 @@
 // Linke Studio-Seitenleiste (Workspace-Navigation & mobiler Slide-in-Drawer)
-import { $, esc, isHex, renderBetaBadgeHtml } from './utils.js';
+import { $, esc, isHex, isBetaMode, renderBetaBadgeHtml } from './utils.js';
 import { icon } from './icons.js';
 import { hooks } from './ui-hooks.js';
 import {
@@ -185,7 +185,7 @@ export function renderSidebar() {
       </div>
       <div class="sb-foot-meta">
         <button type="button" data-action="open-privacy" class="sb-privacy-lnk" data-tip="Datenschutz &amp; Sicherheit">Datenschutz</button>
-        <span class="opacity-65">Beta</span>
+        ${isBetaMode() ? '<span class="opacity-65">Beta</span>' : ''}
       </div>
     </div>
   `;

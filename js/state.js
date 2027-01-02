@@ -3206,7 +3206,11 @@ export function normPwEntry(raw,isAug){
   const bh=raw?.boxH&&typeof raw.boxH==='object'?{desc:toInt(raw.boxH.desc,0),effects:toInt(raw.boxH.effects,0),rules:toInt(raw.boxH.rules,0)}:{desc:0,effects:0,rules:0};
   const col=isHex(raw?.color)?raw.color:'', bgCol=isHex(raw?.bgColor)?raw.bgColor:'', badgeCol=isHex(raw?.badgeColor)?raw.badgeColor:'', badgeIco=String(raw?.badgeIcon||'').trim().slice(0,4);
   const applyMods=raw?.applyMods!==undefined?Boolean(raw.applyMods):true;
-  const bldMode=raw?.bldMode==='skill'?'skill':(raw?.bldMode==='dyn'?'dyn':(raw?.bldMode==='sit'?'sit':(raw?.bldMode==='armor'?'armor':'stat')));
+  const VALID_BLD_MODES=['stat','skill','dyn','formula','sit','armor','dmg','regen'];
+  const bldMode=VALID_BLD_MODES.includes(raw?.bldMode)?raw.bldMode:'stat';
+  const bldFormTarget=raw?.bldFormTarget!==undefined&&raw?.bldFormTarget!==null?String(raw.bldFormTarget).trim():undefined;
+  const bldFormExpr=raw?.bldFormExpr!==undefined&&raw?.bldFormExpr!==null?String(raw.bldFormExpr):undefined;
+  const bldFormRound=raw?.bldFormRound!==undefined&&['floor','round','ceil'].includes(raw.bldFormRound)?raw.bldFormRound:undefined;
   const rawSkCntDigits=String(raw?.bldSkCnt??'').replace(/\D/g,'');
   const rawSkCntNum=rawSkCntDigits?parseInt(rawSkCntDigits,10):0;
   const bldSkCnt=String(rawSkCntNum>=1?rawSkCntNum:1);
@@ -3316,7 +3320,7 @@ export function normPwEntry(raw,isAug){
   const genericCond=String(raw?.genericCond||'').trim();
   const allowDuplicate=Boolean(raw?.allowDuplicate);
   const hideSpendBtn=Boolean(raw?.hideSpendBtn);
-  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,arts,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,bldSkCnt,bldSkKind,bldSkApplyTo,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList,isGeneric,genericGroup,genericCond,allowDuplicate,hideSpendBtn};
+  return {...base,...(raw||{}),id:raw?.id||uid(),templateId:String(raw?.templateId||''),color:col,bgColor:bgCol,badgeColor:badgeCol,badgeIcon:badgeIco,sectionId:normSecId,...(isAug?{parentPowerId:normParentId}:{}),collapsed:Boolean(raw?.collapsed),tier,manualCost:manual,sp:manual?toInt(raw.sp,def.sp):def.sp,msp:manual?toInt(raw.msp,def.msp):def.msp,showManual:Boolean(raw?.showManual),art,arts,artManual:Boolean(raw?.artManual),actionSubs,tags,formIds,useCosts,useAmt,useRes,reserved,reservedCosts,desc:String(raw?.desc||''),effects:String(raw?.effects??raw?.extraEffects??''),rules:String(raw?.rules||''),applyMods,bldAmt:String(raw?.bldAmt||'+1'),bldStat:String(raw?.bldStat||'LP-Max'),bldMode,...(bldFormTarget!==undefined?{bldFormTarget}:{}),...(bldFormExpr!==undefined?{bldFormExpr}:{}),...(bldFormRound!==undefined?{bldFormRound}:{}),bldSkCnt,bldSkKind,bldSkApplyTo,bldSkId,bldSitCnt,bldSitKind,bldSitLabel,bldSitScope,bldArmorKind,bldArmorAmt,bldArmorAll,bldArmorZones,bldDynVar,bldDynFactor,bldDynRound,bldDynTarget,actionRoll,extraRolls,boxH:bh,fxAoE,fxHealOn,fxHealEffects,fxHealAskAmt,fxHealOverMax,fxSelfStatuses,fxStatusSpecs,fxXferList,isGeneric,genericGroup,genericCond,allowDuplicate,hideSpendBtn};
 }
 
 function normalizeSheetObject(raw, { isForeign = false } = {}){
