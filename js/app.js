@@ -1,20 +1,20 @@
 import {
-  DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
+  FEEDBACK_CACHE_KEY, DEF_WEAPON_TAGS, DEF_ARMOR_TAGS, ATTRS, DEF_ATTR_COLS, ATTR_GROUPS, STATUS_DEFS, CUSTOM_STATUS_TEMPLATES, DEF_SEC_COLS, DEF_MAIN_ARTS, DEF_ACTION_SUBS, DEF_PW_TAGS, DEF_USERES, DEF_DMG_TYPES, DEF_MLP_DMG_TYPES, TR_DEFS, SK_RANKS, PW_TIERS, DEF_HZ, TABS, BIO_FIELDS, CRIT_SEQ, DEFAULT_PALETTE_ID, WEAPON_SUBTYPES, DEF_EQ_SEC_ORDER, DEF_CHR_SEC_ORDER, DICE_DEF, WIN_DEFAULTS, STUDIO_DOCK_DEFAULT_W, DEF_FB_FOLDERS, POWER_PACK_SCHEMA, DUAL_COL_TARGETS, DEFAULT_TOKEN_MARKERS
 } from './constants.js';
 import {
-  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, simpleHash, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon
+  $, uid, stamp, esc, clone, toInt, toFlt, fmtN, fmtSign, isHex, sortAlpha, stripHtml, cleanInlineStyles, sortTagDefs, canSetSecParent, sanitizeSecHierarchy, safeStorageSet, warnCatch, setPageFavicon, syncBetaDocumentTitle
 } from './utils.js';
 import {
    registerHooks, hooks
 } from './ui-hooks.js';
 import {
-  syncPwUseCostsLegacy, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
+  resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, getAccessibleCampaigns, setUserCampaignOrder, resetUserCampaignOrder, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, ensureRestActions, resetRestActionsFor, consumeRestAction, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, loadCloudCharacter, createNewUserCharacter, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
   renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
@@ -22,7 +22,7 @@ import {
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
 import {
-  resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, activateVsCharMode, selectDiceOpponent, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
+  getActiveDiceCampaignId, resetDiceToLobbyNeutral, exitLobbyNeutralDice, ensureLobbyNeutralDiceOnOpen, applyDiceAutoAdvDis, calcThreshold, openWeaponRoll, openShieldRoll, openPowerRoll, openStatusShakeOffRoll, selectDiceWeapon, selectDicePower, syncDiceFromSheet, buildAdvDisInnerHtml, renderDice, renderLiveDice, rollW100, rollShieldBlockZone, renderBlockFollowUpBox, executeBlockFollowUpRoll, executeDualWieldBothRolls, focusDualWieldOutcome, executeDiceRoll, executeAllPowerTests, rollCustomDice, spendLeidenschaftOnRoll, getCSkVal, getDSkVal, getEffC, getEffD, isLobbyNeutralDice, calcEgMultiplier, buildThresholdInnerHtml, refreshMultiOppThresholdBadges, applyPowerOppDefPreset, getEffectiveDicePower, activateVsCharMode, selectDiceOpponent, createOppConfigSnapshot, getDualHandOppConfig, setDualHandOppField, resolveOpponentComparison, resolveDiceAimInfo, getCampaignOpponents, getSelectedMultiOppIds, getMultiOppConfig, ensureMultiOppConfig, updateMultiOppConfig, setAllMultiOppConfigs, resetMultiOppConfigs
 } from './dice.js';
 import {
   renderDuelBanner
@@ -34,9 +34,9 @@ import {
   ensureWeaponMagCfg, purgeDeletedAmmoFromMagazines, toggleWeaponMagazines, toggleWeaponMagAutoSync, setWeaponMagDefaultCap, setWeaponMagCount, addWeaponMagazine, deleteWeaponMagazine, selectWeaponActiveMag, reloadWeaponMagazine, fireWeaponMagazineShot, stepMagazineCount, fillMagazine, fillAllWeaponMagazines, emptyMagazine, syncWeaponAmmoExactFromMags, clearMagSlotOverrides, openMagDefaultAmmoPicker, openMagSlotAmmoPicker, syncAmmoTotalsFromMagazines
 } from './magazines.js';
 import {
-  getActiveInitiativeCampaignId, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
+  getActiveInitiativeCampaignId, getCampaignInitiative, toggleCampaignInitiativeActive, loadCampaignHeroesIntoInitiative, addCharacterOrEnemyToInitiative, addAllCampaignEnemiesToInitiative, openInitiativePopout, addCustomInitiativeEntry, openInitiativeAddEnemyPicker, refreshAllInitiativeEntries, stepInitiativeTurn, setInitiativeActiveEntry, resetInitiativeRound, toggleInitiativeEntryHidden, removeInitiativeEntry, clearInitiativeEntries, syncOwnCharToInitiative, handleInitiativeLiveEvent, renderInitiativeWindow, updateInitiativeUI
 } from './initiative.js';
-import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryTide } from './initiative.js';
+import { listFxRequests, toggleIniExpand, focusPhaseEnd, toggleInitiativeEntryActionSlot } from './initiative.js';
 import {
   applyRtfCommand, syncPatchnoteAutogrowBox, autoSizeAllTextareas, ensureCampNotesStructure, syncPublicNotesAfterChange, renderCampNotes, getCaretRangeAtPoint, syncPwFieldCursorState, saveEffRangeIfActive, insertTokenAtCursor, placeCaretAtStart, indentRtfLi, outdentRtfLi, RTF_STATE, getOrderedCampNoteFolders
 } from './notes.js';
@@ -53,27 +53,37 @@ import {
   buildPwCatPillsHtml, openChrSecMenu, openChrPwMenu, tplChronicle, applyEp
 } from './tabs/chronicle.js';
 import {
-  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, openEqItemMenu, openEqSecMenu, openInvSecMenu, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
+  syncLinkedInvDOM, syncLinkedAmmoDOM, syncInvSecNameDOM, addEqTagToItem, openAddWeaponMenu, openAddArmorMenu, openEqTagPicker, openEqModPicker, openWpTypePicker, openWpAttrPicker, openWpSkillPicker, openWpAmmoPicker, openShieldAttrPicker, openShieldSkillPicker, openArZonePicker, openInvSecPicker, isTab5EquipNotesCollapsed, isTab5BioGalleryCollapsed, isTab5BioFieldCollapsed, openEqItemMenu, openEqSecMenu, openInvSecMenu, refreshInventoryExplorerDOM, tplEquipment, parseEqDynPresetFromVal, getArmorDynTargetRawVal
 } from './tabs/equipment.js';
 import {
-  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
+  icon
+} from './icons.js';
+import {
+  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
-  beginDeploy, finishDeploy, needsDeployPrompt, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
+  beginDeploy, finishDeploy, needsDeployPrompt, calcPowerOverdraftPlan, renderOverdraftBannerHtml, getFxPromptConfirmMeta, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, triggerAdminOrphanScan, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, performAdminUnlock, performAdminChangePin, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
 } from './modals.js';
+import {
+  ensureWikiLoaded, resetWikiCacheOnLogout
+} from './wiki.js';
 import {
   OPTIONAL_STATUS_KEYS, getEnabledOptionalStatusKeys, setOptionalStatusEnabled, syncActiveFormSnapshot
 } from './state.js';
 import {
-  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout, syncDynamicTrackRows
+  getTabLayout, toggleWidgetMode, setAllTabWidgetsMode, setWidgetVisible, openWidgetGearMenu, openWidgetSheetMenu, openWidgetCatalogMenu, openDashboardPinPicker, toggleWidgetCollapsed, toggleDashboardGroupEntryExpanded, openDashboardGroupRowMenu, renameDashboardGroup, resetTabLayout, isWgDragging, handleWgDragStart, handleWgDragOver, handleWgDrop, handleWgDragEnd, handleWgDragPointerDown, handleWgResizePointerDown, toggleGridVisible, handleWgGridSliderInput, syncSectionOrderToLayout, syncDynamicTrackRows, toggleLayoutEditMode, setLayoutEditMode
 } from './widgets.js';
 import {
   ensureSheetFormsReady, switchCharacterForm, toggleFormsEnabled, setFormSecTransferMode, createCharacterForm, duplicateCharacterForm, deleteCharacterForm, moveCharacterForm, setFormSeparateField, setFormUseOwnTheme, setFormPalette, setFormDarkMode, setFormUseOwnAvatar, openPowerFormsMenu
 } from './forms.js';
 import { syncSheetRoom, stopSheetRoom, onSheetRoomEvent, onSheetEdited, sheetRoomIsActive } from './sheet-room.js';
+import { renderSidebar, toggleSidebarCollapsed, openMobileNav, closeMobileNav } from './shell.js';
+import {
+  renderStudioDock, openDockTool, toggleDockTool, closeStudioDock, toggleStudioDock, undockTool, redockTool, syncDockOnToolOpen, syncDockOnToolClose, getMaxStudioDockWidth
+} from './dock.js';
 
 function resolveStatusSpecHost(owner, id){
   if(owner==='power'||owner==='augment'){
@@ -103,7 +113,7 @@ function resolveStatusSpecHost(owner, id){
   return null;
 }
 
-let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragToken='';
+let dragPwId=null, dragAugId=null, dragSecId=null, dragSkSecId=null, dragSkId=null, dragChrPw=null, dragChrSec=null, dragEqSec=null, dragEqItem=null, dragInvSecId=null, dragInvItemId=null, dragCampId=null, dragCnPageId=null, dragCnFolderId=null, dragTokenMarkerId=null, dragEnemyId=null, dragEnemyScope='', dragStatusKey=null, dragToken='';
 let dragMouseY=null, dragScrollRaf=null;
 {
   const _initIconsCache=loadCustomIconsCache();
@@ -121,6 +131,69 @@ let dragMouseY=null, dragScrollRaf=null;
     TOKEN_MARKERS.defaultsSeeded=false;
   }
 }
+const RO_SEARCH_SEL = '[data-ro-allow], #inpPwSearch, #inpSkSearch, #inpInvSearch, #inpChronSearch, [data-pw-search], [data-sk-search], [data-inv-search], [data-chron-search], input[type="search"]';
+const READONLY_SHEET_ACTIONS = new Set([
+  // Navigation & Shell
+  'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
+  'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
+  'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'notifs-tab', 'open-feedback',
+  'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
+  // View-Banner & Teilen
+  'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
+  // Dock & Werkzeuge
+  'toggle-dice', 'toggle-livedice', 'toggle-cnotes', 'toggle-ini', 'dock-select-tab',
+  'toggle-studio-dock', 'close-studio-dock', 'dock-undock', 'dock-redock', 'win-maximize',
+  'win-float', 'win-reset', 'close-cnotes', 'toggle-cn-toc', 'sel-cn-page', 'prev-cn-page',
+  'next-cn-page', 'toggle-cnfolder-collapse',
+  // Reines Auf-/Zuklappen, Filtern, Springen, Export & Bild-Vorschau
+  'toggle-status-sec', 'toggle-status-ext', 'toggle-t1-sec', 'toggle-attr-pair',
+  'toggle-inv-edit-exp', 'toggle-inv-inspect', 'wg-toggle-collapse', 'toggle-dash-grp-row',
+  'jump-to-power', 'jump-to-skill', 'toggle-pw-show-all-forms',
+  'toggle-pw-collapse', 'toggle-sec-collapse', 'toggle-sksec-collapse', 'toggle-sk-mob-exp',
+  'toggle-chrsec-collapse', 'toggle-tr-grp', 'toggle-all-tr-grp', 'toggle-eqsec-collapse',
+  'toggle-eqitem-collapse', 'toggle-invsec-collapse', 'toggle-t5-sec', 'toggle-t5-bio',
+  'toggle-pw-filter', 'toggle-pw-filter-mode', 'toggle-pw-filter-linked', 'toggle-pw-filter-opt',
+  'toggle-pw-dd', 'pw-filter-type', 'pw-filter-art', 'pw-filter-sub', 'pw-filter-tier',
+  'pw-filter-tag', 'pw-filter-reset', 'pw-filter-toggle', 'sk-filter-attr', 'sk-filter-reset',
+  'chron-filter', 'pick-avatar', 'pick-bio-img', 'pick-item-img',
+  'open-pw-text-export', 'export-json', 'export-cloud-char', 'copy-pw-text-export', 'download-pw-text-export',
+  'close-modal', 'close-modal-bg', 'reload-page'
+]);
+function isSheetReadOnlyNow(){
+  return Boolean(CLOUD.viewingRemote && UI.sheetLoaded && !UI.inLobby && !UI.inHome && !UI.mapOpen);
+}
+function isInsideSheetSurface(el){
+  return Boolean(el && el.closest && el.closest('#mainMount, #hdrMount, #notesMount'));
+}
+function isRoAllowedControl(el){
+  if(!el || !el.matches) return false;
+  return el.matches(RO_SEARCH_SEL);
+}
+function applySheetReadOnlyLock(){
+  const ro = isSheetReadOnlyNow();
+  if(typeof document === 'undefined') return;
+  document.body.classList.toggle('st-sheet-readonly', ro);
+  if(!ro) return;
+  ['hdrMount', 'mainMount', 'notesMount'].forEach(id => {
+    const root = $(id);
+    if(!root) return;
+    root.querySelectorAll('input, textarea, select').forEach(ctrl => {
+      if(isRoAllowedControl(ctrl)) return;
+      ctrl.disabled = true;
+      if(ctrl.tagName === 'INPUT' || ctrl.tagName === 'TEXTAREA') ctrl.readOnly = true;
+    });
+    root.querySelectorAll('[contenteditable="true"]').forEach(ce => {
+      ce.setAttribute('contenteditable', 'false');
+    });
+    root.querySelectorAll('[draggable="true"]').forEach(dr => {
+      dr.setAttribute('draggable', 'false');
+    });
+    root.querySelectorAll('[data-rtf-toolbar]').forEach(tb => {
+      tb.hidden = true;
+    });
+  });
+}
 function renderMain(){
   if(UI.mapOpen) return;
   const mainEl=$('mainMount');
@@ -137,6 +210,8 @@ function renderMain(){
   if(UI.inHome&&!UI.sheetLoaded){
     mainEl.innerHTML=renderHomeHtml();
     mainEl.dataset.lastViewKey=viewKey;
+    applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -145,6 +220,8 @@ function renderMain(){
   if(UI.inLobby&&!UI.sheetLoaded){
     mainEl.innerHTML=tplLobbyScreen();
     mainEl.dataset.lastViewKey=viewKey;
+    applySheetReadOnlyLock();
+    renderCampDrawer();
     if(snap) restoreScrollState(mainEl,snap);
     else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
     if(sameView) requestAnimationFrame(()=>{mainEl.style.minHeight=prevMinH;});
@@ -154,6 +231,8 @@ function renderMain(){
   mainEl.dataset.lastViewKey=viewKey;
   if(S.activeTab==='powers'||S.activeTab==='equipment') autoSizeAllTextareas();
   if(S.activeTab==='powers') requestAnimationFrame(()=>syncDynamicTrackRows('powers'));
+  applySheetReadOnlyLock();
+  renderCampDrawer();
   if(snap) restoreScrollState(mainEl,snap);
   else if(prevViewKey&&window.scrollY>0) window.scrollTo(0,0);
   if(sameView){
@@ -165,6 +244,14 @@ function renderMain(){
   if(UI.openPwMenu) repositionOpenPwMenus();
 }
 
+function renderCampDrawer(){
+  const mount=$('campDrawerMount');
+  if(!mount) return;
+  const snap=mount.childElementCount>0?captureScrollState(mount):null;
+  mount.innerHTML=renderCampaignDrawerMountHtml();
+  if(snap) restoreScrollState(mount,snap,{preserveWindow:false});
+}
+
 function renderAll(userSave=true){
   if(UI.mapOpen){ setPageFavicon('map'); return; }
   const mainEl=$('mainMount');
@@ -173,7 +260,17 @@ function renderAll(userSave=true){
   const sameView=Boolean(mainEl&&mainEl.childElementCount>0&&mainEl.dataset.lastViewKey===viewKey);
   const prevWinX=window.scrollX, prevWinY=window.scrollY;
   if(!UI.inHome&&!UI.inLobby) syncActiveFormSnapshot(S);
-  applyTheme();renderHeader();renderMain();renderDice();renderLiveDice();renderInitiativeWindow();renderCampNotes();renderModal(true);renderFxPrompt();syncOwnCharToInitiative();save(userSave);
+  const safeSub=(label,fn)=>{try{fn();}catch(err){console.error(`[renderAll] ${label} fehlgeschlagen:`,err);}};
+  applyTheme();renderHeader();renderMain();
+  safeSub('renderDice',()=>renderDice());
+  safeSub('renderLiveDice',()=>renderLiveDice());
+  safeSub('renderInitiativeWindow',()=>renderInitiativeWindow());
+  safeSub('renderCampNotes',()=>renderCampNotes());
+  safeSub('renderStudioDock',()=>renderStudioDock());
+  safeSub('renderModal',()=>renderModal(true));
+  safeSub('renderFxPrompt',()=>renderFxPrompt());
+  safeSub('syncOwnCharToInitiative',()=>syncOwnCharToInitiative());
+  safeSub('save',()=>save(userSave));
   if(sameView&&(window.scrollY!==prevWinY||window.scrollX!==prevWinX)){
     window.scrollTo(prevWinX,prevWinY);
     requestAnimationFrame(()=>{if(window.scrollY!==prevWinY||window.scrollX!==prevWinX)window.scrollTo(prevWinX,prevWinY);});
@@ -218,37 +315,48 @@ function syncLiveCalculations(deferSave=false){
     if($('chip_mlpMax'))$('chip_mlpMax').innerHTML=modChip(mlpDiff);
     if($('tip_val_mlpMax_hdr'))$('tip_val_mlpMax_hdr').dataset.tip=mlpTip;
     const iniBase=getIniBase(), ini=getIniTot(M), iniDiff=ini-iniBase, it=$('val_iniTot'), is=$('val_iniSub');
+    const iniRf=resolveSecFormula('ini',M);
     if(it){if(document.activeElement!==it)it.value=ini;it.dataset.tip=iniTip;}
     if($('inp_iniMod')&&document.activeElement!==$('inp_iniMod'))$('inp_iniMod').value=S.secondary.iniMod;
     if($('val_iniOrig')){$('val_iniOrig').textContent=`(${iniBase})`;$('val_iniOrig').dataset.tip=iniTip;$('val_iniOrig').classList.toggle('hidden',!iniDiff);}
     if($('chip_ini'))$('chip_ini').innerHTML=modChip(iniDiff);
     if($('tip_ini_hdr'))$('tip_ini_hdr').dataset.tip=iniTip;
-    if(is) is.textContent=`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
-    const apBase=getApBase(), apMax=getApMax(M);
+    if(is) is.textContent=iniRf&&iniRf.source!=='default'?`${iniRf.breakdown||iniRf.expr}${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`:`${getAttrTot('WA',M)} (WA) − ${getAttrTot('IN',M)} (IN)${S.secondary.iniMod||M.ini?` + (${toInt(S.secondary.iniMod)+M.ini})`:''} = ${ini}`;
+    const apBase=getApBase(), apMax=getApMax(M), apDiff=apMax-apBase;
     if($('inp_apCurrent')&&document.activeElement!==$('inp_apCurrent'))$('inp_apCurrent').value=S.secondary.apCurrent;
     if($('inp_apMax')){if(document.activeElement!==$('inp_apMax'))$('inp_apMax').value=apMax;$('inp_apMax').dataset.tip=apTip;}
+    if($('inp_apMod')&&document.activeElement!==$('inp_apMod'))$('inp_apMod').value=S.secondary.apMod||0;
     if($('tip_apMax_hdr'))$('tip_apMax_hdr').dataset.tip=apTip;
-    if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(M.apMax);
-    if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!M.apMax);}
-    const mapBase=getMapBase(), mapMax=getMapMax(M);
+    if($('chip_apMax'))$('chip_apMax').innerHTML=modChip(apDiff);
+    if($('val_apMaxEff')){$('val_apMaxEff').textContent=`(${apBase})`;$('val_apMaxEff').dataset.tip=apTip;$('val_apMaxEff').classList.toggle('hidden',!apDiff);}
+    const mapBase=getMapBase(), mapMax=getMapMax(M), mapDiff=mapMax-mapBase;
     if($('inp_mapCurrent')&&document.activeElement!==$('inp_mapCurrent'))$('inp_mapCurrent').value=S.secondary.mapCurrent;
     if($('inp_mapMax')){if(document.activeElement!==$('inp_mapMax'))$('inp_mapMax').value=mapMax;$('inp_mapMax').dataset.tip=mapTip;}
+    if($('inp_mapMod')&&document.activeElement!==$('inp_mapMod'))$('inp_mapMod').value=S.secondary.mapMod||0;
     if($('tip_mapMax_hdr'))$('tip_mapMax_hdr').dataset.tip=mapTip;
-    if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(M.mapMax);
-    if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!M.mapMax);}
-    const cresBase=getCresBase(), cresMax=getCresMax(M);
+    if($('chip_mapMax'))$('chip_mapMax').innerHTML=modChip(mapDiff);
+    if($('val_mapMaxEff')){$('val_mapMaxEff').textContent=`(${mapBase})`;$('val_mapMaxEff').dataset.tip=mapTip;$('val_mapMaxEff').classList.toggle('hidden',!mapDiff);}
+    const cresBase=getCresBase(), cresMax=getCresMax(M), cresDiff=cresMax-cresBase;
     if($('cresNameInp'))$('cresNameInp').dataset.tip=cresTip;
     if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
     if($('inp_cresMax')){if(document.activeElement!==$('inp_cresMax'))$('inp_cresMax').value=cresMax;$('inp_cresMax').dataset.tip=cresTip;}
-    if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(M.cresMax);
-    if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!M.cresMax);}
+    if($('inp_cresMod')&&document.activeElement!==$('inp_cresMod'))$('inp_cresMod').value=S.customRes.mod||0;
+    if($('chip_cresMax'))$('chip_cresMax').innerHTML=modChip(cresDiff);
+    if($('val_cresMaxEff')){$('val_cresMaxEff').textContent=`(${cresBase})`;$('val_cresMaxEff').dataset.tip=cresTip;$('val_cresMaxEff').classList.toggle('hidden',!cresDiff);}
+    if($('val_compact_lp_max'))$('val_compact_lp_max').textContent=lpMax;
+    if($('val_compact_mlp_max'))$('val_compact_mlp_max').textContent=mlpMax;
+    if($('val_compact_ap_max'))$('val_compact_ap_max').textContent=apMax;
+    if($('val_compact_map_max'))$('val_compact_map_max').textContent=mapMax;
+    if($('val_compact_cres_max'))$('val_compact_cres_max').textContent=cresMax;
     (S.extraSecList||[]).forEach(ex=>{
-      const exKey='ex_'+ex.id,exBase=getExtraSecBase(ex),exEff=M.extraSec?.[ex.id]||0,exMax=exBase+exEff,exTip=buildSecTip(exKey,M);
+      const exKey='ex_'+ex.id,exBase=getExtraSecBase(ex),exMax=getExtraSecMax(ex,M),exDiff=exMax-exBase,exTip=buildSecTip(exKey,M);
       if($(`exName_${ex.id}`))$(`exName_${ex.id}`).dataset.tip=exTip;
       if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
       if($(`inp_ex_${ex.id}_max`)){if(document.activeElement!==$(`inp_ex_${ex.id}_max`))$(`inp_ex_${ex.id}_max`).value=exMax;$(`inp_ex_${ex.id}_max`).dataset.tip=exTip;}
-      if($(`chip_ex_${ex.id}Max`))$(`chip_ex_${ex.id}Max`).innerHTML=modChip(exEff);
-      if($(`val_ex_${ex.id}_eff`)){$(`val_ex_${ex.id}_eff`).textContent=`(${exBase})`;$(`val_ex_${ex.id}_eff`).dataset.tip=exTip;$(`val_ex_${ex.id}_eff`).classList.toggle('hidden',!exEff);}
+      if($(`inp_ex_${ex.id}_mod`)&&document.activeElement!==$(`inp_ex_${ex.id}_mod`))$(`inp_ex_${ex.id}_mod`).value=ex.mod||0;
+      if($(`chip_ex_${ex.id}Max`))$(`chip_ex_${ex.id}Max`).innerHTML=modChip(exDiff);
+      if($(`val_ex_${ex.id}_eff`)){$(`val_ex_${ex.id}_eff`).textContent=`(${exBase})`;$(`val_ex_${ex.id}_eff`).dataset.tip=exTip;$(`val_ex_${ex.id}_eff`).classList.toggle('hidden',!exDiff);}
+      if($(`val_compact_${exKey}_max`))$(`val_compact_${exKey}_max`).textContent=exMax;
     });
     ['woundLight','woundMedium','woundHeavy','traumaLight','traumaMedium','traumaHeavy'].forEach(k=>{
       const bx=$(`thBox_${k}`), ef=$(`thEff_${k}`), inp=$(`thInp_${k}`), b=toInt(S.thresholds[k],0), em=M[k]||0, eff=b+em;
@@ -292,7 +400,10 @@ function syncLiveCalculations(deferSave=false){
           const hasAdv=Array.isArray(def.attrs)&&def.attrs.length>0&&toInt(def.baseAdv,0)>0;
           sb.textContent=hasAdv?`+${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`:(def.summaryBadge||'');
         }else{
-          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile')} (${def.attrs.join('/')})`;
+          const advLbl=def.appliesToScaling
+            ?(isPos?(v.effAdv===1?'Test-/Skal.-Vorteil':'Test-/Skal.-Vorteile'):(v.effAdv===1?'Test-/Skal.-Nachteil':'Test-/Skal.-Nachteile'))
+            :(isPos?(v.effAdv===1?'Vorteil':'Vorteile'):(v.effAdv===1?'Nachteil':'Nachteile'));
+          sb.textContent=`${fmtSign(v.effStat)} ${def.statLbl} • +${v.effAdv} ${advLbl} (${def.attrs.join('/')})`;
         }
       }
       if(ki&&document.activeElement!==ki) ki.value=v.stacks;
@@ -344,7 +455,9 @@ function syncLiveCalculations(deferSave=false){
   }else if(S.activeTab==='chronicle'){
     if($('chrSpRem'))$('chrSpRem').textContent=P.spRem; if($('chrSpSpent'))$('chrSpSpent').textContent=P.spSpent; if($('chrSpTot'))$('chrSpTot').textContent=P.totSp;
     if($('chrMspRem'))$('chrMspRem').textContent=P.mspRem; if($('chrMspSpent'))$('chrMspSpent').textContent=P.mspSpent; if($('chrMspTot'))$('chrMspTot').textContent=P.totMsp;
-    if($('chrSpBreak'))$('chrSpBreak').innerHTML=`Tr: ${P.trSp} • Fert.: ${P.skSp} • Kräfte: ${P.pwSp}${P.spMod?` • <span class="text-emerald-400 font-bold" data-tip="${esc('SP-Mod durch Kraft-Effekte:\n'+P.spModSrc)}">SP-Mod: ${fmtSign(P.spMod)}</span>`:''}`;
+    $('chrSpBox')?.classList.toggle('is-over', P.spRem<0);
+    $('chrMspBox')?.classList.toggle('is-over', P.mspRem<0);
+    if($('chrSpBreak'))$('chrSpBreak').innerHTML=`Tr: ${P.trSp} • Fert.: ${P.skSp} • Kräfte: ${P.pwSp}${P.spMod?` • <span class="st-txt-ok font-bold" data-tip="${esc('SP-Mod durch Kraft-Effekte:\n'+P.spModSrc)}">SP-Mod: ${fmtSign(P.spMod)}</span>`:''}`;
     if($('chrMspBreak'))$('chrMspBreak').textContent=`Tr: ${P.trMsp} • Fert.: ${P.skMsp} • Kräfte: ${P.pwMsp}`;
     if($('chrTrBadge'))$('chrTrBadge').textContent=`${P.trSp} SP | ${P.trMsp||'-'} MsP`;
     if($('chrSkBadge'))$('chrSkBadge').textContent=`${P.skSp} SP | ${P.skMsp||'-'} MsP`;
@@ -366,7 +479,7 @@ function syncLiveCalculations(deferSave=false){
     if(rb||mrb){
       const bm=buildSkRollBtnMeta(sk,M);
       if(rb){rb.innerHTML=bm.innerHtml;rb.dataset.tip=bm.tip;}
-      if(mrb){mrb.innerHTML=`<span>🎲 ${bm.pool}</span>${bm.skBadge}`;mrb.dataset.tip=bm.tip;}
+      if(mrb){mrb.innerHTML=`${icon('dice','w-3.5 h-3.5')}<span>${bm.pool}</span>${bm.wpBadge||''}${bm.skBadge}`;mrb.dataset.tip=bm.tip;}
     }
     const mrank=$(`skMobRankBtn_${sk.id}`);
     if(mrank){
@@ -444,9 +557,28 @@ document.addEventListener('click',async e=>{
     e.preventDefault();
   }
   const btn=el, act=el.dataset.action; if(act==='close-modal-bg'&&e.target!==el) return;
+  if(isSheetReadOnlyNow()){
+    if(isInsideSheetSurface(el)&&!READONLY_SHEET_ACTIONS.has(act)){
+      e.preventDefault();
+      toast('🔒 Nur Ansicht – Änderungen sind auf diesem Charakterbogen gesperrt.');
+      return;
+    }
+    if(act==='open-forms-modal'||act==='open-rest-assist'||act==='open-cust-st-editor'||act==='open-cust-st-templates'||act==='open-status-add-menu'||act==='toggle-layout-edit'){
+      e.preventDefault();
+      toast('🔒 Nur Ansicht – Änderungen sind auf diesem Charakterbogen gesperrt.');
+      return;
+    }
+  }
+  if(act==='reload-page'){ window.location.reload(); return; }
   if(act==='fb-set-backlog-user'){if(!CLOUD.isAdmin)return;FEEDBACK.backlogUser=btn.dataset.user||'all';renderModal();return;}
-  if(act==='win-float'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.floating=!st.floating; if(st.floating){st.docked=false; bringWinToFront(k);} saveWinPref(k); renderCampNotes(); renderLiveDice(); renderInitiativeWindow(); renderFbAdminWin(); renderDice(); return; }
-  if(act==='win-reset'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.w=0; st.h=0; st.x=null; st.y=null; st.floating=false; if(k==='ini'){st.compact=false;st.collapsed=false;} clearWinPref(k); renderCampNotes(); renderLiveDice(); renderInitiativeWindow(); renderFbAdminWin(); renderDice(); return; }
+  if(act==='dock-select-tab'){ openDockTool(btn.dataset.tab||'dice'); return; }
+  if(act==='toggle-studio-dock'){ toggleStudioDock(); return; }
+  if(act==='close-studio-dock'){ closeStudioDock(); return; }
+  if(act==='dock-undock'){ undockTool(btn.dataset.win||DOCK.activeTab); return; }
+  if(act==='dock-redock'){ redockTool(btn.dataset.win||''); return; }
+  if(act==='win-maximize'){ toggleWinMaximize(btn.dataset.win||''); return; }
+  if(act==='win-float'){ const k=btn.dataset.win, st=getWinState(k); if(isDockTool(k)){ if(!st.floating) undockTool(k); else redockTool(k); }else{ st.maximized=false; st.floating=!st.floating; if(st.floating){st.docked=false; bringWinToFront(k);} saveWinPref(k); renderFbAdminWin(); } return; }
+  if(act==='win-reset'){ const k=btn.dataset.win, st=getWinState(k); st.maximized=false; st.w=0; st.h=0; st.x=null; st.y=null; if(k==='ini'){st.compact=false;st.collapsed=false;} clearWinPref(k); if(k==='dice') renderDice(); else if(k==='livedice') renderLiveDice(); else if(k==='ini') renderInitiativeWindow(); else if(k==='cnotes') renderCampNotes(); else if(k==='fbadmin') renderFbAdminWin(); renderStudioDock(); return; }
   if(act==='open-fbadmin-win'){ if(CLOUD.isAdmin){ UI.modal=null; FBW.open=true; if(!hasSavedWinPref('fbadmin')) FBW.floating=true; bringWinToFront('fbadmin'); renderModal(); renderFbAdminWin(); fetchFeedback(false); } return; }
   if(act==='close-fbadmin'){ FBW.open=false; renderFbAdminWin(); return; }
   switch(act){
@@ -602,6 +734,10 @@ document.addEventListener('click',async e=>{
       toggleGridVisible();
       break;
     }
+    case 'toggle-layout-edit': {
+      toggleLayoutEditMode();
+      break;
+    }
     case 'wg-sheet-menu': {
       const tab=String(el.dataset.tab||'').trim();
       if(tab) openWidgetSheetMenu(el, tab);
@@ -738,13 +874,13 @@ document.addEventListener('click',async e=>{
       const totalTplCnt=OPTIONAL_STATUS_KEYS.length+CUSTOM_STATUS_TEMPLATES.length;
       const items=[
         {type:'label',label:'Statuseffekte & Vorlagen'},
-        {icon:'📋',label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
-        {icon:'✨',label:'+ Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
+        {icon:icon('fileText','w-3.5 h-3.5'),iconHtml:true,label:`Vorlagen importieren (${totalTplCnt})`,sub:'Unruhe, Nass, Schock, Leidenschaft, Schmerz, Frost, Regeneration …',action:'open-cust-st-templates'},
+        {icon:icon('plus','w-3.5 h-3.5'),iconHtml:true,label:'Neuen Statuseffekt erstellen',sub:'Eigenen Statuseffekt mit Text oder Regel-Bausteinen bauen',action:'open-cust-st-editor',dataset:{key:''}},
         {sep:true},
-        {icon:'📥',label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
-        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:'📤',label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
+        {icon:icon('download','w-3.5 h-3.5'),iconHtml:true,label:'Statuseffekte aus JSON importieren',action:'import-cust-st'},
+        ...((Array.isArray(S.customStatusDefs)&&S.customStatusDefs.length)?[{icon:icon('upload','w-3.5 h-3.5'),iconHtml:true,label:'Eigene Statuseffekte exportieren',action:'export-cust-st'}]:[])
       ];
-      openCtxMenu({key:'status-add-menu',title:'✨ Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
+      openCtxMenu({key:'status-add-menu',title:'Statuseffekte konfigurieren',anchorEl:el,align:'right',minWidth:285,showClose:true,items});
       break;
     }
     case 'rest-simple': performSimpleRest(); broadcastSheetStatuses(S); broadcastSheetResources(S, { force: true }); break;
@@ -752,157 +888,20 @@ document.addEventListener('click',async e=>{
     case 'open-rest-assist': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann keine Pause/Rast ausgelöst werden.'); break; }
       const kind=el.dataset.kind==='rest'?'rest':'pause';
-      const ra=ensureRestActions(S);
-      const prev=(UI.modal==='restAssist'&&UI.restAssist)?UI.restAssist:null;
-      UI.restAssist={
-        kind,
-        limit:kind==='rest'?1:0,
-        picks:prev?.picks?{...prev.picks}:{},
-        keepUnused:prev?prev.keepUnused!==false:true
-      };
+      UI.restAssist={ kind };
       UI.modal='restAssist';
       renderModal();
-      break;
-    }
-    case 'fx-prompt-open-rest': {
-      UI.fxPrompt=null;
-      renderFxPrompt();
-      const kind=el.dataset.kind==='rest'?'rest':'pause';
-      const ra=ensureRestActions(S);
-      UI.restAssist={ kind, limit:kind==='rest'?1:0, picks:{}, keepUnused:true };
-      UI.modal='restAssist';
-      renderModal();
-      break;
-    }
-    case 'rest-assist-step-limit': {
-      if(!UI.restAssist) break;
-      const d=toInt(el.dataset.d,0);
-      UI.restAssist.limit=Math.max(0,Math.min(50,toInt(UI.restAssist.limit,1)+d));
-      renderModal();
-      break;
-    }
-    case 'rest-assist-pick-step': {
-      if(!UI.restAssist) break;
-      const pKey=String(el.dataset.pkey||'');
-      if(!pKey) break;
-      if(!UI.restAssist.picks||typeof UI.restAssist.picks!=='object') UI.restAssist.picks={};
-      const cur=Math.max(0,toInt(UI.restAssist.picks[pKey],0));
-      const next=Math.max(0,Math.min(20,cur+toInt(el.dataset.d,0)));
-      if(next<=0) delete UI.restAssist.picks[pKey];
-      else UI.restAssist.picks[pKey]=next;
-      renderModal();
-      break;
-    }
-    case 'rest-assist-toggle-keep': {
-      if(!UI.restAssist) break;
-      UI.restAssist.keepUnused=Boolean(el.checked);
-      renderModal();
-      break;
-    }
-    case 'rest-assist-quick': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:0};
-      const isFull=raSt.kind==='rest';
-      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
-      UI.modal=null; UI.restAssist=null; renderModal();
-      if(isFull) performFullRest({ restActionLimit: limit });
-      else performSimpleRest({ restActionLimit: limit });
-      broadcastSheetStatuses(S);
-      broadcastSheetResources(S, { force: true });
       break;
     }
     case 'rest-assist-confirm': {
       if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus nicht verfügbar.'); break; }
-      const raSt=UI.restAssist||{kind:'pause',limit:0,picks:{},keepUnused:true};
+      const raSt=UI.restAssist||{kind:'pause'};
       const isFull=raSt.kind==='rest';
-      const limit=isFull?Math.max(0,Math.min(50,toInt(raSt.limit,1))):0;
-      const picks=raSt.picks&&typeof raSt.picks==='object'?{...raSt.picks}:{};
-      const keepUnused=raSt.keepUnused!==false;
-      const pickedList=[];
-      Object.entries(picks).forEach(([pKey,cntRaw])=>{
-        const cnt=Math.max(0,toInt(cntRaw,0));
-        if(!cnt) return;
-        const sep=pKey.indexOf(':');
-        if(sep<=0) return;
-        const pKind=pKey.slice(0,sep), pId=pKey.slice(sep+1);
-        const it=findPwItem(pKind,pId);
-        if(it) pickedList.push({kind:pKind,id:pId,item:it,count:cnt});
-      });
       UI.modal=null; UI.restAssist=null; renderModal();
-      if(isFull) performFullRest({ restActionLimit: limit, silent: pickedList.length>0 });
-      else {
-        performSimpleRest({ restActionLimit: 0 });
-        broadcastSheetStatuses(S);
-        broadcastSheetResources(S, { force: true });
-        toast('🔥 Pause abgeschlossen. Ruheaktionen sind in einer Pause nicht möglich.');
-        break;
-      }
-      let executed=0, promptedName='', extraPromptSkipped=0;
-      const promptedQueue=[];
-      pickedList.forEach(entry=>{
-        if(needsDeployPrompt(entry.item)){
-          for(let i=0;i<entry.count;i++) promptedQueue.push(entry);
-        }else{
-          for(let i=0;i<entry.count;i++){
-            const res=finishDeploy(entry.kind,entry.id,{ skipRestConsume: false, asRestAction: true });
-            if(res&&res.ok) executed++;
-          }
-        }
-      });
-      if(promptedQueue.length){
-        const first=promptedQueue[0];
-        promptedName=String(first.item.name||'Ruheaktion');
-        extraPromptSkipped=promptedQueue.length-1;
-        beginDeploy(first.kind,first.id,{ bypassRestCheck: true, asRestAction: true });
-      }
-      if(!keepUnused){
-        const raNow=ensureRestActions(S);
-        raNow.remaining=promptedQueue.length?Math.min(raNow.remaining,promptedQueue.length):0;
-      }
-      save(); renderHeader(); renderMain();
+      if(isFull) performFullRest();
+      else performSimpleRest();
       broadcastSheetStatuses(S);
       broadcastSheetResources(S, { force: true });
-      if(pickedList.length>0){
-        const baseLbl=isFull?'🌙 Erholsame Rast':'🔥 Pause';
-        const raNow=ensureRestActions(S);
-        const extraMsg=promptedName
-          ?` • „${promptedName}“ im Dialog bestätigen${extraPromptSkipped>0?` (+${extraPromptSkipped} weitere im Tab einsetzbar)`:''}`
-          :` • ${executed} Ruheaktion${executed===1?'':'en'} ausgeführt (${raNow.remaining}/${raNow.max} übrig)`;
-        toast(`${baseLbl} abgeschlossen${extraMsg}`);
-      }
-      break;
-    }
-    case 'rest-act-step': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
-      const d=toInt(el.dataset.d,0);
-      const ra=ensureRestActions(S);
-      ra.remaining=Math.max(0,Math.min(50,ra.remaining+d));
-      if(ra.remaining>ra.max) ra.max=ra.remaining;
-      if(!ra.mode) ra.mode='custom';
-      save(); renderMain(); renderHeader();
-      break;
-    }
-    case 'rest-act-set-preset': {
-      if(CLOUD.viewingRemote){ toast('👁️ Im Ansichtsmodus kann das Budget nicht geändert werden.'); break; }
-      const mode=String(el.dataset.mode||'pause');
-      const ra=ensureRestActions(S);
-      if(mode==='clear'){
-        ra.remaining=0; ra.max=0; ra.mode=''; ra.usedLog=[];
-        save(); renderMain(); renderHeader();
-        toast('🏕️ Ruheaktionen-Budget auf 0 gesetzt.');
-      }else{
-        const lim=mode==='rest'?ra.restLimit:ra.pauseLimit;
-        resetRestActionsFor(mode,lim,S);
-        save(); renderMain(); renderHeader();
-        toast(`🏕️ Ruheaktionen manuell auf ${lim}/${lim} (${mode==='rest'?'Erholsame Rast':'Pause'}) gesetzt.`);
-      }
-      break;
-    }
-    case 'rest-act-filter-toggle': {
-      const onlyRuhe=Array.isArray(UI.pwFilterArts)&&UI.pwFilterArts.length===1&&UI.pwFilterArts[0]==='Ruheaktion'&&!(UI.pwFilterTypes?.length||UI.pwFilterActionSubs?.length||UI.pwFilterTiers?.length||UI.pwFilterTags?.length);
-      UI.pwFilterTypes=[]; UI.pwFilterActionSubs=[]; UI.pwFilterTiers=[]; UI.pwFilterTags=[];
-      UI.pwFilterArts=onlyRuhe?[]:['Ruheaktion'];
-      renderMain();
       break;
     }
     case 'toggle-wound-draft': {
@@ -974,18 +973,6 @@ document.addEventListener('click',async e=>{
       toast(`🩹 ${isT?'Trauma':'Verwundung'} entfernt.`);
       break;
     }
-    case 'set-phase':{
-      if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
-      const next=el.dataset.phase==='flut'?'flut':'ebbe';
-      if(S.phase!==next){S.phase=next;renderHeader();save();}
-      break;
-    }
-    case 'toggle-phase':{
-      if(CLOUD.viewingRemote){toast('👁️ Im Ansichtsmodus kann die Phase nicht geändert werden.');break;}
-      S.phase=S.phase==='flut'?'ebbe':'flut';
-      renderHeader();save();
-      break;
-    }
     case 'clear-burn':{
       if(CLOUD.viewingRemote||!canWriteCurrentSheetToCloud()){
         toast('👁️ Im Ansichtsmodus kann Ausgebrannt nicht zurückgesetzt werden.');
@@ -1034,13 +1021,22 @@ document.addEventListener('click',async e=>{
     case 'prep-set-kind':{
       const k=String(el.dataset.kind||'attr');
       UI.prepDraftKind=['attr','skill','action'].includes(k)?k:'attr';
+      if(UI.prepDraftKind==='attr') UI.prepDraftN=1;
+      else if(UI.prepDraftKind==='skill') UI.prepDraftN=2;
+      else {
+        const pid=String(UI.prepDraftActionPowerId||'').trim();
+        const pw=pid?(S.powers||[]).find(x=>x&&x.id===pid):null;
+        const isBasis=pw&&((Array.isArray(pw.tags)&&pw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(pw.templateId||'').startsWith('umwf')||String(pw.templateId||'').startsWith('basis_'));
+        UI.prepDraftN=isBasis?1:2;
+      }
       renderMain();
       break;
     }
     case 'prep-add':{
       if(!Array.isArray(S.preparations)) S.preparations=[];
-      const prepN=()=>Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,2)));
       const kind=['attr','skill','action'].includes(UI.prepDraftKind)?UI.prepDraftKind:'attr';
+      const defaultNForKind=kind==='attr'?1:2;
+      const prepN=()=>Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,defaultNForKind)));
       if(kind==='attr'){
         const sel=$('selPrepAttr');
         const ak=sel?sel.value:UI.prepDraftAttr;
@@ -1050,8 +1046,9 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Attribut (${ak}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:'',n:prepN()});
-        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+${prepN()} Vorteile)`);
+        const nVal=prepN();
+        S.preparations.push({id:uid(),kind:'attr',attrKey:ak,skillId:'',skillName:'',actionText:'',powerId:'',actionTier:'',n:nVal});
+        toast(`🎯 Vorbereitung aktiv: Attribut (${ak}) (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }else if(kind==='skill'){
         const sel=$('selPrepSkill');
         const sid=sel?sel.value:UI.prepDraftSkillId;
@@ -1062,14 +1059,22 @@ document.addEventListener('click',async e=>{
           toast(`ℹ️ Fertigkeit (${sk.name}) ist bereits vorbereitet.`);
           break;
         }
-        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:'',n:prepN()});
-        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+${prepN()} Vorteile)`);
+        const nVal=prepN();
+        S.preparations.push({id:uid(),kind:'skill',attrKey:'',skillId:sk.id,skillName:String(sk.name||'').trim(),actionText:'',powerId:'',actionTier:'',n:nVal});
+        toast(`🎯 Vorbereitung aktiv: Fertigkeit (${sk.name}) (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }else{
+        const selAct=$('selPrepActionPower');
         const inp=$('inpPrepAction');
-        const txt=String(inp?inp.value:UI.prepDraftAction).trim().slice(0,120);
-        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt,n:prepN()});
+        const rawPid=String(selAct?selAct.value:(UI.prepDraftActionPowerId||'')).trim();
+        const linkedPw=rawPid?(S.powers||[]).find(x=>x&&x.id===rawPid):null;
+        const isBasis=linkedPw&&((Array.isArray(linkedPw.tags)&&linkedPw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(linkedPw.templateId||'').startsWith('umwf')||String(linkedPw.templateId||'').startsWith('basis_'));
+        const actionTier=linkedPw?(isBasis?'basisaktion':'learned'):'';
+        const txt=linkedPw?String(linkedPw.name||'').trim().slice(0,120):String(inp?inp.value:UI.prepDraftAction).trim().slice(0,120);
+        const nVal=Math.max(0,Math.min(10,toInt(($('inpPrepN')||{}).value ?? UI.prepDraftN,isBasis?1:2)));
+        S.preparations.push({id:uid(),kind:'action',attrKey:'',skillId:'',skillName:'',actionText:txt,powerId:linkedPw?linkedPw.id:'',actionTier,n:nVal});
         UI.prepDraftAction='';
-        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+${prepN()} Vorteile)`);
+        UI.prepDraftActionPowerId='';
+        toast(`🎯 Vorbereitung aktiv: ${txt?`Aktion (${txt})`:'Aktion'} (+${nVal} Test-/Skal.-Vorteil${nVal===1?'':'e'})`);
       }
       D.prepPaused=false;
       invalidateModsCache(); syncDiceFromSheet(); renderMain(); renderDice(); save();
@@ -1208,7 +1213,7 @@ document.addEventListener('click',async e=>{
       renderMain(); renderHeader(); updateInitiativeUI(); save();
       toast(S.iniAutoMode === 'manual'
         ? '✋ Alle automatischen Initiative-Tracker AUS: Du steuerst alles manuell!'
-        : '⚡ Automatische Initiative-Tracker AN: Phase, Timer & Trigger laufen automatisch.');
+        : '⚡ Automatische Initiative-Tracker AN: Runden-Aktionen, Timer & Trigger laufen automatisch.');
       break;
     }
     case 'detach-status-timer': {
@@ -1238,7 +1243,7 @@ document.addEventListener('click',async e=>{
     }
     case 'set-status-inidir':
     case 'confirm-status-inidir': {
-      const k=el.dataset.key, dir=toInt(el.dataset.dir,1)<0?-1:1, def=findStatusDef(k,S); if(!def) break;
+      const k=el.dataset.key, dir=normIniDir(el.dataset.dir,k==='abgelenkt'?-1:1), def=findStatusDef(k,S); if(!def) break;
       if(!S.statusEffects) S.statusEffects=makeDefaultStatusEffects();
       if(!S.statusEffects[k]) S.statusEffects[k]={active:false,stacks:1,iniDir:1,statOvr:'',advOvr:'',source:'manual',failCount:0,rulesPaused:false};
       const st=S.statusEffects[k];
@@ -1691,7 +1696,7 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'switch-qtab': S.quickTab=el.dataset.qtab; renderMain(); save(false); break;
-    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],oldL=getLpMax(),oldM=getMlpMax(),nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;a.tr=TR_DEFS.map(b=>b.i<=nx);if(S.secondary.lpCurrent===oldL)S.secondary.lpCurrent=getLpMax();if(S.secondary.mlpCurrent===oldM)S.secondary.mlpCurrent=getMlpMax();logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
+    case 'toggle-tr': {const k=el.dataset.attr,idx=+el.dataset.idx,a=S.attributes[k],nx=a.tr.lastIndexOf(true)===idx?idx-1:idx;withPoolSync(()=>{a.tr=TR_DEFS.map(b=>b.i<=nx);});logChron(`Training (${el.dataset.src}): ${k} → ${nx<0?'0':`Block ${nx+1}`}.`);syncDiceFromSheet();renderAll();break;}
     case 'toggle-tr-grp': {const k=el.dataset.attr;if(!S.chrTrExpanded)S.chrTrExpanded={};S.chrTrExpanded[k]=!S.chrTrExpanded[k];renderMain();save(false);break;}
     case 'toggle-all-tr-grp': {const v=el.dataset.val==='1';if(!S.chrTrExpanded)S.chrTrExpanded={};ATTRS.forEach(a=>{S.chrTrExpanded[a.k]=v;});renderMain();save(false);break;}
     case 'gift-tr-attr': {
@@ -1820,6 +1825,8 @@ document.addEventListener('click',async e=>{
       const tgt=String(el.dataset.target||UI.colTarget||'').trim();
       let msg='';
       withPoolSync(()=>{
+        const M0=calcActiveMods();
+        const rf0=resolveSecFormula(tgt,M0);
         if(tgt==='lp'){
           S.secondary.lpMod=0; S.secondary.lpRegenOvr='';
         }else if(tgt==='mlp'){
@@ -1827,29 +1834,107 @@ document.addEventListener('click',async e=>{
         }else if(tgt==='ini'){
           S.secondary.iniMod=0;
         }else if(tgt==='ap'){
-          S.secondary.apMax=3;
+          if(rf0) S.secondary.apMod=0;
+          else{ S.secondary.apMax=3; S.secondary.apMod=0; }
         }else if(tgt==='map'){
-          S.secondary.mapMax=3;
+          if(rf0) S.secondary.mapMod=0;
+          else{ S.secondary.mapMax=3; S.secondary.mapMod=0; }
         }else if(tgt==='cres'){
-          S.customRes.max=3;
+          if(rf0) S.customRes.mod=0;
+          else{ S.customRes.max=3; S.customRes.mod=0; }
         }else if(tgt.startsWith('ex_')){
           const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
-          if(ex) ex.max=3;
+          if(ex){
+            if(rf0) ex.mod=0;
+            else{ ex.max=3; ex.mod=0; }
+          }
         }
       });
       const M2=calcActiveMods();
       if(tgt==='lp') msg=`LP-Maximum neu berechnet: ${getLpMax(M2)} (LP-Regen: ${getLpRegen(M2)})`;
       else if(tgt==='mlp') msg=`mLP-Maximum neu berechnet: ${getMlpMax(M2)} (mLP-Regen: ${getMlpRegen(M2)})`;
       else if(tgt==='ini') msg=`Initiative neu berechnet: ${fmtSign(getIniTot(M2))}`;
-      else if(tgt==='ap') msg=`AP-Maximum auf Standard zurückgesetzt: ${getApMax(M2)}`;
-      else if(tgt==='map') msg=`mAP-Maximum auf Standard zurückgesetzt: ${getMapMax(M2)}`;
-      else if(tgt==='cres') msg=`${cresName()}-Maximum auf Standard zurückgesetzt: ${getCresMax(M2)}`;
+      else if(tgt==='ap') msg=`AP-Maximum neu berechnet: ${getApMax(M2)}`;
+      else if(tgt==='map') msg=`mAP-Maximum neu berechnet: ${getMapMax(M2)}`;
+      else if(tgt==='cres') msg=`${cresName()}-Maximum neu berechnet: ${getCresMax(M2)}`;
       else if(tgt.startsWith('ex_')){
         const ex=(S.extraSecList||[]).find(x=>'ex_'+x.id===tgt);
-        if(ex) msg=`${getExtraSecName(ex)}-Maximum auf Standard zurückgesetzt: ${getExtraSecMax(ex,M2)}`;
+        if(ex) msg=`${getExtraSecName(ex)}-Maximum neu berechnet: ${getExtraSecMax(ex,M2)}`;
       }
       renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
       if(msg) toast(`↺ ${msg}`);
+      break;
+    }
+    case 'set-sec-mode': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      const mode=el.dataset.mode==='scaling'?'scaling':'static';
+      if(tgt!=='ap'&&tgt!=='map') break;
+      withPoolSync(()=>{
+        if(tgt==='ap') S.secondary.apMode=mode;
+        else S.secondary.mapMode=mode;
+      });
+      const M2=calcActiveMods();
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`${tgt==='ap'?'AP':'mAP'}-Modus: ${mode==='scaling'?'Attributsabhängig / Skalierend':'Statisch (Standard = 3)'} (Max: ${tgt==='ap'?getApMax(M2):getMapMax(M2)})`);
+      break;
+    }
+    case 'set-sec-mode-both': {
+      const mode=el.dataset.mode==='scaling'?'scaling':'static';
+      withPoolSync(()=>{
+        S.secondary.apMode=mode;
+        S.secondary.mapMode=mode;
+      });
+      const M2=calcActiveMods();
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`AP & mAP auf ${mode==='scaling'?'Skalierend':'Statisch'} umgestellt (AP: ${getApMax(M2)}, mAP: ${getMapMax(M2)})`);
+      break;
+    }
+    case 'ins-sec-formula-var': {
+      const inp=$('inpSecFormulaExpr'), v=String(el.dataset.var||'').trim();
+      if(!inp||!v) break;
+      const start=typeof inp.selectionStart==='number'?inp.selectionStart:inp.value.length;
+      const end=typeof inp.selectionEnd==='number'?inp.selectionEnd:inp.value.length;
+      const before=inp.value.slice(0,start), after=inp.value.slice(end);
+      inp.value=`${before}${v}${after}`;
+      inp.focus();
+      try{inp.setSelectionRange(start+v.length,start+v.length);}catch(e){}
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      break;
+    }
+    case 'save-sec-formula': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      const expr=String($('inpSecFormulaExpr')?.value||'').trim();
+      const round=['floor','round','ceil'].includes($('selSecFormulaRound')?.value)?$('selSecFormulaRound').value:'floor';
+      if(!tgt) break;
+      if(!expr){
+        withPoolSync(()=>{
+          if(S.secFormulas&&typeof S.secFormulas==='object') delete S.secFormulas[tgt];
+        });
+        renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+        toast('↺ Eigene Formel entfernt – Standardberechnung wieder aktiv.');
+        break;
+      }
+      const prev=previewSecFormula(tgt,expr,round,calcActiveMods(),S);
+      if(!prev.ok){
+        toast(`⚠️ Ungültige Formel: ${prev.error}`);
+        break;
+      }
+      withPoolSync(()=>{
+        if(!S.secFormulas||typeof S.secFormulas!=='object') S.secFormulas={};
+        S.secFormulas[tgt]={expr,round};
+      });
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast(`✓ Formel gespeichert (${tgt==='ini'?fmtSign(prev.value):prev.value})`);
+      break;
+    }
+    case 'reset-sec-formula': {
+      const tgt=String(el.dataset.target||UI.colTarget||'').trim();
+      if(!tgt) break;
+      withPoolSync(()=>{
+        if(S.secFormulas&&typeof S.secFormulas==='object') delete S.secFormulas[tgt];
+      });
+      renderHeader(); renderMain(); renderModal(); if(D.open) renderDice(); save();
+      toast('↺ Standardformel wiederhergestellt.');
       break;
     }
     case 'reset-col':
@@ -2253,27 +2338,23 @@ document.addEventListener('click',async e=>{
           if(pickSh){
             const sm=getShieldRollMeta(pickSh);
             D.shieldId=pickSh.id;
-            D.weaponFlutToEbbe=pickSh.flutToEbbe!==false;
             D.attrKey=sm.attrKey;
             D.skillId=sm.sk?sm.sk.id:null;
           }else if(pickWp){
             const wm=getWeaponRollMeta(pickWp);
             D.weaponId=pickWp.id;
             D.shieldId=null;
-            D.weaponFlutToEbbe=pickWp.flutToEbbe!==false;
             D.attrKey=wm.attrKey;
             D.skillId=wm.sk?wm.sk.id:null;
           }
         }
-      }else if(wc==='Trefferwurf'){
-        const curWp=D.weaponId?(S.weapons||[]).find(w=>w.id===D.weaponId):null;
-        const curSh=!curWp&&D.shieldId?(S.armors||[]).find(a=>a.id===D.shieldId&&isArmorShield(a)):null;
-        if(curWp) D.weaponFlutToEbbe=curWp.flutToEbbe!==false;
-        else if(curSh) D.weaponFlutToEbbe=curSh.flutToEbbe!==false;
       }
       if(D.dMode==='character'){
-        if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
-        else if(wc==='Parieren'||wc==='Blocken'||wc==='Ausweichen'){D.oppKind='preset';D.oppPreset='attack';D.oppSitActive={};}
+        const effPw=isLobbyNeutralDice()?null:getEffectiveDicePower();
+        if(!applyPowerOppDefPreset(effPw?.meta)){
+          if(wc==='Trefferwurf'){D.oppKind='preset';if(!['dodge','parry','block'].includes(D.oppPreset))D.oppPreset='dodge';D.oppSitActive={};}
+          else if(wc==='Parieren'||wc==='Blocken'||wc==='Ausweichen'){D.oppKind='preset';D.oppPreset='attack';D.oppSitActive={};}
+        }
       }
       applyDiceAutoAdvDis(true);syncDiceFromSheet();renderDice();break;
     }
@@ -2856,6 +2937,14 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
+    case 'set-pw-edit-tab': {
+      const id=String(el.dataset.id||''), tab=String(el.dataset.tab||'general');
+      if(!id) break;
+      if(!UI.pwEditTab) UI.pwEditTab={};
+      UI.pwEditTab[id]=['general','roll','fx'].includes(tab)?tab:'general';
+      renderMain();
+      break;
+    }
     case 'pw-ar-select-roll': {
       const id=String(el.dataset.id||'').trim();
       if(id){
@@ -3072,12 +3161,15 @@ document.addEventListener('click',async e=>{
       const it=findPwItem(el.dataset.kind,el.dataset.id);
       if(it){
         const rawM=el.dataset.mode;
-        const mode=['skill','dyn','sit','armor','dmg','regen','stat'].includes(rawM)?rawM:(it.bldMode==='skill'?'stat':'skill');
+        const mode=['skill','dyn','formula','sit','armor','dmg','regen','stat'].includes(rawM)?rawM:(it.bldMode==='skill'?'stat':'skill');
         if(it.bldMode!==mode){
           it.bldMode=mode;
           if(mode==='skill'){
+            if(it.bldSkApplyTo!=='scale') it.bldSkApplyTo='test';
             const named=(S.skills||[]).filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
-            if(!it.bldSkId||!named.some(s=>s.id===it.bldSkId)) it.bldSkId=named[0]?.id||'';
+            if(it.bldSkApplyTo==='scale'){
+              if(!it.bldSkId||(!it.bldSkId.startsWith('attr:')&&it.bldSkId!=='all_attrs')) it.bldSkId='all_attrs';
+            }else if(!it.bldSkId||!named.some(s=>s.id===it.bldSkId)) it.bldSkId=named[0]?.id||'';
             if(!String(it.bldSkCnt||'').replace(/\D/g,'').replace(/^0+/,'')) it.bldSkCnt='1';
             if(it.bldSkKind!=='dis') it.bldSkKind='adv';
           }else if(mode==='sit'){
@@ -3099,6 +3191,10 @@ document.addEventListener('click',async e=>{
             if(!['add','mult','set'].includes(it.bldRegenOp)) it.bldRegenOp='add';
             if(!['lp','mlp','both'].includes(it.bldRegenPool)) it.bldRegenPool='lp';
             if(it.bldRegenVal===undefined||it.bldRegenVal===null||String(it.bldRegenVal).trim()==='') it.bldRegenVal=it.bldRegenOp==='mult'?'2':it.bldRegenOp==='set'?'0':'+1';
+          }else if(mode==='formula'){
+            if(!String(it.bldFormTarget||'').trim()) it.bldFormTarget='lp';
+            if(it.bldFormExpr===undefined||it.bldFormExpr===null||!String(it.bldFormExpr).trim()) it.bldFormExpr='(KO + ST) / 4';
+            if(!['floor','round','ceil'].includes(it.bldFormRound)) it.bldFormRound='floor';
           }else if(mode==='dyn'){
             if(!String(it.bldDynVar||'').trim()) it.bldDynVar='WA';
             if(it.bldDynFactor===undefined||it.bldDynFactor===null) it.bldDynFactor='/2';
@@ -3185,6 +3281,15 @@ document.addEventListener('click',async e=>{
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]&&k){
         p.statusPicks[sIdx].statusKey=k;
         p.statusPicks[sIdx].iniDir=k==='abgelenkt'?-1:1;
+        // Komfort für Basisaktion Schub: Gestärkt/Beweglich → 1 AP, Konzentriert/Entschlossen → 1 mAP
+        const it=findPwItem(p.kind,p.id);
+        if(it&&it.fxAskRes&&p.res&&typeof p.res==='object'){
+          if(k==='gestaerkt'||k==='beweglich'){
+            p.res={ap:'1'};
+          }else if(k==='konzentriert'||k==='entschlossen'){
+            p.res={map:'1'};
+          }
+        }
         renderFxPrompt();
       }
       break;
@@ -3211,7 +3316,12 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-st-inidir': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1);
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        p.statusPicks[sIdx].iniDir=toInt(p.statusPicks[sIdx].iniDir,1)<0?1:-1;
+        const pk=p.statusPicks[sIdx];
+        if(el.dataset.dir!==undefined&&el.dataset.dir!==''){
+          pk.iniDir=normIniDir(el.dataset.dir,1);
+        }else{
+          pk.iniDir=cycleIniDir(pk.iniDir);
+        }
         renderFxPrompt();
       }
       break;
@@ -3230,7 +3340,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-sp-mtoggle-preset': {
       const p=UI.fxPrompt, sIdx=toInt(el.dataset.sidx,-1), preset=String(el.dataset.preset||'');
       if(p&&Array.isArray(p.statusPicks)&&p.statusPicks[sIdx]){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.statusPicks[sIdx].targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.statusPicks[sIdx].targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.statusPicks[sIdx].targetIds=[];
@@ -3252,7 +3362,7 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-heal-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.healTargetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.healTargetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.healTargetIds=[];
@@ -3274,12 +3384,37 @@ document.addEventListener('click',async e=>{
     case 'fx-prompt-xfer-mtoggle-preset': {
       const p=UI.fxPrompt, preset=String(el.dataset.preset||'');
       if(p){
-        const tgts=campaignTargets({ restActionOnly: Boolean(p.isRestAction) });
+        const tgts=campaignTargets();
         if(preset==='enemies') p.targetIds=tgts.filter(t=>t.enemy).map(t=>t.id);
         else if(preset==='allies') p.targetIds=[...(S.charId?[S.charId]:[]),...tgts.filter(t=>!t.enemy).map(t=>t.id)];
         else p.targetIds=[];
         renderFxPrompt();
       }
+      break;
+    }
+    case 'fx-prompt-set-action-art': {
+      const p=UI.fxPrompt; if(!p) break;
+      const nextArt=String(el.dataset.val||'').trim();
+      if(nextArt){
+        p.actionArt=nextArt;
+        p.actionAccel=false;
+        p.actionSkip=false;
+        renderFxPrompt();
+      }
+      break;
+    }
+    case 'fx-prompt-toggle-accel': {
+      const p=UI.fxPrompt; if(!p) break;
+      p.actionAccel=!p.actionAccel;
+      if(p.actionAccel) p.actionSkip=false;
+      renderFxPrompt();
+      break;
+    }
+    case 'fx-prompt-toggle-skip-action': {
+      const p=UI.fxPrompt; if(!p) break;
+      p.actionSkip=!p.actionSkip;
+      if(p.actionSkip) p.actionAccel=false;
+      renderFxPrompt();
       break;
     }
     case 'fx-prompt-ok': {
@@ -3312,9 +3447,11 @@ document.addEventListener('click',async e=>{
       document.querySelectorAll('[data-fx-sp-durn]').forEach(inp=>{const i=toInt(inp.dataset.fxSpDurn,-1);if(statusPicks[i])statusPicks[i].durN=Math.max(1,toInt(inp.value,1));});
       document.querySelectorAll('[data-fx-sp-durowner]').forEach(sel=>{const i=toInt(sel.dataset.fxSpDurowner,-1);if(statusPicks[i])statusPicks[i].durOwner=sel.value==='caster'?'caster':'target';});
       document.querySelectorAll('[data-fx-sp-target]').forEach(sel=>{const i=toInt(sel.dataset.fxSpTarget,-1);if(statusPicks[i])statusPicks[i].targetId=sel.value;});
-      const useRestCb=document.querySelector('[data-fx-use-rest]');
-      const asRestAction=useRestCb?useRestCb.checked:Boolean(p.isRestAction);
-      finishDeploy(p.kind, p.id, {res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks, rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter, asRestAction});
+      finishDeploy(p.kind, p.id, {
+        res, dmg, targetId, targetIds, healTargetId, healTargetIds, healAmts, statusPicks,
+        rollIdx: p.rollIdx, autoRollAfter: p.autoRollAfter,
+        actionArt: p.actionArt || '', actionAccel: Boolean(p.actionAccel), actionSkip: Boolean(p.actionSkip), forceAction: true
+      });
       break;
     }
     case 'toggle-eq-stspec-open': {
@@ -3497,7 +3634,7 @@ document.addEventListener('click',async e=>{
     case 'pw-st-inidir': {
       const it=findPwItem(el.dataset.kind, el.dataset.id), idx=toInt(el.dataset.sidx,-1);
       if(it&&Array.isArray(it.fxSelfStatuses)&&it.fxSelfStatuses[idx]){
-        it.fxSelfStatuses[idx].iniDir=toInt(it.fxSelfStatuses[idx].iniDir,1)<0?1:-1;
+        it.fxSelfStatuses[idx].iniDir=cycleIniDir(it.fxSelfStatuses[idx].iniDir);
         renderMain(); save();
       }
       break;
@@ -3530,6 +3667,17 @@ document.addEventListener('click',async e=>{
         it.reserveOnUse=!it.reserveOnUse;
         save(); renderMain();
         toast(it.reserveOnUse?`🔒 „${nm}“ reserviert beim Einsetzen.`:'Reservieren beim Einsetzen aus.');
+      }
+      break;
+    }
+    case 'set-pw-hide-spend': {
+      const it=findPwItem(el.dataset.kind,el.dataset.id);
+      if(it){
+        const next=el.dataset.val==='1';
+        if(Boolean(it.hideSpendBtn)===next) break;
+        it.hideSpendBtn=next;
+        save(); renderMain();
+        toast(it.hideSpendBtn?'🚫 Auf Passiv gestellt (Einsetzen-Button ausgeblendet).':'⚡ Einsetzen-Button aktiviert.');
       }
       break;
     }
@@ -3687,6 +3835,7 @@ document.addEventListener('click',async e=>{
     case 'wp-mag-fill-all': fillAllWeaponMagazines(el.dataset.wid); break;
     case 'wp-mag-sync-exact': syncWeaponAmmoExactFromMags(el.dataset.wid); break;
     case 'wp-mag-select': selectWeaponActiveMag(el.dataset.wid,el.dataset.mid); break;
+    case 'mag-fire':
     case 'wp-mag-shoot': fireWeaponMagazineShot(el.dataset.wid); break;
     case 'wp-mag-reload': reloadWeaponMagazine(el.dataset.wid); break;
     case 'wp-mag-step': stepMagazineCount(el.dataset.wid,el.dataset.mid,toInt(el.dataset.delta,0)); break;
@@ -3845,29 +3994,6 @@ document.addEventListener('click',async e=>{
           if(hi.hasConflict) toast(`✋ Hinweis: ${hi.totalHands} Hände belegt (${hi.itemsSummary}) – erlaubt, aber ungewöhnlich für 2 Arme.`,5200);
         }
       }
-      break;
-    }
-    case 'toggle-wp-flut-ebbe': {
-      const w=(S.weapons||[]).find(x=>x.id===el.dataset.id);
-      if(w){
-        w.flutToEbbe=w.flutToEbbe===false?true:false;
-        if(D.weaponId===w.id) D.weaponFlutToEbbe=w.flutToEbbe;
-        renderMain(); if(D.open) renderDice(); save();
-      }
-      break;
-    }
-    case 'toggle-ar-flut-ebbe': {
-      const ar=(S.armors||[]).find(x=>x.id===el.dataset.id);
-      if(ar){
-        ar.flutToEbbe=ar.flutToEbbe===false?true:false;
-        if(D.shieldId===ar.id) D.weaponFlutToEbbe=ar.flutToEbbe;
-        renderMain(); if(D.open) renderDice(); save();
-      }
-      break;
-    }
-    case 'toggle-dice-wp-flut-ebbe': {
-      D.weaponFlutToEbbe=D.weaponFlutToEbbe===false?true:false;
-      renderDice();
       break;
     }
     case 'set-wp-hand': {
@@ -4109,7 +4235,7 @@ document.addEventListener('click',async e=>{
     case 'inv-st-inidir': {
       const it=(S.inventory||[]).find(x=>x.id===el.dataset.id), idx=toInt(el.dataset.sidx,-1);
       if(it&&Array.isArray(it.consumeStatuses)&&it.consumeStatuses[idx]){
-        it.consumeStatuses[idx].iniDir=toInt(it.consumeStatuses[idx].iniDir,1)<0?1:-1;
+        it.consumeStatuses[idx].iniDir=cycleIniDir(it.consumeStatuses[idx].iniDir);
         renderMain(); save();
       }
       break;
@@ -4185,11 +4311,81 @@ document.addEventListener('click',async e=>{
     case 'pick-bio-img': openImgMenu('bio',el.dataset.id||''); break;
     case 'rtf-cmd': if(Date.now()-RTF_STATE.lastRtfTouchCmdAt<450) break; applyRtfCommand(el.dataset.cmd,'',el); break;
     case 'add-inv': {
-      const secId=el.dataset.sec||'';
-      S.inventory.push(makeInvItem(secId));
+      const invSecs=Array.isArray(S.invSections)?S.invSections:[];
+      const fallbackBag=(UI.invBagFilter&&UI.invBagFilter!=='all'&&UI.invBagFilter!=='__none__'&&invSecs.some(s=>s.id===UI.invBagFilter))?UI.invBagFilter:'';
+      const secId=el.dataset.sec||fallbackBag;
+      const newIt=makeInvItem(secId);
+      S.inventory.push(newIt);
       if(S.equipSecMeta?.inventory) S.equipSecMeta.inventory.collapsed=false;
-      if(secId){const sec=(S.invSections||[]).find(s=>s.id===secId);if(sec)sec.collapsed=false;}
+      if(secId){const sec=invSecs.find(s=>s.id===secId);if(sec)sec.collapsed=false;}
+      UI.invInspectId=newIt.id;
       renderMain(); save(); break;
+    }
+    case 'inv-set-bag': {
+      UI.invBagFilter=el.dataset.bag||'all';
+      renderMain(); break;
+    }
+    case 'inv-set-filter': {
+      UI.invTypeFilter=el.dataset.filter||'all';
+      renderMain(); break;
+    }
+    case 'inv-search-clear': {
+      UI.invSearch='';
+      const inp=document.querySelector('[data-inv-search="1"]');
+      if(inp){inp.value='';inp.focus();}
+      refreshInventoryExplorerDOM();
+      break;
+    }
+    case 'inv-reset-filters': {
+      UI.invBagFilter='all';
+      UI.invTypeFilter='all';
+      UI.invSearch='';
+      renderMain(); break;
+    }
+    case 'inv-inspect': {
+      const id=el.dataset.id||'';
+      UI.invInspectId=UI.invInspectId===id?'':id;
+      renderMain(); break;
+    }
+    case 'inv-inspect-close': {
+      UI.invInspectId='';
+      renderMain(); break;
+    }
+    case 'toggle-inv-bag-mgr': {
+      UI.invBagMgrOpen=!UI.invBagMgrOpen;
+      renderMain(); break;
+    }
+    case 'inv-qty-step': {
+      const it=(S.inventory||[]).find(x=>x.id===el.dataset.id);
+      if(it){
+        const d=toInt(el.dataset.d,0);
+        const nextVal=stepInvQtyValue(it.qty,d);
+        it.qty=nextVal;
+        if(it.linkedEq?.kind==='ammo'&&it.linkedEq.id){
+          const src=(S.ammos||[]).find(a=>a.id===it.linkedEq.id);
+          if(src){
+            src.qty=Math.max(0,toInt(nextVal,0));
+            syncLinkedAmmoDOM(src.id);
+          }
+        }else{
+          document.querySelectorAll(`input[data-inv="${it.id}:qty"]`).forEach(inp=>{inp.value=nextVal;});
+          document.querySelectorAll(`[data-inv-qty-val="${it.id}"]`).forEach(sp=>{sp.textContent=nextVal;});
+          document.querySelectorAll(`[data-inv-collapsed-qty="${it.id}"]`).forEach(sp=>{sp.textContent=`× ${nextVal}`;});
+        }
+        save();
+      }
+      break;
+    }
+    case 'toggle-eq-card-edit': {
+      const k=el.dataset.kind||'', id=el.dataset.id||'';
+      if(k&&id){
+        if(!(UI.eqCardEdit instanceof Set)) UI.eqCardEdit=new Set();
+        const key=`${k}:${id}`;
+        if(UI.eqCardEdit.has(key)) UI.eqCardEdit.delete(key);
+        else UI.eqCardEdit.add(key);
+        renderMain();
+      }
+      break;
     }
     case 'add-inv-section': {
       if(!Array.isArray(S.invSections)) S.invSections=[];
@@ -4238,44 +4434,19 @@ document.addEventListener('click',async e=>{
     case 'open-lobby-ctx-menu': openLobbyCtxMenu(el); break;
     case 'open-sheet-ctx-menu': openSheetCtxMenu(el); break;
     case 'open-enemy-banner-menu': openEnemyBannerMenu(el); break;
-    case 'toggle-dice': {
-      if(D.open&&isWinOccluded('dice')){bringWinToFront('dice');}
-      else D.open=!D.open;
-      if(D.open){
-        bringWinToFront('dice');
-        ensureLobbyNeutralDiceOnOpen();
-        if(!isLobbyNeutralDice()){
-          invalidateModsCache();
-          syncDiceFromSheet();
-        }
-      }
-      renderHeader(); renderDice(); renderLiveDice();
-      break;
-    }
-    case 'close-dice': D.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
-    case 'toggle-dock': D.maximized=false; D.docked=!D.docked; if(D.docked&&D.floating){D.floating=false;saveWinPref('dice');} renderDice(); renderLiveDice(); break;
-    case 'toggle-livedice': {
-      if(LD.open&&isWinOccluded('livedice')){bringWinToFront('livedice');}
-      else LD.open=!LD.open;
-      if(LD.open){bringWinToFront('livedice');syncCloudRegistry(false);}
-      renderHeader(); renderDice(); renderLiveDice();
-      break;
-    }
-    case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); break;
-    case 'toggle-dock-livedice': LD.maximized=false; LD.docked=!LD.docked; if(LD.docked&&LD.floating){LD.floating=false;saveWinPref('livedice');} renderDice(); renderLiveDice(); break;
-    case 'toggle-ini': {
-      if(INI.open&&isWinOccluded('ini')){bringWinToFront('ini');INI.collapsed=false;}
-      else INI.open=!INI.open;
-      if(INI.open){INI.collapsed=false;bringWinToFront('ini');syncCloudRegistry(false);}
-      renderHeader(); renderInitiativeWindow();
-      break;
-    }
-    case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); break;
+    case 'toggle-dice': if(!CLOUD.currentUser) break; toggleDockTool('dice'); break;
+    case 'close-dice': D.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
+    case 'toggle-dock': if(D.floating) redockTool('dice'); else undockTool('dice'); break;
+    case 'toggle-livedice': if(!CLOUD.currentUser) break; toggleDockTool('livedice'); break;
+    case 'close-livedice': LD.open=false; renderHeader(); renderDice(); renderLiveDice(); renderStudioDock(); break;
+    case 'toggle-dock-livedice': if(LD.floating) redockTool('livedice'); else undockTool('livedice'); break;
+    case 'toggle-ini': if(!CLOUD.currentUser) break; toggleDockTool('ini'); break;
+    case 'close-ini': INI.open=false; renderHeader(); renderInitiativeWindow(); renderStudioDock(); break;
     case 'ini-popout': {
       const fromWin=Boolean(el.closest&&el.closest('#iniMount'));
       if(!fromWin&&INI.open&&INI.floating){
         INI.open=false;
-        renderHeader(); renderInitiativeWindow();
+        renderHeader(); renderInitiativeWindow(); renderStudioDock();
         if(UI.inLobby) updateInitiativeUI();
       }else{
         openInitiativePopout();
@@ -4284,7 +4455,7 @@ document.addEventListener('click',async e=>{
     }
     case 'ini-toggle-compact': INI.maximized=false; INI.compact=!INI.compact; INI.collapsed=false; if(INI.compact){INI.w=0;INI.h=0;} saveWinPref('ini'); renderInitiativeWindow(); break;
     case 'ini-toggle-collapsed': INI.maximized=false; INI.collapsed=!INI.collapsed; renderInitiativeWindow(); break;
-    case 'toggle-ini-dock': INI.maximized=false; INI.docked=!INI.docked; if(INI.docked&&INI.floating){INI.floating=false;saveWinPref('ini');} renderInitiativeWindow(); break;
+    case 'toggle-ini-dock': if(INI.floating) redockTool('ini'); else undockTool('ini'); break;
     case 'ini-toggle-active': await toggleCampaignInitiativeActive(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-load-heroes': await loadCampaignHeroesIntoInitiative(el.dataset.camp||getActiveInitiativeCampaignId()); break;
     case 'ini-add-enemy': await addCharacterOrEnemyToInitiative(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||'',{isEnemy:true,allowDuplicate:true,hidden:false}); break;
@@ -4300,32 +4471,25 @@ document.addEventListener('click',async e=>{
     case 'ini-step': stepInitiativeTurn(el.dataset.camp||getActiveInitiativeCampaignId(),Number(el.dataset.delta||1)); break;
     case 'ini-expand': toggleIniExpand(el.dataset.id); break;
     case 'ini-set-phase-end': focusPhaseEnd(el.dataset.camp||getActiveInitiativeCampaignId()); break;
+    case 'ini-action-slot': toggleInitiativeEntryActionSlot(el.dataset.camp||getActiveInitiativeCampaignId(), el.dataset.id||'', el.dataset.slot||'main'); break;
+    case 'ini-action-reset': toggleInitiativeEntryActionSlot(el.dataset.camp||getActiveInitiativeCampaignId(), el.dataset.id||'', 'reset'); break;
     case 'ini-set-active': setInitiativeActiveEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-reset-round': resetInitiativeRound(el.dataset.camp||getActiveInitiativeCampaignId()); break;
-    case 'ini-toggle-tide': toggleInitiativeEntryTide(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-toggle-hidden': toggleInitiativeEntryHidden(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-remove': removeInitiativeEntry(el.dataset.camp||getActiveInitiativeCampaignId(),el.dataset.id||''); break;
     case 'ini-target-dice': {
       const tid=String(el.dataset.id||'').trim();
       if(!tid) break;
-      if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
-      D.open=true;
-      bringWinToFront('dice');
+      openDockTool('dice');
       D.dMode='character';
       selectDiceOpponent(tid,{force:false,silent:true});
-      renderHeader();
+      renderHeader(); renderStudioDock();
       break;
     }
     case 'spend-leidenschaft-roll': spendLeidenschaftOnRoll(toInt(el.dataset.idx, 0)); break;
     case 'reset-dice': resetCombatState(); setD({...DICE_DEF,sitActive:{},oppSitActive:{},oppCharIds:[],oppMultiConfigs:{},oppMultiExpanded:{},open:true,docked:D.docked,floating:D.floating,maximized:D.maximized,x:D.x,y:D.y,w:D.w,h:D.h,z:D.z}); if(isLobbyNeutralDice()) resetDiceToLobbyNeutral(); UI.lastRollHtml=''; UI.lastRollPassion=null; UI.lastBlockBaseHtml=''; UI.lastBlockFollowRes=null; UI.lastSecretRollId=''; renderDice(); updateLobbyLiveDiceDOM(); break;
-    case 'toggle-cnotes': {
-      if(CN.open&&isWinOccluded('cnotes')){bringWinToFront('cnotes');}
-      else CN.open=!CN.open;
-      if(CN.open) bringWinToFront('cnotes');
-      CN.confirmDelId=null; renderHeader(); renderCampNotes();
-      break;
-    }
-    case 'close-cnotes': CN.open=false; CN.confirmDelId=null; renderHeader(); renderCampNotes(); break;
+    case 'toggle-cnotes': if(!CLOUD.currentUser) break; toggleDockTool('cnotes'); break;
+    case 'close-cnotes': CN.open=false; CN.confirmDelId=null; renderHeader(); renderCampNotes(); renderStudioDock(); break;
     case 'dock-cnotes':
     case 'toggle-cn-toc':
     case 'toggle-cn-newfolder':
@@ -4346,6 +4510,7 @@ document.addEventListener('click',async e=>{
     case 'ask-del-cnpage':
     case 'cancel-del-cnpage':
     case 'confirm-del-cnpage':
+  if(act==='dock-cnotes'){if(CN.floating) redockTool('cnotes'); else undockTool('cnotes'); return;}
   if(act==='toggle-cn-toc'){CN.tocOpen=!CN.tocOpen;renderCampNotes();return;}
   if(act==='toggle-cn-newfolder'){CN.newFolderOpen=!CN.newFolderOpen;if(CN.newFolderOpen)CN.tocOpen=true;CN.newFolderName='';renderCampNotes();setTimeout(()=>{const el=$('inpNewCnFolderName');if(el){try{el.focus({preventScroll:true});}catch(_){el.focus();}}},20);return;}
   if(act==='toggle-cn-newfolder-pub'){CN.newFolderPublic=!CN.newFolderPublic;renderCampNotes();return;}
@@ -4721,14 +4886,10 @@ document.addEventListener('click',async e=>{
         focusFirstPublic();
         renderAll(false);
       }else{
-        loadCloudCharacter(cid,false,true).then(()=>{
-          if(!UI.inLobby&&S.charId===cid){
+        loadCloudCharacter(cid,false,true).then((ok)=>{
+          if(ok&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===cid){
             focusFirstPublic();
             renderHeader(); renderCampNotes();
-          }else if(S.charId===cid){
-            UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
-            focusFirstPublic();
-            renderAll(false);
           }
         });
       }
@@ -4760,6 +4921,24 @@ document.addEventListener('click',async e=>{
     }
     case 'dice-opp-kind': {D.oppKind=el.dataset.kind||'preset';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dice-set-opp-manual-diff': {D.oppKind='manual';D.oppManualDiff=toInt(el.dataset.val,40);applyDiceAutoAdvDis(false);renderDice();break;}
+    case 'dice-opp-dual-split': {
+      const nextOn=el.dataset.val==='1';
+      if(nextOn){
+        if(!D.oppDualMain||typeof D.oppDualMain!=='object') D.oppDualMain=createOppConfigSnapshot(D);
+        if(!D.oppDualOff||typeof D.oppDualOff!=='object') D.oppDualOff=createOppConfigSnapshot(D);
+        D.oppDualSplit=true;
+      }else{
+        D.oppDualSplit=false;
+      }
+      applyDiceAutoAdvDis(false);
+      renderDice();
+      break;
+    }
+    case 'dice-dual-opp-kind': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:el.dataset.kind||'preset'},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-preset': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'preset',oppPreset:el.dataset.preset||'dodge',oppWeaponId:'',oppSkillId:''},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-attr': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'attr',oppAttrKey:el.dataset.attr||'GW'},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'dice-dual-opp-manual-diff': {const role=el.dataset.role==='off'?'off':'main'; setDualHandOppField(role,{oppKind:'manual',oppManualDiff:toInt(el.dataset.val,40)},true); applyDiceAutoAdvDis(false); renderDice(); break;}
+    case 'toggle-dice-dual-opp-sit': {const role=el.dataset.role==='off'?'off':'main'; const sk=el.dataset.sit; if(sk){const cur=getDualHandOppConfig(role)||{oppSitActive:{}}; const nextSit={...(cur.oppSitActive||{})}; nextSit[sk]=!nextSit[sk]; setDualHandOppField(role,{oppSitActive:nextSit},false); applyDiceAutoAdvDis(false); renderDice();} break;}
     case 'toggle-dice-pw-autospend': {D.autoSpendPwCost=(D.autoSpendPwCost===false);D.pwCostAlreadySpent=false;renderDice();break;}
     case 'dice-opp-preset': {D.oppPreset=el.dataset.preset||'dodge';D.oppWeaponId='';D.oppSkillId='';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
     case 'dice-opp-attr': {D.oppAttrKey=el.dataset.attr||'GW';D.oppSitActive={};applyDiceAutoAdvDis(false);renderDice();break;}
@@ -4772,6 +4951,13 @@ document.addEventListener('click',async e=>{
     case 'cnt-step': D.cnt=Math.max(1,Math.min(10,D.cnt+Number(el.dataset.d))); renderDice(); break;
     case 'crit-step': {const T=calcThreshold(),i=CRIT_SEQ.indexOf(T.effCrit),ni=Math.max(0,Math.min(CRIT_SEQ.length-1,i+Number(el.dataset.d)));D.critOff=ni-T.autoCrit;D.crit=CRIT_SEQ[ni];renderDice();break;}
     case 'crit-mode': D.critMode=D.critMode==='range'?'exact':'range'; renderDice(); break;
+    case 'dice-set-action-ovr': {
+      const v=String(el.dataset.val||'auto');
+      D.actionCostOvr=['auto','accel','none','override'].includes(v)?v:'auto';
+      renderDice();
+      break;
+    }
+    case 'dice-roll-override-action': executeDiceRoll({ forceAction: true }); break;
     case 'roll-d100': executeDiceRoll(); break;
     case 'roll-block-followup': executeBlockFollowUpRoll(); break;
     case 'combat-open-blocked-3eg':
@@ -4958,6 +5144,10 @@ document.addEventListener('click',async e=>{
     case 'dice-toggle-opp-multi': {
       D.oppMultiMode=!D.oppMultiMode;
       if(D.oppMultiMode){
+        if(D.dMode!=='character'){
+          const effPw=isLobbyNeutralDice()?null:getEffectiveDicePower();
+          applyPowerOppDefPreset(effPw?.meta);
+        }
         D.dMode='character';
         if(!Array.isArray(D.oppCharIds)) D.oppCharIds=[];
         if(!D.oppCharIds.length&&D.oppCharId) D.oppCharIds=[D.oppCharId];
@@ -5223,10 +5413,10 @@ document.addEventListener('click',async e=>{
     case 'toggle-dice-custom': D.customOpen=!D.customOpen; renderDice(); break;
     case 'dice-custom-preset': D.customSides=Math.max(1,toInt(el.dataset.sides,20)); D.customOpen=true; renderDice(); break;
     case 'roll-custom-dice': rollCustomDice(); break;
-    case 'toggle-dice-secret': if(!CLOUD.isAdmin) break; D.secretMode=!D.secretMode; if(UI.lastBlockBaseHtml&&UI.lastRollHtml&&UI.lastRollHtml.includes('roll-block-followup')) UI.lastRollHtml=UI.lastBlockBaseHtml+renderBlockFollowUpBox(); renderDice(); updateLobbyLiveDiceDOM(); if(UI.modal==='adminPanel') renderModal(); toast(D.secretMode?'🕵️ Admin-Geheimwurf-Modus AKTIV (Privat)':'👁️ Öffentlicher Live-Feed-Modus aktiv'); break;
+    case 'toggle-dice-secret': if(!canUseSecretRolls()) break; D.secretMode=!D.secretMode; if(UI.lastBlockBaseHtml&&UI.lastRollHtml&&UI.lastRollHtml.includes('roll-block-followup')) UI.lastRollHtml=UI.lastBlockBaseHtml+renderBlockFollowUpBox(); renderDice(); updateLobbyLiveDiceDOM(); toast(D.secretMode?'🕵️ Geheimer SL-Wurf AKTIV (nur für dich sichtbar)':'👁️ Öffentlicher Live-Feed-Modus aktiv'); break;
     case 'reveal-secret-roll': revealSecretRoll(el.dataset.id); break;
     case 'toggle-secret-list': UI.secretRollsCollapsed=!UI.secretRollsCollapsed; renderDice(); break;
-    case 'clear-secret-rolls': if(!CLOUD.isAdmin) break; CLOUD.secretRolls=[]; UI.lastSecretRollId=''; saveSecretRollsLocal(); renderDice(); toast('🗑️ Geheime Admin-Würfe geleert'); break;
+    case 'clear-secret-rolls': if(!canUseSecretRolls()) break; if(CLOUD.isAdmin){CLOUD.secretRolls=[]; UI.lastSecretRollId='';}else{CLOUD.secretRolls=(CLOUD.secretRolls||[]).filter(r=>r&&!canUseSecretRolls(r.campaignId||'')); if(UI.lastSecretRollId&&!(CLOUD.secretRolls||[]).some(r=>r&&r.id===UI.lastSecretRollId)) UI.lastSecretRollId='';} saveSecretRollsLocal(); renderDice(); toast('🗑️ Geheime SL-Würfe geleert'); break;
     case 'clear-dice-log': clearDiceLogs(); renderDice(); break;
     case 'pick-avatar': openImgMenu('avatar'); break;
     case 'pick-lobby-logo': if(CLOUD.isAdmin||CLOUD.registry?.lobbyLogo) openImgMenu('lobbyLogo','',UI.modal==='adminPanel'?'adminPanel':''); break;
@@ -5260,40 +5450,199 @@ document.addEventListener('click',async e=>{
     }
     case 'img-menu-zoom-close': UI.imgZoomOpen=false; renderModal(); break;
     case 'img-menu-remove': removeImgForCurrentTarget(); break;
+    case 'toggle-sidebar':
+      toggleSidebarCollapsed();
+      break;
+    case 'toggle-mobile-nav':
+      if(UI.mobileNavOpen) closeMobileNav();
+      else openMobileNav();
+      break;
+    case 'close-mobile-nav':
+      closeMobileNav();
+      break;
+    case 'sidebar-open-campaign': {
+      if(!CLOUD.currentUser) break;
+      const cid=el.dataset.id||'default';
+      closeMobileNav();
+      cancelPendingSheetLoad();
+      setActiveCampaign(cid);
+      CLOUD.campAction='';
+      if(cid==='default'&&UI.lobbyTab==='notes') UI.lobbyTab='chars';
+      if(UI.inLobby&&!UI.sheetLoaded){
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1${cid!=='default'?`&camp=${encodeURIComponent(cid)}`:''}`);}catch(e){}
+        renderHeader(); renderMain();
+        if(LD.open) renderLiveDice();
+        if(INI.open) renderInitiativeWindow();
+      }else{
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1${cid!=='default'?`&camp=${encodeURIComponent(cid)}`:''}`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }
+      break;
+    }
+    case 'sidebar-new-campaign': {
+      if(!CLOUD.isAdmin) break;
+      closeMobileNav();
+      cancelPendingSheetLoad();
+      if(!UI.inLobby||UI.sheetLoaded){
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }
+      CLOUD.campAction='new';
+      CLOUD.galleryCollapsed=false;
+      renderMain();
+      setTimeout(()=>{const inp=$('inpCampaignName');if(inp)inp.focus();},40);
+      break;
+    }
+    case 'sidebar-open-npc-lib': {
+      if(!CLOUD.currentUser) break;
+      closeMobileNav();
+      cancelPendingSheetLoad();
+      CLOUD.templatesOpen=true;
+      UI.lobbyTab='npcs';
+      UI.npcSubScope='library';
+      UI.campDrawerOpen=false;
+      syncBodyScrollLock();
+      if(!UI.inLobby||UI.sheetLoaded){
+        await flushBeforeCharacterSwitch();
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
+        D.open=false; CN.open=false; resetDiceToLobbyNeutral();
+        applySessionTheme({allowSheetFallback:false});
+        try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1&templates=1`);}catch(e){}
+        initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
+      }else{
+        renderMain();
+      }
+      setTimeout(()=>{const g=document.querySelector('[data-templates-grid="1"]');if(g)g.scrollIntoView({behavior:'smooth',block:'start'});},80);
+      break;
+    }
+    case 'set-lobby-tab': {
+      const t=String(el.dataset.tab||'chars');
+      UI.lobbyTab=['chars','npcs','notes','dice'].includes(t)?t:'chars';
+      if(UI.lobbyTab==='notes') CLOUD.publicNotesOpen=true;
+      if(UI.lobbyTab==='npcs') CLOUD.gmEnemiesOpen=true;
+      renderMain();
+      break;
+    }
+    case 'set-lobby-view-mode': {
+      UI.lobbyViewMode=el.dataset.mode==='table'?'table':'cards';
+      safeStorageSet('scherbensturm_lobby_view_mode',UI.lobbyViewMode);
+      renderMain();
+      break;
+    }
+    case 'set-npc-sub-scope': {
+      UI.npcSubScope=el.dataset.scope==='library'?'library':'camp';
+      if(UI.npcSubScope==='library') CLOUD.templatesOpen=true;
+      else CLOUD.gmEnemiesOpen=true;
+      renderMain();
+      break;
+    }
+    case 'toggle-camp-drawer': {
+      UI.campDrawerOpen=!UI.campDrawerOpen;
+      if(!UI.campDrawerOpen) CLOUD.campAction='';
+      syncBodyScrollLock();
+      renderMain();
+      break;
+    }
+    case 'close-camp-drawer': {
+      UI.campDrawerOpen=false;
+      CLOUD.campAction='';
+      syncBodyScrollLock();
+      renderMain();
+      break;
+    }
+    case 'open-camp-sort': {
+      if(!CLOUD.currentUser) break;
+      UI.modal='campSort';
+      renderModal();
+      break;
+    }
+    case 'move-user-camp': {
+      if(!CLOUD.currentUser) break;
+      const cid=String(el.dataset.id||'').trim();
+      const dir=toInt(el.dataset.dir,0);
+      if(!cid||!dir) break;
+      const camps=getAccessibleCampaigns(CLOUD.currentUser);
+      const ids=camps.map(c=>c.id);
+      const idx=ids.indexOf(cid);
+      const targetIdx=idx+dir;
+      if(idx<0||targetIdx<0||targetIdx>=ids.length) break;
+      const [moved]=ids.splice(idx,1);
+      ids.splice(targetIdx,0,moved);
+      setUserCampaignOrder(ids,CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      break;
+    }
+    case 'sort-user-camps-az': {
+      if(!CLOUD.currentUser) break;
+      const camps=getAccessibleCampaigns(CLOUD.currentUser).slice();
+      camps.sort((a,b)=>{
+        const la=a.id==='default'?(a.name||'Ohne Kampagne / Allgemein'):(a.name||'');
+        const lb=b.id==='default'?(b.name||'Ohne Kampagne / Allgemein'):(b.name||'');
+        return String(la).localeCompare(String(lb),'de');
+      });
+      setUserCampaignOrder(camps.map(c=>c.id),CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      toast('🗺️ Kampagnen alphabetisch sortiert (nur deine Ansicht).');
+      break;
+    }
+    case 'reset-user-camp-order': {
+      if(!CLOUD.currentUser) break;
+      resetUserCampaignOrder(CLOUD.currentUser);
+      renderSidebar(); renderMain(); renderModal();
+      toast('↺ Standard-Reihenfolge wiederhergestellt (nur deine Ansicht).');
+      break;
+    }
     case 'open-lobby':
+      if(!CLOUD.currentUser) break;
+      closeMobileNav();
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
-      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
       initLiveDiceChannel(); renderAll(false); fetchLobbyList(true);
-      toast('🏠 Charakterbogen geschlossen – du bist in der Lobby.');
+      toast('Charakterbogen geschlossen – du bist in der Lobby.');
       break;
     case 'open-local-sheet': {
+      if(!CLOUD.currentUser) break;
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
       CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       load();
       if(CLOUD.currentUser&&!S.owner) S.owner=CLOUD.currentUser;
       if(!S.campaignId) S.campaignId=CLOUD.activeCampaignId||'default';
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; syncBodyScrollLock(); exitLobbyNeutralDice();
+      UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); exitLobbyNeutralDice();
       try{window.history.replaceState({},'',S.charId?`${window.location.pathname}?char=${encodeURIComponent(S.charId)}`:window.location.pathname);}catch(e){}
       renderAll(false);
-      toast(`🛠️ Lokaler Charakterbogen „${S.profile.name||'Charakter'}“ geöffnet!`);
+      toast(`Lokaler Charakterbogen „${S.profile.name||'Charakter'}“ geöffnet.`);
       break;
     }
     case 'copy-char-link': {
       const id=el.dataset.id||'';
       const url=`${window.location.origin&&window.location.origin!=='null'?window.location.origin+window.location.pathname:''}?char=${encodeURIComponent(id)}`;
       if(navigator.clipboard) navigator.clipboard.writeText(url);
-      toast('🔗 Direktlink zum Charakterbogen kopiert!');
+      toast('Direktlink zum Charakterbogen kopiert.');
       break;
     }
     case 'select-campaign-tab': {
       const cid=el.dataset.id||'default';
       setActiveCampaign(cid);
       CLOUD.campAction='';
+      if(cid==='default'&&UI.lobbyTab==='notes') UI.lobbyTab='chars';
       if(UI.inLobby){renderHeader();renderMain();}
       if(LD.open) renderLiveDice();
       if(INI.open) renderInitiativeWindow();
@@ -5353,6 +5702,7 @@ document.addEventListener('click',async e=>{
     }
     case 'camp-archive-confirm': {
       if(!CLOUD.isAdmin||CLOUD.activeCampaignId==='default') break;
+      UI.campDrawerOpen=false; syncBodyScrollLock();
       archiveCampaignById(CLOUD.activeCampaignId);
       break;
     }
@@ -5364,6 +5714,7 @@ document.addEventListener('click',async e=>{
     }
     case 'camp-delete-confirm': {
       if(!CLOUD.isAdmin||CLOUD.activeCampaignId==='default') break;
+      UI.campDrawerOpen=false; syncBodyScrollLock();
       deleteCampaignById(CLOUD.activeCampaignId);
       break;
     }
@@ -5427,6 +5778,7 @@ document.addEventListener('click',async e=>{
     case 'camp-rm-gm': removeCampaignMainGM(el.dataset.user); break;
     case 'kick-char-camp': kickCharFromCampaign(el.dataset.id); break;
     case 'dup-char-sheet': duplicateCharacterSheet(el.dataset.id); break;
+    case 'export-cloud-char': exportCloudCharacterJson(el.dataset.id); break;
     case 'toggle-lobby-dice-collapse': CLOUD.diceCollapsed=!CLOUD.diceCollapsed; updateLobbyLiveDiceDOM(); break;
     case 'reset-lobby-dice-h': CLOUD.lobbyDiceH=340; safeStorageSet('scherbensturm_lobby_dice_h','340'); updateLobbyLiveDiceDOM(); break;
     case 'toggle-lobby-gallery-collapse': CLOUD.galleryCollapsed=!CLOUD.galleryCollapsed; safeStorageSet('scherbensturm_lobby_gallery_collapsed',CLOUD.galleryCollapsed?'1':'0'); renderMain(); break;
@@ -5435,17 +5787,20 @@ document.addEventListener('click',async e=>{
     case 'toggle-lobby-templates-open': CLOUD.templatesOpen=!CLOUD.templatesOpen; safeStorageSet('scherbensturm_lobby_templates_open',CLOUD.templatesOpen?'1':'0'); renderMain(); break;
     case 'set-template-filter': CLOUD.templateFilter=el.dataset.filter||'all'; renderMain(); break;
     case 'open-new-template': {
-      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('🔒 Bitte melde dich zuerst an, um NPC-Vorlagen zu erstellen.');break;}
+      if(!CLOUD.currentUser&&!CLOUD.isAdmin){toast('Bitte melde dich zuerst an, um NSC-Vorlagen zu erstellen.');break;}
       const reqCamp=String(el.dataset.camp||'').trim();
       const sameTarget=CLOUD.newTemplateOpen&&CLOUD.newTemplateAsEnemyCampId===reqCamp;
       if(sameTarget){
         CLOUD.newTemplateOpen=false;
         CLOUD.newTemplateAsEnemyCampId='';
+        CLOUD.newTemplateStance='';
       }else{
         CLOUD.newTemplateOpen=true;
+        CLOUD.newTemplateStance='';
         CLOUD.newTemplateAsEnemyCampId=(reqCamp&&reqCamp!=='default'&&canManageCampaign(reqCamp))?reqCamp:'';
-        if(CLOUD.newTemplateAsEnemyCampId) CLOUD.gmEnemiesOpen=true;
-        else CLOUD.templatesOpen=true;
+        UI.lobbyTab='npcs';
+        if(CLOUD.newTemplateAsEnemyCampId){ CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
+        else { CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
       }
       renderMain();
       if(CLOUD.newTemplateOpen) setTimeout(()=>$('inpNewTplName')?.focus(),40);
@@ -5454,6 +5809,7 @@ document.addEventListener('click',async e=>{
     case 'create-template-cancel': {
       CLOUD.newTemplateOpen=false;
       CLOUD.newTemplateAsEnemyCampId='';
+      CLOUD.newTemplateStance='';
       renderMain();
       break;
     }
@@ -5462,7 +5818,8 @@ document.addEventListener('click',async e=>{
       const anc=($('inpNewTplAncestry')?.value??CLOUD.newTemplateAncestry??'').trim();
       const con=($('inpNewTplConcept')?.value??CLOUD.newTemplateConcept??'').trim();
       const cat=($('inpNewTplCategory')?.value??CLOUD.newTemplateCategory??'').trim();
-      createNewEnemyOrTemplate({name:nm,ancestry:anc,concept:con,category:cat,asEnemyCampId:CLOUD.newTemplateAsEnemyCampId||''});
+      const stance=String($('selNewTplStance')?.value??CLOUD.newTemplateStance??'').trim();
+      createNewEnemyOrTemplate({name:nm,ancestry:anc,concept:con,category:cat,stance,asEnemyCampId:CLOUD.newTemplateAsEnemyCampId||''});
       break;
     }
     case 'toggle-enemy-active': {
@@ -5498,10 +5855,21 @@ document.addEventListener('click',async e=>{
     case 'open-lobby-enemy-menu': openLobbyEnemyMenu(el,el.dataset.id,el.dataset.camp||''); break;
     case 'edit-enemy-category': {
       const cid=String(el.dataset.id||(isEnemySheet(S)?S.charId:'')).trim();
-      if(!cid||!canManageEnemySheet(cid)){toast('🔒 Keine Berechtigung, die Kategorie zu ändern.');break;}
+      if(!cid||!canManageEnemySheet(cid)){toast('Keine Berechtigung, Haltung oder Kategorie zu ändern.');break;}
       UI.editEnemyCatId=cid;
+      UI.editEnemyStance=getEnemyMeta(cid).stance||'';
       UI.modal='editEnemyCategory';
       renderModal();
+      break;
+    }
+    case 'pick-enemy-stance': {
+      const st=String(el.dataset.stance||'');
+      UI.editEnemyStance=['ally','neutral','hostile'].includes(st)?st:'';
+      document.querySelectorAll('[data-action="pick-enemy-stance"]').forEach(btn=>{
+        const isOn=String(btn.dataset.stance||'')===UI.editEnemyStance;
+        btn.classList.toggle('is-active',isOn);
+        btn.setAttribute('aria-pressed',isOn?'true':'false');
+      });
       break;
     }
     case 'pick-enemy-cat-preset': {
@@ -5513,9 +5881,9 @@ document.addEventListener('click',async e=>{
       const cid=String(UI.editEnemyCatId||'').trim();
       const val=String($('inpEditEnemyCat')?.value||'').trim();
       if(cid){
-        updateEnemyCategory(cid,val).then(ok=>{
+        updateEnemyCategory(cid,val,UI.editEnemyStance||'').then(ok=>{
           if(ok){
-            UI.modal=null; UI.editEnemyCatId='';
+            UI.modal=null; UI.editEnemyCatId=''; UI.editEnemyStance='';
             renderModal();
             if(UI.inLobby) renderMain();
             else renderHeader();
@@ -5601,52 +5969,131 @@ document.addEventListener('click',async e=>{
       if(UI.inLobby){refreshGmEnemiesGridDOM();refreshTemplatesGridDOM();}
       break;
     }
-    case 'lobby-open-dice': D.open=true; bringWinToFront('dice'); ensureLobbyNeutralDiceOnOpen(); if(!isLobbyNeutralDice()){invalidateModsCache();syncDiceFromSheet();} renderHeader(); renderDice(); break;
+    case 'lobby-open-dice': openDockTool('dice'); break;
     case 'lobby-quick-roll': ensureLobbyNeutralDiceOnOpen(); syncDiceFromSheet(); executeDiceRoll(); break;
     case 'toggle-dice-toast': CLOUD.diceToast=!CLOUD.diceToast; safeStorageSet('scherbensturm_dice_toast',CLOUD.diceToast?'1':'0'); updateLobbyLiveDiceDOM(); toast(CLOUD.diceToast?'🔔 Live-Wurf-Popups aktiviert':'🔕 Live-Wurf-Popups stummgeschaltet'); break;
-    case 'lobby-sync-dice': initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
+    case 'lobby-sync-dice': if(!CLOUD.currentUser) break; initLiveDiceChannel(); syncCloudRegistry(false); toast('🔄 Live-Würfelfenster synchronisiert'); break;
     case 'ask-clear-lobby-dice': if(!canClearLiveDice()){toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} CLOUD.confirmClearDice=true; updateLobbyLiveDiceDOM(); break;
     case 'cancel-clear-lobby-dice': CLOUD.confirmClearDice=false; updateLobbyLiveDiceDOM(); break;
     case 'confirm-clear-lobby-dice': if(!canClearLiveDice()){CLOUD.confirmClearDice=false;updateLobbyLiveDiceDOM();toast('🔒 Nur der Admin oder ein Spielleiter dieser Kampagne kann den Live-Würfellog leeren.');return;} clearLiveDiceFeed(); break;
-    case 'toggle-lobby-filter': CLOUD.filterMine=!CLOUD.filterMine; renderModal(); break;
+    case 'toggle-lobby-filter':
+      CLOUD.filterMine=el.dataset.mine!==undefined?(el.dataset.mine==='1'):!CLOUD.filterMine;
+      if(UI.inLobby) renderMain();
+      renderModal();
+      break;
     case 'lobby-new-sheet': {
-      if(!CLOUD.currentUser){toast('🔒 Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich. Bitte melde dich zuerst an!');break;}
+      if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
       CLOUD.newCharOpen=!CLOUD.newCharOpen;
-      const allowed=getCreatableCampaigns(CLOUD.currentUser);
-      CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
+      if(!CLOUD.newCharOpen){
+        resetNewCharDraft();
+      }else{
+        const allowed=getCreatableCampaigns(CLOUD.currentUser);
+        CLOUD.newCharCampId=allowed.some(x=>x.id===CLOUD.activeCampaignId)?CLOUD.activeCampaignId:'default';
+      }
       renderMain(); renderModal();
-      if(CLOUD.newCharOpen) setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      if(CLOUD.newCharOpen&&CLOUD.newCharMode!=='import') setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      break;
+    }
+    case 'new-char-mode': {
+      const nextMode=el.dataset.mode==='import'?'import':'blank';
+      CLOUD.newCharMode=nextMode;
+      CLOUD.newCharImportError='';
+      renderMain();
+      if(nextMode==='blank') setTimeout(()=>($('inpNewCharName')||$('inpHomeCharName'))?.focus(),40);
+      break;
+    }
+    case 'new-char-pick-json': {
+      if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
+      CLOUD.newCharMode='import';
+      const inp=$('fileNewCharImport');
+      if(inp){inp.dataset.append='0';inp.click();}
+      break;
+    }
+    case 'new-char-add-json': {
+      if(!CLOUD.currentUser){toast('Charaktererstellung ist nur für angemeldete Spieler-Accounts möglich.');break;}
+      CLOUD.newCharMode='import';
+      const inp=$('fileNewCharImport');
+      if(inp){inp.dataset.append='1';inp.click();}
+      break;
+    }
+    case 'new-char-remove-item': {
+      const remId=String(el.dataset.id||'');
+      const cur=getNewCharImportItems().filter(it=>it&&it.id!==remId);
+      CLOUD.newCharImportItems=cur;
+      CLOUD.newCharImportError='';
+      if(!cur.length) CLOUD.newCharName='';
+      syncNewCharImportLegacyFields();
+      renderMain();
+      break;
+    }
+    case 'new-char-clear-json': {
+      CLOUD.newCharImportItems=[];
+      CLOUD.newCharImportData=null;
+      CLOUD.newCharImportFileName='';
+      CLOUD.newCharImportPreview=null;
+      CLOUD.newCharImportError='';
+      CLOUD.newCharName='';
+      renderMain();
       break;
     }
     case 'create-user-char-cancel': {
       CLOUD.newCharOpen=false;
+      resetNewCharDraft();
       renderMain(); renderModal();
       break;
     }
     case 'create-user-char-confirm': {
+      const openAfter=el.dataset.open!=='0';
+      const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
+      if(CLOUD.newCharMode==='import'){
+        const items=getNewCharImportItems();
+        if(!items.length){toast('Bitte zuerst mindestens eine Charakter-Datei (.json) auswählen.');break;}
+        if(items.length===1){
+          const nm=($('inpNewCharName')?.value??CLOUD.newCharName??items[0].name??items[0].preview?.name??'').trim();
+          items[0].name=nm;
+        }
+        importMultipleUserCharacters(items,{campaignId:cmp,private:false,openAfter});
+        break;
+      }
       const nm=($('inpNewCharName')?.value??CLOUD.newCharName??'').trim();
       const anc=($('inpNewCharAncestry')?.value??CLOUD.newCharAncestry??'').trim();
       const con=($('inpNewCharConcept')?.value??CLOUD.newCharConcept??'').trim();
-      const cmp=$('selNewCharCamp')?.value||CLOUD.newCharCampId||CLOUD.activeCampaignId||'default';
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp,private:false});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:cmp,private:false,openAfter}).then(ok=>{
+        if(ok&&!openAfter) setTimeout(()=>$('inpNewCharName')?.focus(),40);
+      });
       break;
     }
     case 'open-home':
+      closeMobileNav();
+      cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
-      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
-      renderAll(false); fetchLobbyList(true);
+      renderAll(false); if(CLOUD.currentUser) fetchLobbyList(true);
       break;
     case 'open-account-stats':
-    case 'open-settings': S.appearance.editScope=(UI.inLobby||UI.inHome)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
+    case 'open-settings': if(!CLOUD.currentUser) break; closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
-      const nm=($('inpHomeCharName')?.value||'').trim();
-      const anc=($('inpHomeCharAnc')?.value||'').trim();
-      const con=($('inpHomeCharCon')?.value||'').trim();
+      const openAfter=el.dataset.open!=='0';
+      if(CLOUD.newCharMode==='import'){
+        const items=getNewCharImportItems();
+        if(!items.length){toast('Bitte zuerst mindestens eine Charakter-Datei (.json) auswählen.');break;}
+        if(items.length===1){
+          const nm=($('inpHomeCharName')?.value??CLOUD.newCharName??items[0].name??items[0].preview?.name??'').trim();
+          items[0].name=nm;
+        }
+        importMultipleUserCharacters(items,{campaignId:'default',private:true,openAfter});
+        break;
+      }
+      const nm=($('inpHomeCharName')?.value??CLOUD.newCharName??'').trim();
+      const anc=($('inpHomeCharAnc')?.value??CLOUD.newCharAncestry??'').trim();
+      const con=($('inpHomeCharCon')?.value??CLOUD.newCharConcept??'').trim();
       if(!nm){toast('Bitte einen Namen eingeben.');break;}
-      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default',private:true});
+      createNewUserCharacter({name:nm,ancestry:anc,concept:con,campaignId:'default',private:true,openAfter}).then(ok=>{
+        if(ok&&!openAfter) setTimeout(()=>$('inpHomeCharName')?.focus(),40);
+      });
       break;
     }
     case 'home-char-del-ask':
@@ -5666,34 +6113,135 @@ document.addEventListener('click',async e=>{
     case 'reset-all-account-stats': if(takeStatConfirm('reset-all-account-stats','','')){resetAllOwnStats(); renderModal();} break;
     case 'export-own-account': exportOwnAccount(); break;
     case 'user-register': performUserRegister(); break;
+    case 'auth-mode-login': {
+      UI.authMode='login';
+      UI.mfaPendingUser=''; UI.mfaUseBackup=false;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      break;
+    }
+    case 'auth-mode-register': {
+      UI.authMode='register';
+      UI.mfaPendingUser=''; UI.mfaUseBackup=false;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      break;
+    }
+    case 'auth-mfa-toggle-backup': {
+      UI.mfaUseBackup=!UI.mfaUseBackup;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyMfaCode')?.focus(),20);
+      break;
+    }
+    case 'auth-mfa-back': {
+      UI.mfaPendingUser='';
+      UI.mfaUseBackup=false;
+      clearLobbyAuthError();
+      await authLogout(false);
+      renderMain();
+      setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      break;
+    }
+    case 'open-emergency-recovery': {
+      UI.recoveryError='';
+      UI.recoveryWarning='';
+      UI.modal='emergencyRecovery';
+      renderModal(false,true);
+      setTimeout(()=>$('inpRecoveryCode')?.focus(),30);
+      break;
+    }
     case 'dismiss-lobby-auth-err': clearLobbyAuthError(); break;
-    case 'user-logout': {
+    case 'toggle-pass-vis': {
+      const targetId=String(el.dataset.target||'').trim();
+      const inp=targetId?$(targetId):null;
+      if(!inp) break;
+      const show=inp.type==='password';
+      inp.type=show?'text':'password';
+      el.setAttribute('aria-pressed',show?'true':'false');
+      el.setAttribute('aria-label',show?'Passwort verbergen':'Passwort im Klartext anzeigen');
+      el.innerHTML=icon(show?'eyeOff':'eye','w-4 h-4');
+      break;
+    }
+    case 'user-logout':
+    case 'admin-logout':
+    case 'user-logout-all': {
+      const allDev=act==='user-logout-all';
+      closeMobileNav();
+      cancelPendingSheetLoad();
       flushThemePrefsSync();
-      CLOUD.currentUser=''; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
-      if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
-        CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
-        UI.inLobby=true;
-      }
-      ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_user');}catch(e){warnCatch('Logout Nutzer',e);}
-      applySessionTheme({allowSheetFallback:false});
-      applyTheme();
-      renderHeader(); renderMain(); renderModal(true);
-      if(D.open) renderDice();
-      toast('Abgemeldet');
+      await authLogout(allDev);
+      clearClientCloudSession({ clearStorage: true, expired: false });
+      resetWikiCacheOnLogout();
+      toast(allDev?'Auf allen Geräten abgemeldet':'Abgemeldet');
       break;
     }
     case 'open-admin-panel':
     case 'admin-return-panel': {
+      if(!CLOUD.currentUser) break;
+      if(act==='admin-return-panel'&&UI.modal==='userProfile'&&UI.totpUi?.step==='backupCodes'&&!UI.totpUi.backupSavedAck){
+        toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
+        break;
+      }
+      closeMobileNav();
       UI.adminReturnModal='';
       UI.profileUser='';
+      UI.adminResetPwResult=null;
+      UI.adminSecurityError='';
+      UI.adminBackupError='';
+      UI.adminBackupInfo='';
+      UI.adminRecoveryError='';
+      UI.adminRecoveryInfo='';
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
       UI.confirmResetAllIcons=false;
+      UI.confirmReset2faUser='';
+      UI.adminRelayInfo='';
+      UI.adminRelayError='';
+      resetTotpUi();
       UI.modal='adminPanel';
       applyTheme();
       renderModal(false,true);
       if(CLOUD.isAdmin){
         fetchTrashedCharacters(true);
-        triggerAdminOrphanScan();
+        (async()=>{
+          if(UI.adminRecoveryBusy) return;
+          UI.adminRecoveryBusy=true;
+          try{
+            const res=await scanOrphanedCampaignsCloud();
+            if(res?.ok){
+              UI.adminRecoveryScanned=true;
+              UI.adminRecoveryOrphans=res.orphans||[];
+              UI.adminRecoveryMismatchedChars=res.mismatchedCharCount||0;
+              UI.adminRecoveryMismatchedEnemies=res.mismatchedEnemyCount||0;
+              UI.adminRecoveryEmptyGm=Boolean(res.emptyGmUsers);
+              const nextNames={...(UI.adminRecoveryNames||{})};
+              (res.orphans||[]).forEach(o=>{ if(o?.id&&nextNames[o.id]===undefined) nextNames[o.id]=o.suggestedName||''; });
+              UI.adminRecoveryNames=nextNames;
+            }
+          }finally{
+            UI.adminRecoveryBusy=false;
+            if(UI.modal==='adminPanel') renderModal();
+          }
+        })();
+        (async()=>{
+          if(UI.adminSnapshotsBusy) return;
+          UI.adminSnapshotsBusy=true;
+          try{
+            const res=await listRegistrySnapshotsCloud();
+            if(res?.ok){
+              UI.adminSnapshotsLoaded=true;
+              UI.adminSnapshots=res.snapshots||[];
+              UI.adminSnapshotsMax=res.maxSnapshots||10;
+            }
+          }finally{
+            UI.adminSnapshotsBusy=false;
+            if(UI.modal==='adminPanel') renderModal();
+          }
+        })();
       }
       break;
     }
@@ -5756,6 +6304,14 @@ document.addEventListener('click',async e=>{
           renderHeader();
           renderMain();
           toast(`✅ ${UI.adminRecoveryInfo}`);
+          listRegistrySnapshotsCloud().then(sr=>{
+            if(sr?.ok){
+              UI.adminSnapshotsLoaded=true;
+              UI.adminSnapshots=sr.snapshots||[];
+              UI.adminSnapshotsMax=sr.maxSnapshots||10;
+              if(UI.modal==='adminPanel') renderModal();
+            }
+          });
         }
       }finally{
         UI.adminRecoveryBusy=false;
@@ -5763,19 +6319,360 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'admin-logout': {
-      CLOUD.isAdmin=false; CLOUD.showAdminBar=false; CLOUD.userMgmtOpen=false; CLOUD.trashedList=[]; CLOUD.confirmPermDelTrashId=null; CLOUD.confirmEmptyTrash=false; D.secretMode=false; UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.adminPinError='';
-      UI.adminRecoveryBusy=false; UI.adminRecoveryScanned=false; UI.adminRecoveryOrphans=[]; UI.adminRecoveryNames={}; UI.adminRecoveryMismatchedChars=0; UI.adminRecoveryMismatchedEnemies=0; UI.adminRecoveryEmptyGm=false; UI.adminRecoveryInfo=''; UI.adminRecoveryError='';
-      if(!UI.inLobby&&isEnemySheet(S)&&!canViewEnemySheet(S.charId)){
-        CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
-        UI.inLobby=true;
+    case 'admin-refresh-snapshots': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await listRegistrySnapshotsCloud();
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshots konnten nicht geladen werden.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
       }
-      ensureProfileModalAccess();
-      try{localStorage.removeItem('scherbensturm_cloud_admin');}catch(e){warnCatch('Logout Admin',e);}
-      renderHeader(); renderMain(); renderModal(false,true);
-      if(D.open) renderDice();
-      updateLobbyLiveDiceDOM();
-      toast('🔒 Admin-Modus gesperrt');
+      break;
+    }
+    case 'admin-create-snapshot': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await createRegistrySnapshotCloud();
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshot konnte nicht erstellt werden.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+          UI.adminSnapshotsInfo=`Snapshot gespeichert (${res.snapshot?.createdAt||'jetzt'}).`;
+          toast(`✅ ${UI.adminSnapshotsInfo}`);
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-restore-snapshot-ask': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      UI.adminConfirmRestoreSnapId=String(el.dataset.id||'').trim();
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      renderModal();
+      break;
+    }
+    case 'admin-restore-snapshot-cancel': {
+      if(!CLOUD.isAdmin) break;
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      break;
+    }
+    case 'admin-restore-snapshot-confirm': {
+      if(!CLOUD.isAdmin||UI.adminSnapshotsBusy) break;
+      const snapId=String(el.dataset.id||UI.adminConfirmRestoreSnapId||'').trim();
+      if(!snapId) break;
+      UI.adminSnapshotsBusy=true;
+      UI.adminSnapshotsError='';
+      UI.adminSnapshotsInfo='';
+      UI.adminConfirmRestoreSnapId='';
+      renderModal();
+      try{
+        const res=await restoreRegistrySnapshotCloud(snapId,{ syncSheets:true });
+        if(!res?.ok){
+          UI.adminSnapshotsError=res?.error||'Snapshot-Wiederherstellung fehlgeschlagen.';
+          toast(UI.adminSnapshotsError);
+        }else{
+          UI.adminSnapshotsLoaded=true;
+          UI.adminSnapshots=res.snapshots||[];
+          UI.adminSnapshotsMax=res.maxSnapshots||10;
+          const tsLbl=res.restoredFrom?.createdAt||'gewählter Stand';
+          const syncTxt=res.syncedSheets?` · ${res.syncedSheets} ${res.syncedSheets===1?'Bogen':'Bögen'} abgeglichen`:'';
+          UI.adminSnapshotsInfo=`Registry auf Snapshot vom ${tsLbl} zurückgesetzt${syncTxt} (vorheriger Stand wurde automatisch gesichert).`;
+          renderHeader();
+          renderMain();
+          toast(`✅ ${UI.adminSnapshotsInfo}`);
+        }
+      }finally{
+        UI.adminSnapshotsBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-download-backup': {
+      if(!CLOUD.isAdmin||UI.adminBackupBusy) break;
+      UI.adminBackupBusy=true;
+      UI.adminBackupError='';
+      UI.adminBackupInfo='';
+      renderModal();
+      try{
+        const res=await downloadAdminCloudBackup();
+        if(!res?.ok){
+          UI.adminBackupError=res?.error||'Backup konnte nicht erstellt werden.';
+          toast(UI.adminBackupError);
+        }else{
+          const c=res.counts||{};
+          UI.adminBackupInfo=`Backup gespeichert (${c.sheets??0} Bögen, ${c.trashedSheets??0} Papierkorb, ${c.campaigns??0} Kampagnen).`;
+          toast('Cloud-Backup als JSON heruntergeladen.');
+        }
+      }finally{
+        UI.adminBackupBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-rotate-live-topic': {
+      if(!CLOUD.isAdmin||UI.adminRelayBusy||CLOUD.liveRelayEnabled===false) break;
+      UI.adminRelayBusy=true;
+      UI.adminRelayError='';
+      UI.adminRelayInfo='';
+      renderModal();
+      try{
+        const res=await authSetLiveRelay({rotate:true});
+        if(!res?.ok){
+          UI.adminRelayError=res?.data?.error||'Topic konnte nicht rotiert werden.';
+          toast(UI.adminRelayError);
+        }else{
+          UI.adminRelayInfo='Neues 256-Bit-Live-Topic erzeugt. Andere Tabs übernehmen es beim nächsten Sitzungs-Refresh oder Neuladen.';
+          toast('Neues 256-Bit-Live-Topic aktiv.');
+        }
+      }finally{
+        UI.adminRelayBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-toggle-live-relay': {
+      if(!CLOUD.isAdmin||UI.adminRelayBusy) break;
+      const nextEnabled=CLOUD.liveRelayEnabled===false;
+      UI.adminRelayBusy=true;
+      UI.adminRelayError='';
+      UI.adminRelayInfo='';
+      renderModal();
+      try{
+        const res=await authSetLiveRelay({enabled:nextEnabled});
+        if(!res?.ok){
+          UI.adminRelayError=res?.data?.error||'Relay-Status konnte nicht geändert werden.';
+          toast(UI.adminRelayError);
+        }else{
+          UI.adminRelayInfo=nextEnabled
+            ?'Externes Live-Relay (ntfy.sh) mit 256-Bit-Topic aktiviert.'
+            :'Externes Live-Relay deaktiviert – Updates laufen jetzt rein über Netlify-Polling (0 Drittanbieter).';
+          toast(nextEnabled?'Echtzeit-Relay aktiviert.':'Echtzeit-Relay deaktiviert (nur Netlify-Polling).');
+        }
+      }finally{
+        UI.adminRelayBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'totp-setup-start': {
+      if(!CLOUD.currentUser||UI.totpUi?.busy) break;
+      UI.totpUi={...UI.totpUi,busy:true,error:''};
+      renderModal();
+      try{
+        const res=await authTotpSetupStart();
+        if(!res.ok){
+          UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'2FA-Einrichtung konnte nicht gestartet werden.'};
+          toast(UI.totpUi.error);
+        }else{
+          UI.totpUi={
+            step:'setup',
+            busy:false,
+            error:'',
+            secret:String(res.data?.secret||''),
+            otpauthUri:String(res.data?.otpauthUri||''),
+            backupCodes:[],
+            backupSavedAck:false,
+            backupDownloaded:false,
+            fromRegen:false
+          };
+        }
+      }finally{
+        if(UI.modal==='userProfile'){
+          renderModal();
+          setTimeout(()=>$('inpTotpConfirmCode')?.focus(),30);
+        }
+      }
+      break;
+    }
+    case 'totp-setup-cancel':
+    case 'totp-flow-cancel': {
+      resetTotpUi();
+      renderModal();
+      break;
+    }
+    case 'totp-copy-secret': {
+      const secret=String(UI.totpUi?.secret||'').trim();
+      if(secret) copyTextValue(secret,'Einrichtungsschlüssel kopiert!');
+      break;
+    }
+    case 'totp-copy-backups': {
+      const codes=Array.isArray(UI.totpUi?.backupCodes)?UI.totpUi.backupCodes:[];
+      if(codes.length){
+        copyTextValue(codes.join('\n'),'Alle 8 Backup-Codes kopiert!');
+      }
+      break;
+    }
+    case 'totp-download-backups': {
+      const codes=Array.isArray(UI.totpUi?.backupCodes)?UI.totpUi.backupCodes:[];
+      if(!codes.length) break;
+      const userSafe=String(CLOUD.currentUser||'user').replace(/[^\w\-]+/g,'_');
+      const nowStr=new Date().toLocaleString('de-DE');
+      const txt=`Scherbensturm – 2FA Einmal-Backup-Codes\nAccount: ${CLOUD.currentUser||''}\nErstellt: ${nowStr}\n\nJeder Code kann genau EINMAL zur Anmeldung verwendet werden.\nBewahre diese Datei sicher auf (z. B. im Passwortmanager).\n\n${codes.map((c,i)=>`${i+1}. ${c}`).join('\n')}\n`;
+      const blob=new Blob([txt],{type:'text/plain;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=`scherbensturm-2fa-backup-${userSafe}.txt`;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      UI.totpUi={...UI.totpUi,backupDownloaded:true};
+      renderModal();
+      toast('Backup-Codes als TXT-Datei heruntergeladen.');
+      break;
+    }
+    case 'totp-backup-done': {
+      if(!UI.totpUi?.backupSavedAck){
+        toast('Bitte bestätige zuerst per Häkchen, dass du deine 8 Backup-Codes gespeichert hast.');
+        break;
+      }
+      resetTotpUi();
+      renderModal();
+      toast('2FA-Backup-Codes abgeschlossen.');
+      break;
+    }
+    case 'totp-open-regen': {
+      if(!CLOUD.has2fa) break;
+      UI.totpUi={...UI.totpUi,step:'regen',busy:false,error:''};
+      renderModal();
+      setTimeout(()=>$('inpTotpRegenPass')?.focus(),30);
+      break;
+    }
+    case 'totp-open-disable': {
+      if(!CLOUD.has2fa) break;
+      UI.totpUi={...UI.totpUi,step:'disable',busy:false,error:''};
+      renderModal();
+      setTimeout(()=>$('inpTotpDisablePass')?.focus(),30);
+      break;
+    }
+    case 'admin-open-own-2fa': {
+      if(!CLOUD.currentUser) break;
+      const fromAdmin=UI.modal==='adminPanel';
+      if(openUserProfile(CLOUD.currentUser)){
+        UI.adminReturnModal=fromAdmin?'adminPanel':'';
+        renderModal();
+        setTimeout(()=>{
+          const sec=$('user2faSection');
+          if(sec&&typeof sec.scrollIntoView==='function'){
+            sec.scrollIntoView({behavior:'smooth',block:'center'});
+          }
+        },40);
+      }
+      break;
+    }
+    case 'admin-reset-2fa-ask': {
+      if(!CLOUD.isAdmin) break;
+      const target=String(el.dataset.user||'').trim().toLowerCase();
+      if(!target) break;
+      UI.confirmReset2faUser=target;
+      renderModal();
+      break;
+    }
+    case 'admin-reset-2fa-cancel': {
+      UI.confirmReset2faUser='';
+      renderModal();
+      break;
+    }
+    case 'admin-reset-2fa-confirm': {
+      if(!CLOUD.isAdmin) break;
+      const target=String(el.dataset.user||'').trim();
+      if(!target) break;
+      el.disabled=true;
+      try{
+        const res=await authAdminReset2fa(target);
+        UI.confirmReset2faUser='';
+        if(!res.ok){
+          toast(res.data?.error||'2FA konnte nicht zurückgesetzt werden.');
+        }else{
+          toast(`2FA für „${res.data?.targetUser||target}“ wurde zurückgesetzt.`);
+        }
+      }finally{
+        renderModal();
+      }
+      break;
+    }
+    case 'admin-add-coadmin': {
+      if(!CLOUD.isSuperAdmin) break;
+      const target=($('selNewCoAdmin')?.value||'').trim();
+      if(!target){toast('Bitte zuerst einen Account auswählen.');break;}
+      UI.adminSecurityBusy=true; UI.adminSecurityError=''; renderModal();
+      try{
+        const res=await authSetCoAdmin(target,true);
+        if(!res.ok){
+          UI.adminSecurityError=res.data?.error||'Co-Admin konnte nicht hinzugefügt werden.';
+          toast(UI.adminSecurityError);
+        }else{
+          toast(`„${target}“ wurde als Co-Admin ernannt.`);
+        }
+      }finally{
+        UI.adminSecurityBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-remove-coadmin': {
+      if(!CLOUD.isSuperAdmin) break;
+      const target=(el.dataset.user||'').trim();
+      if(!target) break;
+      UI.adminSecurityBusy=true; UI.adminSecurityError=''; renderModal();
+      try{
+        const res=await authSetCoAdmin(target,false);
+        if(!res.ok){
+          UI.adminSecurityError=res.data?.error||'Co-Admin konnte nicht entfernt werden.';
+          toast(UI.adminSecurityError);
+        }else{
+          toast(`Co-Admin-Rechte von „${target}“ entfernt.`);
+        }
+      }finally{
+        UI.adminSecurityBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-gen-invite-code': {
+      if(!CLOUD.isAdmin) break;
+      UI.adminSecurityBusy=true; UI.adminSecurityError=''; renderModal();
+      try{
+        const res=await authSetInviteCode({generate:true});
+        if(!res.ok){
+          UI.adminSecurityError=res.data?.error||'Einladungscode konnte nicht erzeugt werden.';
+          toast(UI.adminSecurityError);
+        }else{
+          toast('Neuer Gruppen-Einladungscode erzeugt!');
+        }
+      }finally{
+        UI.adminSecurityBusy=false;
+        if(UI.modal==='adminPanel') renderModal();
+      }
+      break;
+    }
+    case 'admin-copy-invite-code': {
+      if(!CLOUD.isAdmin||!CLOUD.inviteCode) break;
+      copyTextValue(CLOUD.inviteCode,'Einladungscode kopiert!');
       break;
     }
     case 'admin-refresh-trash': if(!CLOUD.isAdmin) break; fetchTrashedCharacters(false); break;
@@ -5791,6 +6688,15 @@ document.addEventListener('click',async e=>{
       const u=el.dataset.user;
       if(u&&CLOUD.registry.users?.[u]!==undefined){
         const uLow=u.toLowerCase();
+        const superKey=String(CLOUD.superAdminKey||'snikkas').trim().toLowerCase();
+        if(uLow===superKey){toast('Der Inhaber-Account kann nicht gelöscht werden.');break;}
+        if(CLOUD.authServerAvailable){
+          const delRes=await authAdminDeleteUser(u);
+          if(!delRes.ok&&!delRes.offline){
+            toast(delRes.data?.error||'Account konnte nicht gelöscht werden.');
+            break;
+          }
+        }
         CLOUD.registry.users[u]=null;
         if(Array.isArray(CLOUD.registry.gmUsers)) CLOUD.registry.gmUsers=CLOUD.registry.gmUsers.filter(x=>String(x||'').toLowerCase()!==uLow);
         Object.keys(CLOUD.registry.claims||{}).forEach(cid=>{if(String(CLOUD.registry.claims[cid]||'').toLowerCase()===uLow)CLOUD.registry.claims[cid]="";});
@@ -5812,17 +6718,29 @@ document.addEventListener('click',async e=>{
         saveRegistryLocal();
         ensureProfileModalAccess();
         renderHeader(); renderMain(); renderModal();
-        toast(`🗑️ Account „${u}“ dauerhaft entfernt`);
+        toast(`Account „${u}“ dauerhaft entfernt`);
       }
       break;
     }
     case 'admin-reset-user-pw': {
       if(!CLOUD.isAdmin) break;
       const u=el.dataset.user;
-      if(u&&CLOUD.registry.users?.[u]){
-        CLOUD.registry.users[u].passHash=simpleHash('1234');
-        syncCloudRegistry(true); renderModal(); toast(`🔑 Passwort für „${u}“ auf 1234 zurückgesetzt`);
+      if(!u) break;
+      const res=await authAdminResetPassword(u);
+      if(!res.ok){
+        toast(res.data?.error||'Einmal-Passwort konnte nicht erzeugt werden.');
+        break;
       }
+      UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':'';
+      UI.adminResetPwResult={user:res.data?.targetUser||u,tempPassword:String(res.data?.tempPassword||'')};
+      UI.modal='adminTempPw';
+      renderModal(false,true);
+      toast(`Einmal-Passwort für „${res.data?.targetUser||u}“ erstellt.`);
+      break;
+    }
+    case 'copy-temp-pw': {
+      const pw=String(UI.adminResetPwResult?.tempPassword||'');
+      if(pw) copyTextValue(pw,'Einmal-Passwort kopiert!');
       break;
     }
     case 'open-user-profile': {
@@ -5839,16 +6757,7 @@ document.addEventListener('click',async e=>{
       if(!targetKey||!canViewUserProfile(targetKey)){toast('🔒 Keine Berechtigung.');break;}
       const idToCopy=String(el.dataset.uid||CLOUD.registry?.users?.[targetKey]?.userId||'').trim();
       if(!idToCopy){toast('⚠️ Keine User-ID vorhanden.');break;}
-      if(navigator.clipboard?.writeText){
-        navigator.clipboard.writeText(idToCopy).then(()=>toast('📋 User-ID kopiert!')).catch(()=>toast(`User-ID: ${idToCopy}`));
-      }else{
-        try{
-          const ta=document.createElement('textarea');
-          ta.value=idToCopy;ta.style.position='fixed';ta.style.opacity='0';
-          document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();
-          toast('📋 User-ID kopiert!');
-        }catch(e){toast(`User-ID: ${idToCopy}`);}
-      }
+      copyTextValue(idToCopy,'User-ID kopiert!');
       break;
     }
     case 'profile-rename-user': {
@@ -5876,19 +6785,30 @@ document.addEventListener('click',async e=>{
       const targetKey=findUserKeyByName(UI.profileUser)||findUserKeyById(UI.profileUser);
       const isSelf=Boolean(targetKey&&CLOUD.currentUser&&CLOUD.currentUser.trim().toLowerCase()===targetKey.toLowerCase());
       if(!targetKey||!isSelf||!canViewUserProfile(targetKey)){
-        toast('🔒 Du kannst hier nur dein eigenes Passwort ändern.');
+        toast('Du kannst hier nur dein eigenes Passwort ändern.');
         break;
       }
-      const np1=($('inpProfileNewPass')?.value||'').trim(), np2=($('inpProfileNewPass2')?.value||'').trim();
-      if(!np1||!np2){toast('⚠️ Bitte beide Passwortfelder ausfüllen.');break;}
-      if(np1!==np2){toast('⚠️ Die beiden Passwörter stimmen nicht überein!');break;}
-      if(!CLOUD.registry.users[targetKey]) CLOUD.registry.users[targetKey]={userId:'usr_'+uid(),passHash:'',createdAt:stamp(),avatar:'',nameHistory:[]};
-      CLOUD.registry.users[targetKey].passHash=simpleHash(np1);
-      ensureAllRegistryUsers();
-      saveRegistryLocal();
-      syncCloudRegistry(true);
-      renderModal();
-      toast('🔑 Passwort erfolgreich geändert!');
+      const cur=String($('inpProfileCurPass')?.value??'');
+      const np1=String($('inpProfileNewPass')?.value??'');
+      const np2=String($('inpProfileNewPass2')?.value??'');
+      if(!cur||!np1||!np2){toast('Bitte alle Passwortfelder ausfüllen.');break;}
+      if(np1.length<8){toast('Das neue Passwort muss mindestens 8 Zeichen lang sein.');break;}
+      if(np1!==np2){toast('Die beiden neuen Passwörter stimmen nicht überein.');break;}
+      el.disabled=true;
+      try{
+        const res=await authChangePassword(cur,np1);
+        if(!res.ok){
+          toast(res.data?.error||'Passwort konnte nicht geändert werden.');
+          break;
+        }
+        if($('inpProfileCurPass')) $('inpProfileCurPass').value='';
+        if($('inpProfileNewPass')) $('inpProfileNewPass').value='';
+        if($('inpProfileNewPass2')) $('inpProfileNewPass2').value='';
+        renderModal();
+        toast('Passwort erfolgreich geändert!');
+      }finally{
+        el.disabled=false;
+      }
       break;
     }
     case 'claim-char': {
@@ -5933,6 +6853,8 @@ document.addEventListener('click',async e=>{
     case 'cloud-del-yes': deleteCloudCharacter(el.dataset.id); break;
     case 'cloud-reload-view': if(CLOUD.remoteCharId) loadCloudCharacter(CLOUD.remoteCharId,true); break;
     case 'cloud-adopt-copy': {
+      if(isEnemySheet(S)&&!canManageEnemySheet(S)){ toast('🔒 Dieser NSC-Bogen darf nicht kopiert werden.'); break; }
+      cancelPendingSheetLoad();
       CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; exitLobbyNeutralDice();
       S.charId=uid(); S.owner=CLOUD.currentUser||''; S.cloudAutoSync=true;
       if(isEnemySheet(S)){
@@ -5945,8 +6867,9 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'cloud-exit-view': {
+      cancelPendingSheetLoad();
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=true; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
@@ -5954,8 +6877,20 @@ document.addEventListener('click',async e=>{
       toast('🔙 Ansichtsmodus beendet – du bist in der Lobby.');
       break;
     }
-    case 'open-info': UI.modal='info'; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
-    case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); break;
+    case 'open-info': closeMobileNav(); UI.modal='info'; renderModal(false,true); ensureWikiLoaded(false); break;
+    case 'open-privacy': closeMobileNav(); UI.modal='privacy'; renderModal(false,true); break;
+    case 'open-notifs': if(!(CLOUD.currentUser||CLOUD.isAdmin)) return; UI.modal='notifs'; if(!UI.notifsTab) UI.notifsTab='inbox'; renderModal(); refreshUserNotificationsBg(true); break;
+    case 'notifs-tab': {
+      UI.notifsTab=el.dataset.ntab==='patchnotes'?'patchnotes':'inbox';
+      if(UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
+      renderModal();
+      if(UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&!PATCHNOTES.loaded&&!PATCHNOTES.loading){
+        fetchPatchnotes(false).then(()=>{
+          if(UI.modal==='notifs'&&UI.notifsTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
+        });
+      }
+      break;
+    }
     case 'notif-refresh': refreshUserNotificationsBg(true).then(()=>{ if(UI.modal==='notifs') renderModal(); }); break;
     case 'notif-mark-all': markAllNotifsRead(); toast('✓ Alle Benachrichtigungen als gelesen markiert.'); renderModal(); break;
     case 'notif-open-item': {
@@ -5985,7 +6920,7 @@ document.addEventListener('click',async e=>{
           if(!PATCHNOTES.collapsedIds||typeof PATCHNOTES.collapsedIds!=='object') PATCHNOTES.collapsedIds={};
           PATCHNOTES.collapsedIds[nid]=false;
         }
-        UI.modal='info'; UI.infoTab='patchnotes';
+        UI.modal='notifs'; UI.notifsTab='patchnotes';
         if(CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));
         renderModal(); fetchPatchnotes(false);
       }else if(nkind==='fb_reply'){
@@ -6103,7 +7038,7 @@ document.addEventListener('click',async e=>{
       }
       break;
     }
-    case 'open-feedback': UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':''; UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true); break;
+    case 'open-feedback': if(!CLOUD.currentUser) break; UI.adminReturnModal=(UI.modal==='adminPanel')?'adminPanel':''; UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true); break;
     case 'fb-tab': {
       const nextTab=String(btn.dataset.tab||'write').trim();
       if(!CLOUD.isAdmin&&(nextTab==='admin'||nextTab==='backlog')){
@@ -6468,7 +7403,9 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'close-modal': case 'close-modal-bg': closeActiveModal(); break;
-    case 'info-tab': UI.infoTab=el.dataset.itab; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
+    case 'info-tab': UI.infoTab=el.dataset.itab; if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id))); renderModal(); if(UI.infoTab==='patchnotes'&&CLOUD.currentUser&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false).then(()=>{if(UI.modal==='info'&&UI.infoTab==='patchnotes'&&CLOUD.currentUser&&PATCHNOTES.entries.length) PATCHNOTES.entries.forEach(e=>markNotifRead('patchnote',String(e.id)));}); break;
+    case 'gloss-cat': UI.glossCat=String(el.dataset.cat||'all'); updateInfoGlossaryGridDOM(); break;
+    case 'gloss-clear': UI.glossSearch=''; UI.glossCat='all'; updateInfoGlossaryGridDOM(); { const inp=document.querySelector('[data-gloss-search="1"]'); if(inp){ inp.value=''; inp.focus(); } } break;
     case 'pn-refresh': fetchPatchnotes(true); break;
     case 'pn-new': {
       if(!CLOUD.isAdmin) return;
@@ -6659,14 +7596,14 @@ document.addEventListener('click',async e=>{
     }
     case 'toggle-dark': {
       const inLobView=Boolean(UI.inLobby||UI.inHome);
-      const isLobbyScope=inLobView||S.appearance.editScope==='lobby';
+      const isLobbyScope=inLobView||(UI.modal==='settings'&&S.appearance.editScope==='lobby');
       if(isLobbyScope){
         S.appearance.lobbyDark=!(S.appearance.lobbyDark!==undefined?S.appearance.lobbyDark:S.appearance.dark);
         if(inLobView) S.appearance.dark=S.appearance.lobbyDark;
       }else{
         S.appearance.dark=!S.appearance.dark;
       }
-      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderModal(); if(!isLobbyScope&&!inLobView) save(); break;
+      syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'dark'}); renderHeader(); renderModal(); if(!isLobbyScope&&!inLobView) save(); break;
     }
     case 'app-mode': S.appearance.mode=el.dataset.mode; S.appearance.editScope=S.activeTab; syncPalDraftFromSlot(); applyTheme(); persistCurrentThemeChange({scope:'sheet'}); renderModal(); if(!UI.inLobby&&!UI.inHome) save(); break;
     case 'edit-scope': S.appearance.editScope=el.dataset.scope; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
@@ -6723,28 +7660,163 @@ document.addEventListener('click',async e=>{
       PWLIB.openCats={};
       PWLIB.openPacks={};
       PWLIB.openAugFolders={};
+      PWLIB.filterArt='';
+      PWLIB.filterGroup='';
+      PWLIB.filterTier='';
+      PWLIB.inspectKey='';
+      PWLIB.previewId='';
       clearPwLibSelection();
-      if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='server';
+      if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='basis';
       renderModal();
       fetchPowerLibrary(false);
       break;
     }
     case 'pwlib-tab': {
-      const nextTab=String(el.dataset.tab||'server');
-      PWLIB.tab=(nextTab==='admin'&&!CLOUD.isAdmin)?'server':nextTab;
+      const nextTab=String(el.dataset.tab||'basis');
+      PWLIB.tab=(nextTab==='admin'&&!CLOUD.isAdmin)?'basis':nextTab;
       PWLIB.confirmDelPackId='';
+      PWLIB.adminEdit=null;
+      PWLIB.filterArt='';
+      PWLIB.filterGroup='';
+      PWLIB.filterTier='';
+      PWLIB.inspectKey='';
+      PWLIB.previewId='';
       renderModal();
       break;
     }
     case 'pwlib-reload': {
       await fetchPowerLibrary(true);
-      toast(PWLIB.error?`⚠️ ${PWLIB.error}`:`🔄 Bibliothek aktualisiert (${getAllLibraryPacks().length} Pakete)`);
+      toast(PWLIB.error?`⚠️ ${PWLIB.error}`:`Bibliothek aktualisiert (${getAllLibraryPacks().length} Pakete)`);
       break;
     }
     case 'pwlib-sync-basis': {
       const mode=el.dataset.mode==='updateExisting'?'updateExisting':'skipExisting';
       await fetchAndSyncBasisPowers(mode);
       if(UI.modal==='powerLibrary') renderModal();
+      break;
+    }
+    case 'pwlib-toggle-opts': {
+      PWLIB.optsOpen=!PWLIB.optsOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-set-tier': {
+      PWLIB.filterTier=String(el.dataset.tier||'');
+      PWLIB.inspectKey='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-set-art': {
+      PWLIB.filterArt=String(el.dataset.art||'');
+      PWLIB.inspectKey='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-set-group': {
+      PWLIB.filterGroup=String(el.dataset.group||'');
+      PWLIB.inspectKey='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-clear-search': {
+      PWLIB.search='';
+      PWLIB.inspectKey='';
+      renderModal();
+      const sInp=$('pwlibSearchInp');
+      if(sInp) sInp.focus();
+      break;
+    }
+    case 'pwlib-inspect': {
+      const key=String(el.dataset.key||'');
+      const isNarrow=(typeof window!=='undefined'&&typeof window.matchMedia==='function')?window.matchMedia('(max-width: 899px)').matches:isMobileLayout();
+      if(isNarrow&&PWLIB.inspectKey===key){
+        PWLIB.inspectKey='';
+      }else{
+        PWLIB.inspectKey=key;
+      }
+      PWLIB.previewId=PWLIB.inspectKey;
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-select-visible': {
+      let items=[];
+      try{
+        const raw=String(el.dataset.items||'[]');
+        const parsed=JSON.parse(raw);
+        if(Array.isArray(parsed)) items=parsed;
+      }catch(_e){ items=[]; }
+      if(!items.length) break;
+      const allSel=items.every(x=>Boolean(x.kind==='augment'?PWLIB.selAugIds?.[x.id]:PWLIB.selPwIds?.[x.id]));
+      items.forEach(x=>{
+        const map=x.kind==='augment'?(PWLIB.selAugIds||(PWLIB.selAugIds={})):(PWLIB.selPwIds||(PWLIB.selPwIds={}));
+        if(allSel) delete map[x.id];
+        else map[x.id]=true;
+      });
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-toggle-preview': {
+      const key=String(el.dataset.key||'');
+      PWLIB.previewId=(PWLIB.previewId===key)?'':key;
+      PWLIB.inspectKey=PWLIB.previewId;
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-clear-sel': {
+      clearPwLibSelection();
+      refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-quick-import': {
+      const pid=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const allPacks=getAllLibraryPacks();
+      const pk=allPacks.find(p=>p.id===pid);
+      if(!pk||!id){toast('⚠️ Eintrag nicht gefunden.');break;}
+      const importOpts={
+        targetSectionId:PWLIB.targetSecId,
+        dedupeMode:PWLIB.dedupeMode,
+        onlySectionIds:[],
+        onlyPowerIds:kind==='power'?[id]:[],
+        onlyAugmentIds:kind==='augment'?[id]:[],
+        allPacks
+      };
+      const res=importPowerPackIntoSheet(pk,importOpts);
+      toast(formatPwLibImportToast(res,pk.name),4500);
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-import-selected-all': {
+      const allPacks=getAllLibraryPacks();
+      const selSec=PWLIB.selSecIds||{}, selPw=PWLIB.selPwIds||{}, selAug=PWLIB.selAugIds||{};
+      const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
+      allPacks.forEach(pk=>{
+        const secIdSet=new Set((pk.sections||[]).map(s=>String(s.id||'')));
+        const pwIdSet=new Set((pk.powers||[]).map(p=>String(p.id||'')));
+        const augIdSet=new Set((pk.augments||[]).map(a=>String(a.id||'')));
+        const onlySectionIds=Object.keys(selSec).filter(k=>selSec[k]&&secIdSet.has(k));
+        const onlyPowerIds=Object.keys(selPw).filter(k=>selPw[k]&&pwIdSet.has(k));
+        const onlyAugmentIds=Object.keys(selAug).filter(k=>selAug[k]&&augIdSet.has(k));
+        if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length) return;
+        const r=importPowerPackIntoSheet(pk,{
+          targetSectionId:PWLIB.targetSecId,
+          dedupeMode:PWLIB.dedupeMode,
+          onlySectionIds,onlyPowerIds,onlyAugmentIds,
+          allPacks,silent:true
+        });
+        totals.addedSec+=r.addedSec;
+        totals.addedPw+=r.addedPw;
+        totals.addedAug+=r.addedAug;
+        totals.addedGenericAug+=(r.addedGenericAug||0);
+        totals.autoLinkedAugs+=r.autoLinkedAugs;
+        totals.updatedPw+=r.updatedPw;
+        totals.skipped+=r.skipped;
+        (r.duplicateNames||[]).forEach(n=>{if(!totals.duplicateNames.includes(n))totals.duplicateNames.push(n);});
+        (r.fullSlotNotices||[]).forEach(n=>totals.fullSlotNotices.push(n));
+      });
+      clearPwLibSelection();
+      toast(formatPwLibImportToast(totals,'Auswahl'),5000);
+      renderAll();
+      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
       break;
     }
     case 'pwlib-toggle-cat': {
@@ -6760,7 +7832,6 @@ document.addEventListener('click',async e=>{
       if(!pid) break;
       if(!PWLIB.openPacks) PWLIB.openPacks={};
       const nextOpen=!(el.dataset.open==='1');
-      if(nextOpen&&PWLIB.selectedPackId&&PWLIB.selectedPackId!==pid) clearPwLibSelection();
       PWLIB.openPacks[pid]=nextOpen;
       PWLIB.selectedPackId=nextOpen?pid:(PWLIB.selectedPackId===pid?'':PWLIB.selectedPackId);
       refreshPwLibListDOM();
@@ -6778,9 +7849,8 @@ document.addEventListener('click',async e=>{
       const packId=String(el.dataset.pack||''), pwId=String(el.dataset.power||'');
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===packId);
-      const pw=(pk?.powers||[]).find(p=>String(p.id||'')===pwId);
-      if(!pk||!pw) break;
-      const ids=getSuggestedAugmentsForPower(pw,pk,allPacks).map(x=>String(x.aug?.id||'')).filter(Boolean);
+      if(!pk) break;
+      const ids=(pk.augments||[]).filter(a=>a&&!a.isGeneric&&String(a.parentPowerId||'')===pwId).map(a=>String(a.id||'')).filter(Boolean);
       if(!ids.length) break;
       const allSel=ids.every(id=>Boolean(PWLIB.selAugIds?.[id]));
       ids.forEach(id=>{if(allSel) delete PWLIB.selAugIds[id]; else PWLIB.selAugIds[id]=true;});
@@ -6829,7 +7899,6 @@ document.addEventListener('click',async e=>{
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk||!secId){toast('⚠️ Sektion nicht gefunden.');break;}
-      const secObj=(pk.sections||[]).find(s=>String(s.id||'')===secId);
       const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds:[secId],allPacks});
       clearPwLibSelection();
       if(UI.modal==='powerLibrary') refreshPwLibListDOM();
@@ -6843,28 +7912,218 @@ document.addEventListener('click',async e=>{
       const secIdSet=new Set((pk.sections||[]).map(s=>String(s.id||'')));
       const pwIdSet=new Set((pk.powers||[]).map(p=>String(p.id||'')));
       const packAugIdSet=new Set((pk.augments||[]).map(a=>String(a.id||'')));
-      const extraCrossAugs=[], extraCrossSeen=new Set();
-      (pk.powers||[]).forEach(p=>{
-        getSuggestedAugmentsForPower(p,pk,allPacks).forEach(entry=>{
-          const aid=String(entry.aug?.id||'');
-          if(entry.isCrossPack&&aid&&PWLIB.selAugIds?.[aid]&&!packAugIdSet.has(aid)&&!extraCrossSeen.has(aid)){
-            extraCrossSeen.add(aid);
-            const augCopy=clone(entry.aug);
-            if(!augCopy.parentPowerName&&!augCopy.parentPower){
-              augCopy.parentPowerName=resolveLibraryAugmentParentName(entry.aug,entry.sourcePack,allPacks)||String(p.name||'');
-            }
-            extraCrossAugs.push(augCopy);
-          }
-        });
-      });
       const onlySectionIds=Object.keys(PWLIB.selSecIds||{}).filter(k=>PWLIB.selSecIds[k]&&secIdSet.has(k));
       const onlyPowerIds=Object.keys(PWLIB.selPwIds||{}).filter(k=>PWLIB.selPwIds[k]&&pwIdSet.has(k));
-      const onlyAugmentIds=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&(packAugIdSet.has(k)||extraCrossSeen.has(k)));
+      const onlyAugmentIds=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&packAugIdSet.has(k));
       if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length){toast('ℹ️ Bitte zuerst mindestens eine Sektion, Kraft oder ein Augment auswählen.');break;}
-      const importPack=extraCrossAugs.length?{...pk,augments:[...(pk.augments||[]),...extraCrossAugs]}:pk;
-      const res=importPowerPackIntoSheet(importPack,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
+      const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
       clearPwLibSelection();
       if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      break;
+    }
+    case 'pwlib-admin-pick-pack': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminPackId=String(el.dataset.id||'');
+      PWLIB.adminEdit=null;
+      PWLIB.confirmDelPackId='';
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-toggle-newpack': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminNewPackOpen=!PWLIB.adminNewPackOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-toggle-publish': {
+      if(!CLOUD.isAdmin) break;
+      PWLIB.adminPublishOpen=!PWLIB.adminPublishOpen;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-create-pack': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann Bibliotheks-Pakete erstellen.');break;}
+      const nm=String(PWLIB.adminNewPackName||'').trim();
+      if(!nm){toast('⚠️ Bitte einen Paketnamen eingeben.');break;}
+      const slug=nm.toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_|_$/g,'').slice(0,32)||uid();
+      const newPack={
+        schema:'scherbensturm_power_pack_v1',
+        id:`pack_${slug}_${uid().slice(0,5)}`,
+        name:nm,
+        category:String(PWLIB.adminNewPackCat||'Allgemein').trim()||'Allgemein',
+        description:String(PWLIB.adminNewPackDesc||'').trim(),
+        isBasisPack:false,
+        isGenericPack:false,
+        updatedAt:stamp(),
+        sections:[],
+        powers:[],
+        augments:[]
+      };
+      const ok=await publishPackToCloudLibrary(newPack);
+      if(ok){
+        PWLIB.adminPackId=newPack.id;
+        PWLIB.adminNewPackOpen=false;
+        PWLIB.adminNewPackName='';
+        PWLIB.adminNewPackDesc='';
+        renderModal();
+      }
+      break;
+    }
+    case 'pwlib-admin-new-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||PWLIB.adminPackId||'');
+      const kind=String(el.dataset.kind||'power');
+      const isGen=(kind==='generic');
+      PWLIB.adminEdit={
+        mode:'new',
+        packId,
+        kind,
+        itemId:'',
+        draft:{
+          id:(isGen?'gen_aug_':'lib_')+uid(),
+          name:'',
+          tier:isGen?'marginal':(kind==='power'?'fundamental':'marginal'),
+          req:'-',
+          art:kind==='power'?'Hauptaktion':'',
+          arts:kind==='power'?['Hauptaktion']:[],
+          actionSubs:[],
+          parentPowerId:'',
+          isGeneric:isGen,
+          genericGroup:isGen?'Bewegung':'',
+          genericCond:isGen?'':'',
+          allowDuplicate:false,
+          desc:'',
+          effects:'',
+          notes:''
+        }
+      };
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const pk=getAllLibraryPacks().find(p=>p.id===packId);
+      if(!pk) break;
+      const list=kind==='power'?(pk.powers||[]):(pk.augments||[]);
+      const found=list.find(x=>x&&String(x.id||'')===id);
+      if(!found) break;
+      PWLIB.adminEdit={
+        mode:'edit',
+        packId,
+        kind,
+        itemId:id,
+        draft:clone(found)
+      };
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-cancel': {
+      PWLIB.adminEdit=null;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-ed-art': {
+      if(!CLOUD.isAdmin||!PWLIB.adminEdit?.draft) break;
+      const val=String(el.dataset.val||'');
+      const dr=PWLIB.adminEdit.draft;
+      const cur=Array.isArray(dr.arts)&&dr.arts.length?[...dr.arts]:(dr.art?[dr.art]:[]);
+      const idx=cur.indexOf(val);
+      if(idx>=0){if(cur.length>1) cur.splice(idx,1);}else cur.push(val);
+      dr.arts=cur;
+      dr.art=cur[0]||'Hauptaktion';
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-ed-sub': {
+      if(!CLOUD.isAdmin||!PWLIB.adminEdit?.draft) break;
+      const val=String(el.dataset.val||'');
+      const dr=PWLIB.adminEdit.draft;
+      const cur=Array.isArray(dr.actionSubs)?[...dr.actionSubs]:[];
+      const idx=cur.indexOf(val);
+      if(idx>=0) cur.splice(idx,1); else cur.push(val);
+      dr.actionSubs=cur;
+      renderModal();
+      break;
+    }
+    case 'pwlib-admin-edit-save': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur der Admin kann die Bibliothek bearbeiten.');break;}
+      const ed=PWLIB.adminEdit;
+      if(!ed||!ed.draft) break;
+      const dr=clone(ed.draft);
+      dr.name=String(dr.name||'').trim();
+      if(!dr.name){toast('⚠️ Bitte einen Namen angeben.');break;}
+      const pkRaw=getAllLibraryPacks().find(p=>p.id===ed.packId);
+      if(!pkRaw){toast('⚠️ Paket nicht gefunden.');break;}
+      const nextPack=stripLibraryPackMeta(pkRaw);
+      const isPower=(ed.kind==='power');
+      const isGen=(ed.kind==='generic'||Boolean(nextPack.isGenericPack));
+      const toHtml=v=>String(v||'').trim().replace(/\n/g,'<br>');
+      dr.desc=toHtml(dr.desc);
+      dr.effects=toHtml(dr.effects);
+      dr.rules=toHtml(dr.rules!==undefined?dr.rules:dr.notes);
+      dr.notes=toHtml(dr.notes);
+      dr.templateId=dr.templateId||dr.id;
+      if(isGen){
+        dr.isGeneric=true;
+        dr.parentPowerId='';
+        dr.genericGroup=String(dr.genericGroup||'Allgemein').trim()||'Allgemein';
+        dr.genericCond=String(dr.genericCond||'').trim();
+        dr.allowDuplicate=Boolean(dr.allowDuplicate);
+        if(!Array.isArray(nextPack.sections)) nextPack.sections=[];
+        let grpSec=nextPack.sections.find(s=>s&&String(s.name||'').trim().toLowerCase()===dr.genericGroup.toLowerCase());
+        if(!grpSec){
+          grpSec={id:'sec_gen_'+uid(),name:dr.genericGroup,color:'',bgColor:'',collapsed:false,filterArt:'',parentSectionId:''};
+          nextPack.sections.push(grpSec);
+        }
+        dr.sectionId=grpSec.id;
+      }else if(!isPower){
+        dr.isGeneric=false;
+        dr.allowDuplicate=Boolean(dr.allowDuplicate);
+      }
+      const listKey=isPower?'powers':'augments';
+      if(!Array.isArray(nextPack[listKey])) nextPack[listKey]=[];
+      if(ed.mode==='edit'){
+        const idx=nextPack[listKey].findIndex(x=>x&&String(x.id||'')===ed.itemId);
+        if(idx>=0) nextPack[listKey][idx]=dr; else nextPack[listKey].push(dr);
+      }else{
+        nextPack[listKey].push(dr);
+      }
+      const ok=await publishPackToCloudLibrary(nextPack);
+      if(ok){
+        PWLIB.adminEdit=null;
+        renderModal();
+      }
+      break;
+    }
+    case 'pwlib-admin-del-item': {
+      if(!CLOUD.isAdmin) break;
+      const packId=String(el.dataset.pack||''), kind=String(el.dataset.kind||''), id=String(el.dataset.id||'');
+      const key=`item:${packId}:${id}`;
+      if(PWLIB.confirmDelPackId!==key){
+        PWLIB.confirmDelPackId=key;
+        renderModal();
+        break;
+      }
+      PWLIB.confirmDelPackId='';
+      const pkRaw=getAllLibraryPacks().find(p=>p.id===packId);
+      if(!pkRaw) break;
+      const nextPack=stripLibraryPackMeta(pkRaw);
+      if(kind==='power'){
+        nextPack.powers=(nextPack.powers||[]).filter(p=>p&&String(p.id||'')!==id);
+      }else{
+        nextPack.augments=(nextPack.augments||[]).filter(a=>a&&String(a.id||'')!==id);
+      }
+      await publishPackToCloudLibrary(nextPack);
+      renderModal();
+      break;
+    }
+    case 'pwlib-download-full-repo-json': {
+      if(!CLOUD.isAdmin){toast('🔒 Nur für Admins verfügbar.');break;}
+      const merged=getAllLibraryPacks().map(stripLibraryPackMeta);
+      const repoPayload={schema:'scherbensturm_power_library_v1',updatedAt:stamp(),packs:merged};
+      downloadPowerPackJson(repoPayload,'powers-library');
+      toast(`📥 Komplette powers-library.json (${merged.length} Pakete) heruntergeladen!`);
       break;
     }
     case 'pwlib-publish-cloud': {
@@ -6878,7 +8137,7 @@ document.addEventListener('click',async e=>{
       if(!CLOUD.isAdmin){toast('🔒 Nur für Admins verfügbar.');break;}
       const newPack=stripLibraryPackMeta(buildAdminDraftPack());
       if(!newPack.sections.length&&!newPack.powers.length&&!newPack.augments.length){toast('⚠️ Die gewählte Quelle enthält keine Sektionen, Kräfte oder Augmente.');break;}
-      const existing=(PWLIB.repoPacks||[]).map(stripLibraryPackMeta);
+      const existing=getAllLibraryPacks().map(stripLibraryPackMeta);
       const idx=existing.findIndex(p=>p&&(p.id===newPack.id||(newPack.isBasisPack&&p.isBasisPack)));
       if(idx>=0) existing[idx]=newPack; else existing.push(newPack);
       const repoPayload={schema:'scherbensturm_power_library_v1',updatedAt:stamp(),packs:existing};
@@ -6993,6 +8252,11 @@ document.addEventListener('click',async e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset?.cres==='name') e.target.dataset.prevCres=cresName();if(e.target.dataset?.exsec?.endsWith(':name')){const id=e.target.dataset.exsec.split(':')[0],ex=(S.extraSecList||[]).find(x=>x.id===id);if(ex)e.target.dataset.prevExName=getExtraSecName(ex);}if(e.target.dataset?.sk?.endsWith(':name')){const id=e.target.dataset.sk.split(':')[0],sk=S.skills.find(x=>x.id===id);if(sk)e.target.dataset.prevSkName=String(sk.name||'').trim();}if(e.target.dataset?.pwf?.endsWith(':name')){const [kind,id]=e.target.dataset.pwf.split(':'),it=findPwItem(kind,id);if(it)e.target.dataset.prevName=String(it.name||'');}});
 
 document.addEventListener('input',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if(e.target?.dataset?.recoveryCampName){
     const cid=String(e.target.dataset.recoveryCampName||'').trim();
     if(cid){
@@ -7002,20 +8266,6 @@ document.addEventListener('input',e=>{
     return;
   }
   if(handleWgGridSliderInput(e.target)) return;
-  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
-    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    return;
-  }
-  if(e.target?.dataset?.restActInp){
-    if(CLOUD.viewingRemote) return;
-    const fld=e.target.dataset.restActInp;
-    const ra=ensureRestActions(S);
-    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    if(fld==='remaining'){ ra.remaining=val; if(!ra.mode) ra.mode='custom'; }
-    else if(fld==='max'){ ra.max=val; if(!ra.mode) ra.mode='custom'; }
-    saveSoon();
-    return;
-  }
   if(e.target?.dataset?.woundDraft){
     if(!UI.woundDraft||typeof UI.woundDraft!=='object') UI.woundDraft={open:true,kind:'wound',severity:'light',dmgType:'',location:'',source:'',note:''};
     const fld=e.target.dataset.woundDraft;
@@ -7127,22 +8377,48 @@ document.addEventListener('input',e=>{
     }
     return;
   }
+  if(e.target?.dataset?.pwlibEd && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[e.target.dataset.pwlibEd]=e.target.value;
+    return;
+  }
   if(e.target?.dataset?.pwlibInp){
     const f=e.target.dataset.pwlibInp;
     PWLIB[f]=e.target.value;
     if(f==='search'){
       if(!String(PWLIB.search||'').trim()){PWLIB.openCats={};PWLIB.openPacks={};PWLIB.openAugFolders={};}
-      refreshPwLibListDOM();
+      if(PWLIB.tab==='admin'){
+        const pos=e.target.selectionStart;
+        renderModal();
+        const nextInp=document.querySelector('[data-pwlib-inp="search"]');
+        if(nextInp){nextInp.focus();if(pos!=null)nextInp.setSelectionRange(pos,pos);}
+      }else{
+        refreshPwLibListDOM();
+      }
     }
     return;
   }
-  if(e.target?.id==='inpNewCharName'){CLOUD.newCharName=e.target.value;return;}
-  if(e.target?.id==='inpNewCharAncestry'){CLOUD.newCharAncestry=e.target.value;return;}
-  if(e.target?.id==='inpNewCharConcept'){CLOUD.newCharConcept=e.target.value;return;}
+  if(e.target?.dataset?.newCharItemName){
+    const itemId=e.target.dataset.newCharItemName;
+    const hit=(CLOUD.newCharImportItems||[]).find(it=>it&&it.id===itemId);
+    if(hit) hit.name=e.target.value;
+    return;
+  }
+  if(e.target?.id==='inpNewCharName'||e.target?.id==='inpHomeCharName'){
+    CLOUD.newCharName=e.target.value;
+    if(CLOUD.newCharMode==='import'){
+      if(Array.isArray(CLOUD.newCharImportItems)&&CLOUD.newCharImportItems.length===1) CLOUD.newCharImportItems[0].name=e.target.value;
+      updateNewCharDupHintDOM();
+    }
+    return;
+  }
+  if(e.target?.id==='inpNewCharAncestry'||e.target?.id==='inpHomeCharAnc'){CLOUD.newCharAncestry=e.target.value;return;}
+  if(e.target?.id==='inpNewCharConcept'||e.target?.id==='inpHomeCharCon'){CLOUD.newCharConcept=e.target.value;return;}
   if(e.target?.id==='inpNewTplName'){CLOUD.newTemplateName=e.target.value;return;}
   if(e.target?.id==='inpNewTplAncestry'){CLOUD.newTemplateAncestry=e.target.value;return;}
   if(e.target?.id==='inpNewTplConcept'){CLOUD.newTemplateConcept=e.target.value;return;}
   if(e.target?.id==='inpNewTplCategory'){CLOUD.newTemplateCategory=e.target.value;return;}
+  if(e.target?.dataset?.lobbyCharSearch){CLOUD.lobbyCharSearch=e.target.value;refreshLobbyCharsGridDOM();return;}
+  if(e.target?.id==='selNewTplStance'){CLOUD.newTemplateStance=e.target.value;return;}
   if(e.target?.dataset?.gmEnemySearch){CLOUD.gmEnemySearch=e.target.value;refreshGmEnemiesGridDOM();return;}
   if(e.target?.dataset?.templateSearch){CLOUD.templateSearch=e.target.value;refreshTemplatesGridDOM();return;}
   if(e.target&&e.target.dataset?.regenOvr){
@@ -7399,9 +8675,15 @@ document.addEventListener('input',e=>{
     const f=el.dataset.sec;
     withPoolSync(()=>{
       const M=calcActiveMods();
-      if(f==='apMax') S.secondary.apMax=toInt(el.value,0)-M.apMax;
-      else if(f==='mapMax') S.secondary.mapMax=toInt(el.value,0)-M.mapMax;
-      else S.secondary[f]=toInt(el.value,0);
+      if(f==='apMax'){
+        const rf=resolveSecFormula('ap',M);
+        if(rf) S.secondary.apMod=toInt(el.value,0)-rf.value-M.apMax;
+        else S.secondary.apMax=toInt(el.value,0)-M.apMax;
+      }else if(f==='mapMax'){
+        const rf=resolveSecFormula('map',M);
+        if(rf) S.secondary.mapMod=toInt(el.value,0)-rf.value-M.mapMax;
+        else S.secondary.mapMax=toInt(el.value,0)-M.mapMax;
+      }else S.secondary[f]=toInt(el.value,0);
     });
     ['lpCurrent','mlpCurrent','apCurrent','mapCurrent'].forEach(cf=>{const ci=$(`inp_${cf}`);if(ci&&document.activeElement!==ci)ci.value=S.secondary[cf];});
     syncLiveCalculations();return;
@@ -7410,9 +8692,9 @@ document.addEventListener('input',e=>{
     const k=el.dataset.secMax;
     withPoolSync(()=>{
       const M=calcActiveMods();
-      if(k==='lp'){const form=Math.floor((getAttrTot('KO',M)+getAttrTot('ST',M))/5);S.secondary.lpMod=toInt(el.value,0)-form-M.lpMax;}
-      else if(k==='mlp'){const form=Math.floor((getAttrTot('AU',M)+getAttrTot('WK',M))/5);S.secondary.mlpMod=toInt(el.value,0)-form-M.mlpMax;}
-      else if(k==='ini'){const form=getAttrTot('WA',M)-getAttrTot('IN',M);S.secondary.iniMod=toInt(el.value,0)-form-M.ini;}
+      if(k==='lp'){const rf=resolveSecFormula('lp',M);S.secondary.lpMod=toInt(el.value,0)-rf.value-M.lpMax;}
+      else if(k==='mlp'){const rf=resolveSecFormula('mlp',M);S.secondary.mlpMod=toInt(el.value,0)-rf.value-M.mlpMax;}
+      else if(k==='ini'){const rf=resolveSecFormula('ini',M);S.secondary.iniMod=toInt(el.value,0)-rf.value-M.ini;}
     });
     if($('inp_lpCurrent')&&document.activeElement!==$('inp_lpCurrent'))$('inp_lpCurrent').value=S.secondary.lpCurrent;
     if($('inp_mlpCurrent')&&document.activeElement!==$('inp_mlpCurrent'))$('inp_mlpCurrent').value=S.secondary.mlpCurrent;
@@ -7428,9 +8710,17 @@ document.addEventListener('input',e=>{
         syncCresRenameInTokens(prev,cur);
         el.dataset.prevCres=cur;
       }
-    }
-    else if(f==='max'){withPoolSync(()=>{const M=calcActiveMods();S.customRes.max=toInt(el.value,0)-M.cresMax;});if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;}
-    else S.customRes[f]=toInt(el.value,0);
+    }else if(f==='max'){
+      withPoolSync(()=>{
+        const M=calcActiveMods(), rf=resolveSecFormula('cres',M);
+        if(rf) S.customRes.mod=toInt(el.value,0)-rf.value-M.cresMax;
+        else S.customRes.max=toInt(el.value,0)-M.cresMax;
+      });
+      if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
+    }else if(f==='mod'){
+      withPoolSync(()=>{S.customRes.mod=toInt(el.value,0);});
+      if($('inp_cresCurrent')&&document.activeElement!==$('inp_cresCurrent'))$('inp_cresCurrent').value=S.customRes.current;
+    }else S.customRes[f]=toInt(el.value,0);
     syncLiveCalculations();return;
   }
   if(el.dataset.exsec){
@@ -7444,10 +8734,55 @@ document.addEventListener('input',e=>{
           syncCresRenameInTokens(prev,cur);
           el.dataset.prevExName=cur;
         }
-      }
-      else if(f==='max'){withPoolSync(()=>{const M=calcActiveMods();ex.max=toInt(el.value,0)-(M.extraSec?.[ex.id]||0);});if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;}
-      else ex.current=toInt(el.value,0);
+      }else if(f==='max'){
+        withPoolSync(()=>{
+          const M=calcActiveMods(), rf=resolveSecFormula('ex_'+ex.id,M);
+          if(rf) ex.mod=toInt(el.value,0)-rf.value-(M.extraSec?.[ex.id]||0);
+          else ex.max=toInt(el.value,0)-(M.extraSec?.[ex.id]||0);
+        });
+        if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
+      }else if(f==='mod'){
+        withPoolSync(()=>{ex.mod=toInt(el.value,0);});
+        if($(`inp_ex_${ex.id}_cur`)&&document.activeElement!==$(`inp_ex_${ex.id}_cur`))$(`inp_ex_${ex.id}_cur`).value=ex.current;
+      }else ex.current=toInt(el.value,0);
       syncLiveCalculations();
+    }
+    return;
+  }
+  if(el.id==='inpSecFormulaExpr'||el.id==='selSecFormulaRound'){
+    const tgt=String(el.dataset.secFormulaTarget||UI.colTarget||'').trim();
+    const expr=String($('inpSecFormulaExpr')?.value||'').trim();
+    const round=$('selSecFormulaRound')?.value||'floor';
+    const box=$('secFormulaLivePrev');
+    if(box){
+      if(!expr){
+        box.innerHTML='<span class="t-mut">Keine Formel aktiv (beim Speichern wird die Standardberechnung wiederhergestellt)</span>';
+      }else{
+        const res=previewSecFormula(tgt,expr,round,calcActiveMods(),S);
+        box.innerHTML=res.ok
+          ?`<span class="st-txt-ok font-extrabold">Vorschau: ${tgt==='ini'?fmtSign(res.value):res.value}</span>${res.breakdown?` <span class="t-mut">(${esc(res.breakdown)})</span>`:''}`
+          :`<span class="st-txt-danger font-extrabold">⚠️ ${esc(res.error)}</span>`;
+      }
+    }
+    return;
+  }
+  if(el.dataset.fxRes&&UI.fxPrompt){
+    const p=UI.fxPrompt;
+    if(!p.res||typeof p.res!=='object') p.res={};
+    p.res[el.dataset.fxRes]=el.value;
+    const it=findPwItem(p.kind,p.id);
+    if(it){
+      const od=calcPowerOverdraftPlan(it,p.res,null,S);
+      const box=$('fxOverdraftBox');
+      if(box) box.innerHTML=renderOverdraftBannerHtml(od);
+      const okBtn=$('fxPromptOkBtn');
+      if(okBtn){
+        const meta=getFxPromptConfirmMeta(od,Boolean(p.actionBlocked&&!p.actionSkip&&!p.actionAccel),p.autoRollAfter);
+        okBtn.textContent=meta.label;
+        okBtn.disabled=Boolean(meta.disabled);
+        okBtn.className=`${meta.cls} py-1.5 px-3 text-xs font-black inline-flex items-center gap-1`;
+        okBtn.setAttribute('style',meta.style||'');
+      }
     }
     return;
   }
@@ -7826,7 +9161,7 @@ document.addEventListener('input',e=>{
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
         if(f==='useAmt'){if(Array.isArray(it.useCosts)&&it.useCosts[0])it.useCosts[0].amt=Math.max(0,it.useAmt);syncPwUseCostsLegacy(it);}
-        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldSitLabel'||f==='bldArmorAmt'||f==='bldDmgAmt'||f==='bldRegenVal') updatePwBuilderChipDOM(kind,id);
+        if(f==='bldAmt'||f==='bldDynFactor'||f==='bldFormExpr'||f==='bldSitLabel'||f==='bldArmorAmt'||f==='bldDmgAmt'||f==='bldRegenVal') updatePwBuilderChipDOM(kind,id);
         if(f==='desc'||f==='rules') updatePwDynPreviewDOM(kind,id);
         if(f==='useAmt') save();
         else saveSoon();
@@ -7920,9 +9255,9 @@ document.addEventListener('input',e=>{
         const mp=$('eqMentalArmorPill');
         if(mp){
           const mRs=getMentalArmorSummary();
-          mp.textContent=`🧠 mRP ${mRs.total} (Geist)`;
+          mp.innerHTML=`${icon('brain','w-3 h-3')}<span>mRP ${mRs.total}</span>`;
           mp.dataset.tip=mRs.tip;
-          mp.className=mRs.total?'ml-1.5 px-2 py-0.5 rounded-md border border-indigo-400/50 bg-indigo-500/15 text-indigo-300 text-[11px] font-black cursor-help tabular':'hidden';
+          mp.className=mRs.total?'ml-1.5 st-eq-badge is-mlp cursor-help':'hidden';
         }
       }
       if(f==='blockMod'){
@@ -8013,10 +9348,21 @@ document.addEventListener('input',e=>{
     return;
   }
   if(el.dataset.bioimgCap){const im=S.bioImages.find(x=>x.id===el.dataset.bioimgCap);if(im){im.caption=el.value;saveSoon();}return;}
+  if(el.dataset.invSearch){UI.invSearch=el.value||'';refreshInventoryExplorerDOM();return;}
   if(el.dataset.inv){
     const [id,f]=el.dataset.inv.split(':'),it=S.inventory.find(x=>x.id===id);
     if(it){
       it[f]=el.value;
+      if(f==='name'){
+        const dispName=String(el.value||'').trim()||'Gegenstand';
+        document.querySelectorAll(`[data-inv-name-lbl="${id}"]`).forEach(sp=>{sp.textContent=dispName;});
+        document.querySelectorAll(`input[data-inv="${id}:name"]`).forEach(inp=>{if(inp!==el)inp.value=el.value;});
+      }else if(f==='qty'){
+        const qTxt=String(el.value??'').trim()||'0';
+        document.querySelectorAll(`[data-inv-qty-val="${id}"]`).forEach(sp=>{sp.textContent=qTxt;});
+        document.querySelectorAll(`[data-inv-collapsed-qty="${id}"]`).forEach(sp=>{sp.textContent=`× ${qTxt}`;});
+        document.querySelectorAll(`input[data-inv="${id}:qty"]`).forEach(inp=>{if(inp!==el)inp.value=el.value;});
+      }
       if(it.linkedEq?.kind&&it.linkedEq.id){
         const {kind,id:srcId}=it.linkedEq;
         const src=findEqItem(kind,srcId);
@@ -8071,7 +9417,7 @@ document.addEventListener('input',e=>{
     else if(k==='sides') D.customSides=Math.max(1,toInt(el.value,20));
     D.customMod=0;
     const cForm=`${D.customCnt}W${D.customSides}`;
-    const btn=$('btnRollCustomDice'); if(btn) btn.textContent=isSecretRollActive()?`🕵️ 🎲 ${cForm} geheim würfeln`:`🎲 ${cForm} würfeln`;
+    const btn=$('btnRollCustomDice'); if(btn){const lbl=btn.querySelector('[data-custom-roll-lbl]'); const txt=isSecretRollActive()?`${cForm} geheim würfeln`:`${cForm} würfeln`; if(lbl) lbl.textContent=txt; else btn.textContent=isSecretRollActive()?`🕵️ ${cForm} geheim würfeln`:`🎲 ${cForm} würfeln`;}
     const pill=$('lblCustomFormulaPill'); if(pill) pill.textContent=cForm;
     document.querySelectorAll('#diceMount [data-action="dice-custom-preset"]').forEach(b=>{
       const act=D.customSides===toInt(b.dataset.sides,0);
@@ -8096,6 +9442,20 @@ document.addEventListener('input',e=>{
       if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
       refreshMultiOppThresholdBadges();
     }
+    return;
+  }
+  if(el.dataset.diceDualManual){
+    const role=el.dataset.diceDualManual==='off'?'off':'main';
+    const val=toInt(el.value,40);
+    setDualHandOppField(role,{oppKind:'manual',oppManualDiff:val},true);
+    document.querySelectorAll(`#diceMount [data-action="dice-dual-opp-manual-diff"][data-role="${role}"]`).forEach(b=>{
+      const act=val===toInt(b.dataset.val,0);
+      b.classList.toggle('btn-pri',act);
+      b.classList.toggle('font-bold',act);
+    });
+    const dT=calcThreshold();
+    if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
+    if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
     return;
   }
   if(el.dataset.dice){
@@ -8234,25 +9594,22 @@ $('fileTokenMarker')?.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('change',e=>{
-  if(e.target?.dataset?.restAssistLimit&&UI.restAssist){
-    UI.restAssist.limit=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    renderModal();
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
     return;
   }
-  if(e.target?.dataset?.restActInp){
-    if(CLOUD.viewingRemote) return;
-    const fld=e.target.dataset.restActInp;
-    const ra=ensureRestActions(S);
-    const val=Math.max(0,Math.min(50,toInt(e.target.value,0)));
-    if(fld==='remaining'){
-      ra.remaining=val;
-      if(ra.remaining>ra.max) ra.max=ra.remaining;
-      if(!ra.mode) ra.mode='custom';
-    }else if(fld==='max'){
-      ra.max=val;
-      if(!ra.mode) ra.mode='custom';
-    }
-    save(); renderMain(); renderHeader();
+  if(e.target?.id==='chkLobbyRemember'){
+    UI.authRememberMe=Boolean(e.target.checked);
+    return;
+  }
+  if(e.target?.id==='chkLobbyTrustDevice'){
+    UI.mfaTrustDevice=Boolean(e.target.checked);
+    return;
+  }
+  if(e.target?.id==='chkTotpBackupAck'){
+    UI.totpUi={...UI.totpUi,backupSavedAck:Boolean(e.target.checked)};
+    renderModal();
     return;
   }
   if(e.target?.dataset?.woundNote){
@@ -8352,10 +9709,23 @@ document.addEventListener('change',e=>{
   }
   if(e.target&&e.target.dataset?.prepDraft){
     const dk=e.target.dataset.prepDraft;
-    if(dk==='attr') UI.prepDraftAttr=String(e.target.value||'PR');
-    else if(dk==='skill') UI.prepDraftSkillId=String(e.target.value||'');
-    else if(dk==='action') UI.prepDraftAction=String(e.target.value||'');
-    else if(dk==='n') UI.prepDraftN=Math.max(0,Math.min(10,toInt(e.target.value,2)));
+    if(dk==='attr'){UI.prepDraftAttr=String(e.target.value||'PR');}
+    else if(dk==='skill'){UI.prepDraftSkillId=String(e.target.value||'');}
+    else if(dk==='action'){UI.prepDraftAction=String(e.target.value||'');}
+    else if(dk==='actionPower'){
+      const pid=String(e.target.value||'').trim();
+      UI.prepDraftActionPowerId=pid;
+      if(pid){
+        const pw=(S.powers||[]).find(x=>x&&x.id===pid);
+        const isBasis=pw&&((Array.isArray(pw.tags)&&pw.tags.some(t=>String(t).toLowerCase()==='basisaktion'))||String(pw.templateId||'').startsWith('umwf')||String(pw.templateId||'').startsWith('basis_'));
+        UI.prepDraftN=isBasis?1:2;
+        renderMain();
+      }
+    }
+    else if(dk==='n'){
+      const defN=UI.prepDraftKind==='attr'?1:2;
+      UI.prepDraftN=Math.max(0,Math.min(10,toInt(e.target.value,defN)));
+    }
     return;
   }
   if(e.target&&e.target.dataset?.prepN){
@@ -8370,6 +9740,8 @@ document.addEventListener('change',e=>{
     return;
   }
   const el=e.target, t=el;
+  if(el.dataset.gmEnemyStanceFilter){CLOUD.gmEnemyStanceFilter=String(el.value||'');refreshGmEnemiesGridDOM();return;}
+  if(el.id==='selNewTplStance'){CLOUD.newTemplateStance=String(el.value||'');return;}
   if(el.dataset.lobbyBookSel){
     const val=String(el.value||'').trim();
     if(!val||val==='camp'){
@@ -8636,7 +10008,19 @@ document.addEventListener('change',e=>{
         renderMain(); save();
         return;
       }
-      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'||f==='bldDmgSub'||f==='bldRegenPool'){
+      if(f==='bldSkApplyTo'){
+        const nextMode=el.value==='scale'?'scale':'test';
+        it.bldSkApplyTo=nextMode;
+        if(nextMode==='scale'){
+          if(!it.bldSkId||(!String(it.bldSkId).startsWith('attr:')&&it.bldSkId!=='all_attrs')) it.bldSkId='all_attrs';
+        }else{
+          const named=(S.skills||[]).filter(s=>s&&String(s.name||'').trim()).sort((a,b)=>String(a.name).trim().localeCompare(String(b.name).trim(),'de'));
+          if(!it.bldSkId||it.bldSkId==='all_attrs'||(!String(it.bldSkId).startsWith('attr:')&&!named.some(s=>s.id===it.bldSkId))) it.bldSkId=named[0]?.id||'attr:ST';
+        }
+        renderMain(); save();
+        return;
+      }
+      if(f==='bldSkKind'||f==='bldSkId'||f==='bldSitKind'||f==='bldSitScope'||f==='bldStat'||f==='bldDynVar'||f==='bldDynRound'||f==='bldDynTarget'||f==='bldFormTarget'||f==='bldFormRound'||f==='bldDmgSub'||f==='bldRegenPool'){
         if(f==='bldDynTarget'&&['desc','effects','rules'].includes(el.value)){
           lastPwFieldById[id]=el.value;
           if(RTF_STATE.lastActiveRtfEl&&RTF_STATE.lastActiveRtfEl.dataset?.pwf?.startsWith(`${kind}:${id}:`)&&!RTF_STATE.lastActiveRtfEl.dataset.pwf.endsWith(`:${el.value}`)){
@@ -8653,6 +10037,11 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.id==='selSecFormulaRound'){
+    const inp=$('inpSecFormulaExpr');
+    if(inp) inp.dispatchEvent(new Event('input',{bubbles:true}));
+    return;
+  }
   if(el.dataset.addPwTag){
     const [kind,id]=el.dataset.addPwTag.split(':'), it=findPwItem(kind,id), val=String(el.value||'').trim();
     if(it&&val){
@@ -8660,7 +10049,16 @@ document.addEventListener('change',e=>{
         toast(`„${val}“ gehört zu Hauptaktionsart / Aktionsunterarten und kann nicht als Tag hinzugefügt werden.`);
       }else{
         if(!Array.isArray(it.tags)) it.tags=[];
-        if(!it.tags.some(t=>t.toLowerCase()===val.toLowerCase())) it.tags.push(val);
+        const isNew=!it.tags.some(t=>t.toLowerCase()===val.toLowerCase());
+        if(isNew) it.tags.push(val);
+        if(isNew&&val.toLowerCase()==='eigenschaft'&&!it.hideSpendBtn){
+          const hasCombatArt=getPwMainArts(it).some(a=>['Vollaktion','Hauptaktion','Schnellaktion','Übergreifende Aktion'].includes(a));
+          const hasCosts=Boolean(formatPwUseCosts(it));
+          if(!hasCombatArt&&!hasCosts&&!it.actionRoll?.enabled){
+            it.hideSpendBtn=true;
+            toast('🚫 Tag „Eigenschaft“ gesetzt – Einsetzen-Button ausgeblendet (jederzeit individuell umschaltbar).');
+          }
+        }
         save(); renderMain();
       }
     }
@@ -8668,6 +10066,18 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.agLink){const ag=S.augments.find(a=>a.id===el.dataset.agLink);if(ag){if(el.value&&getLinkedAugs(el.value).length>=3){toast('Maximal 3 Augmente pro Kraft!');renderMain();return;}if(el.value)linkAugToPower(ag,el.value);else unlinkAugFromPower(ag);renderMain();save();}return;}
   if(el.dataset.linkSlot){const pid=el.dataset.linkSlot,ag=S.augments.find(a=>a.id===el.value);if(ag&&getLinkedAugs(pid).length<3){linkAugToPower(ag,pid);renderMain();save();toast('Augment in Slot verknüpft');}return;}
+  if(el.dataset.augQuickLink){
+    const aid=el.dataset.augQuickLink, pid=String(el.value||'').trim();
+    const ag=S.augments.find(a=>a&&a.id===aid), pw=S.powers.find(p=>p&&p.id===pid);
+    if(ag&&pw){
+      if(getLinkedAugs(pid).length>=3){toast(`⚠️ „${pw.name||'Kraft'}“ hat bereits 3/3 Augmente.`);renderMain();return;}
+      linkAugToPower(ag,pid);
+      renderMain();
+      save();
+      toast(`🧩 „${ag.name||'Augment'}“ an „${pw.name||'Kraft'}“ zugeordnet!`);
+    }
+    return;
+  }
   if(el.dataset.campAddUserSel){
     if(!canManageCampaign(CLOUD.activeCampaignId)) return;
     const val=el.value.trim();
@@ -9163,6 +10573,13 @@ document.addEventListener('change',e=>{
     }
     return;
   }
+  if(el.dataset.diceDualOpp){
+    const f=el.dataset.diceDualOpp;
+    const role=el.dataset.role==='off'?'off':'main';
+    if(f==='weaponId'){setDualHandOppField(role,{oppWeaponId:el.value},true);applyDiceAutoAdvDis(false);renderDice();return;}
+    if(f==='skillId'){setDualHandOppField(role,{oppSkillId:el.value},true);applyDiceAutoAdvDis(false);renderDice();return;}
+    return;
+  }
   if(el.dataset.diceOpp){
     const f=el.dataset.diceOpp;
     if(f==='charId'){selectDiceOpponent(el.value,{force:false,silent:true});return;}
@@ -9320,6 +10737,14 @@ document.addEventListener('change',e=>{
     if(UI.modal==='powerLibrary') renderModal();
     return;
   }
+  if(el.dataset.pwlibEd && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[el.dataset.pwlibEd]=el.value;
+    return;
+  }
+  if(el.dataset.pwlibEdChk && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
+    PWLIB.adminEdit.draft[el.dataset.pwlibEdChk]=Boolean(el.checked);
+    return;
+  }
   if(el.dataset.pwlibChk==='adminIsBasis'){
     PWLIB.adminIsBasis=Boolean(el.checked);
     return;
@@ -9352,7 +10777,114 @@ document.addEventListener('change',e=>{
     el.value='';
     return;
   }
+  if(el.id==='fileNewCharImport'&&el.files&&el.files.length){
+    const append=el.dataset.append==='1';
+    el.dataset.append='0';
+    loadNewCharImportFiles(Array.from(el.files),{append});
+    el.value='';
+    return;
+  }
   if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; syncBodyScrollLock(); exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
+});
+
+function updateNewCharDupHintDOM(){
+  const box=$('newCharDupHint'), txt=$('newCharDupHintText');
+  if(!box||!txt) return;
+  const effName=String(CLOUD.newCharName||CLOUD.newCharImportPreview?.name||'').trim();
+  const dup=findDuplicateCharacterName(effName);
+  if(dup){
+    txt.textContent=`Ein Charakter namens „${dup.name}“ existiert bereits – beim Import wird automatisch eine eigene ID angelegt, sodass keine Konflikte entstehen.`;
+    box.classList.remove('hidden');
+  }else{
+    txt.textContent='';
+    box.classList.add('hidden');
+  }
+}
+
+async function readFileAsText(file){
+  if(typeof file?.text==='function') return file.text();
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=ev=>resolve(String(ev.target?.result||''));
+    r.onerror=()=>reject(new Error('Datei konnte nicht gelesen werden.'));
+    r.readAsText(file);
+  });
+}
+
+async function loadNewCharImportFiles(fileList,{append=false}={}){
+  const files=Array.from(fileList||[]).filter(Boolean);
+  if(!files.length) return;
+  const existing=append?getNewCharImportItems().map(it=>({...it})):[];
+  const added=[];
+  const errors=[];
+  for(const file of files){
+    const fname=String(file.name||'charakter.json');
+    if(file.size>15*1024*1024){
+      errors.push(`${fname}: Datei zu groß (max. 15 MB).`);
+      continue;
+    }
+    try{
+      const txt=await readFileAsText(file);
+      const parsed=JSON.parse(txt);
+      const check=validateImportedCharacterJson(parsed);
+      if(!check.ok){
+        errors.push(files.length===1?check.error:`${fname}: ${check.error}`);
+        continue;
+      }
+      const defName=check.preview.name||fname.replace(/\.json$/i,'').trim();
+      added.push({
+        id:`imp_${uid()}`,
+        fileName:fname,
+        data:parsed,
+        preview:check.preview,
+        name:defName
+      });
+    }catch(err){
+      errors.push(files.length===1?'Ungültige JSON-Datei (konnte nicht gelesen werden).':`${fname}: Ungültige JSON-Datei.`);
+    }
+  }
+  CLOUD.newCharMode='import';
+  if(added.length){
+    CLOUD.newCharImportItems=[...existing,...added];
+    syncNewCharImportLegacyFields();
+    if(CLOUD.newCharImportItems.length===1){
+      CLOUD.newCharName=CLOUD.newCharImportItems[0].name||'';
+    }
+  }else if(!append){
+    CLOUD.newCharImportItems=[];
+    syncNewCharImportLegacyFields();
+  }
+  CLOUD.newCharImportError=errors.length?errors.slice(0,3).join(' · ')+(errors.length>3?` (+${errors.length-3} weitere)`:''):'';
+  renderMain();
+  if(added.length===1&&!errors.length&&!append){
+    toast(`📄 „${added[0].name||added[0].fileName}“ bereit zum Importieren.`);
+  }else if(added.length>0&&!errors.length){
+    toast(`📄 ${added.length} ${added.length===1?'Charakter-Datei':'Charakter-Dateien'} bereit zum Importieren.`);
+  }else if(added.length>0&&errors.length){
+    toast(`⚠️ ${added.length} bereit, ${errors.length} ungültig.`);
+  }else if(errors.length){
+    toast(`⚠️ ${errors[0]}`);
+  }
+}
+
+document.addEventListener('dragover',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  e.preventDefault();
+  dz.style.borderColor='var(--st-ok)';
+});
+document.addEventListener('dragleave',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  if(!dz.contains(e.relatedTarget)) dz.style.borderColor='';
+});
+document.addEventListener('drop',e=>{
+  const dz=e.target?.closest?.('[data-new-char-dropzone]');
+  if(!dz) return;
+  e.preventDefault();
+  dz.style.borderColor='';
+  const files=Array.from(e.dataTransfer?.files||[]);
+  if(files.length) loadNewCharImportFiles(files,{append:getNewCharImportItems().length>0});
 });
 
 function showLobbyAuthError(msg){
@@ -9375,86 +10907,367 @@ function clearLobbyAuthError(){
   if(txt) txt.textContent='';
   if(box) box.classList.add('hidden');
 }
-function performUserRegister(){
-  const u=($('inpLobbyUser')?.value||'').trim(), p=($('inpLobbyPass')?.value||'').trim(), p2=($('inpLobbyPass2')?.value||'').trim();
+function copyTextValue(value,okMsg='Kopiert!'){
+  const txt=String(value||'');
+  if(!txt) return;
+  if(navigator.clipboard?.writeText){
+    navigator.clipboard.writeText(txt).then(()=>toast(okMsg)).catch(()=>toast(txt));
+  }else{
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
+      document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();
+      toast(okMsg);
+    }catch(e){toast(txt);}
+  }
+}
+function clearClientCloudSession({ clearStorage = true, expired = false } = {}){
+  cancelPendingSheetLoad();
+  stopLiveDiceChannel();
+  stopSheetPresence();
+  stopSheetRoom();
+  resetRegistrySyncCooldown();
+  resetCloudRuntimeState();
+  CLOUD.currentUser=''; CLOUD.isAdmin=false; CLOUD.isSuperAdmin=false; CLOUD.has2fa=false; CLOUD.deviceTrusted=false; CLOUD.backupCodesRemaining=0; CLOUD.totpEnabledAtMs=0; CLOUD.usersWith2fa=[]; CLOUD.mustChangePassword=false;
+  CLOUD.coAdmins=[]; CLOUD.hasInviteCode=false; CLOUD.inviteCode='';
+  CLOUD.userMgmtOpen=false; CLOUD.filterMine=false; CLOUD.newTemplateOpen=false; CLOUD.newTemplateAsEnemyCampId='';
+  D.open=false; D.secretMode=false; LD.open=false; INI.open=false; CN.open=false; FBW.open=false; DOCK.open=false;
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
+  UI.campDrawerOpen=false; UI.layoutEditMode=false;
+  UI.lastSecretRollId=''; UI.adminReturnModal=''; UI.forcePwError=''; UI.adminResetPwResult=null;
+  UI.adminBackupInfo=''; UI.adminBackupError='';
+  UI.adminRecoveryBusy=false; UI.adminRecoveryScanned=false; UI.adminRecoveryOrphans=[]; UI.adminRecoveryNames={}; UI.adminRecoveryMismatchedChars=0; UI.adminRecoveryMismatchedEnemies=0; UI.adminRecoveryEmptyGm=false; UI.adminRecoveryInfo=''; UI.adminRecoveryError='';
+  UI.adminSnapshotsBusy=false; UI.adminSnapshotsLoaded=false; UI.adminSnapshots=[]; UI.adminConfirmRestoreSnapId=''; UI.adminSnapshotsInfo=''; UI.adminSnapshotsError='';
+  UI.mfaPendingUser=''; UI.mfaUseBackup=false; UI.confirmReset2faUser='';
+  resetTotpUi();
+  if(typeof document!=='undefined') document.body.classList.remove('map-mode');
+  syncBodyScrollLock();
+  if(clearStorage){
+    try{
+      localStorage.removeItem('scherbensturm_cloud_user');
+      localStorage.removeItem('scherbensturm_cloud_admin');
+      localStorage.removeItem('scherbensturm_lobby_registry');
+      localStorage.removeItem('scherbensturm_live_dice_feed');
+      localStorage.removeItem('scherbensturm_admin_secret_rolls');
+      localStorage.removeItem(FEEDBACK_CACHE_KEY);
+    }catch(e){warnCatch('Logout Speicher',e);}
+  }
+  try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
+  applySessionTheme({allowSheetFallback:false});
+  applyTheme();
+  renderAll(false);
+  if(expired) toast('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+}
+let authActionInFlight=false;
+async function performUserRegister(){
+  if(authActionInFlight) return;
+  const u=($('inpLobbyUser')?.value||'').trim();
+  const p=String($('inpLobbyPass')?.value??'');
+  const p2=String($('inpLobbyPass2')?.value??'');
+  const invite=($('inpLobbyInvite')?.value||'').trim();
   if(!u||!p){
     showLobbyAuthError('Bitte Spielername und Passwort eingeben.');
-    toast('⚠️ Bitte Spielername und Passwort eingeben.');
+    toast('Bitte Spielername und Passwort eingeben.');
     if(u&&!p) $('inpLobbyPass')?.focus();
     else if(!u) $('inpLobbyUser')?.focus();
+    return;
+  }
+  if(p.length<8){
+    showLobbyAuthError('Das Passwort muss mindestens 8 Zeichen lang sein.');
+    toast('Das Passwort muss mindestens 8 Zeichen lang sein.');
+    $('inpLobbyPass')?.focus();
     return;
   }
   if(p!==p2){
     showLobbyAuthError('Die beiden Passwörter stimmen nicht überein.');
-    toast('⚠️ Die beiden Passwörter stimmen nicht überein!');
+    toast('Die beiden Passwörter stimmen nicht überein.');
     $('inpLobbyPass2')?.focus();
     return;
   }
-  const exKey=findUserKeyByName(u);
-  if(exKey){
-    showLobbyAuthError(`Account „${exKey}“ existiert bereits – bitte auf „Anmelden“ klicken.`);
-    toast(`⚠️ Account „${exKey}“ existiert bereits – bitte auf „Anmelden“ klicken.`);
-    return;
+  authActionInFlight=true;
+  try{
+    const res=await authRegister(u,p,invite);
+    if(!res.ok){
+      const msg=res.data?.error||'Registrierung fehlgeschlagen.';
+      showLobbyAuthError(msg);
+      toast(msg);
+      return;
+    }
+    clearLobbyAuthError();
+    UI.authMode='login';
+    cancelThemePrefsSync();
+    await startAuthenticatedSession({ usePendingIntent: true });
+    toast(`Account „${CLOUD.currentUser||u}“ registriert & angemeldet!`);
+  }finally{
+    authActionInFlight=false;
   }
-  clearLobbyAuthError();
-  cancelThemePrefsSync();
-  CLOUD.registry.users[u]={userId:'usr_'+uid(),passHash:simpleHash(p),createdAt:stamp(),avatar:'',nameHistory:[]};
-  ensureAllRegistryUsers();
-  CLOUD.currentUser=u;
-  safeStorageSet('scherbensturm_cloud_user',u);
-  applySessionTheme({allowSheetFallback:false});
-  applyTheme();
-  renderHeader(); renderMain(); renderModal(true);
-  refreshUserNotificationsBg(false);
-  syncCloudRegistry(true);
-  toast(`✨ Account „${u}“ registriert & angemeldet!`);
 }
-function performUserLogin(){
-  const u=($('inpLobbyUser')?.value||'').trim(), p=($('inpLobbyPass')?.value||'').trim();
+async function performUserLogin(){
+  if(authActionInFlight) return;
+  const u=($('inpLobbyUser')?.value||'').trim();
+  const p=String($('inpLobbyPass')?.value??'');
   if(!u||!p){
     showLobbyAuthError('Bitte Spielername und Passwort eingeben.');
-    toast('⚠️ Bitte Spielername und Passwort eingeben.');
+    toast('Bitte Spielername und Passwort eingeben.');
     if(u&&!p) $('inpLobbyPass')?.focus();
     else if(!u) $('inpLobbyUser')?.focus();
     return;
   }
-  ensureAllRegistryUsers();
-  const exKey=findUserKeyByName(u);
-  if(!exKey){
-    showLobbyAuthError(`Benutzername „${u}“ nicht gefunden. Prüfe die Schreibweise oder registriere einen neuen Account.`);
-    toast(`⚠️ Account „${u}“ noch nicht gefunden – klicke auf „Registrieren“, um ihn neu anzulegen.`);
-    $('inpLobbyUser')?.focus();
+  authActionInFlight=true;
+  try{
+    const remEl=$('chkLobbyRemember');
+    const rememberMe=remEl?Boolean(remEl.checked):UI.authRememberMe!==false;
+    UI.authRememberMe=rememberMe;
+    const res=await authLogin(u,p,{rememberMe});
+    if(!res.ok){
+      const msg=res.data?.error||'Anmeldung fehlgeschlagen: Benutzername oder Passwort ist falsch.';
+      showLobbyAuthError(msg);
+      toast(msg);
+      $('inpLobbyPass')?.focus();
+      $('inpLobbyPass')?.select?.();
+      return;
+    }
+    if(res.data?.needs2fa){
+      UI.mfaPendingUser=String(res.data.user||u).trim();
+      UI.mfaUseBackup=false;
+      UI.mfaTrustDevice=true;
+      clearLobbyAuthError();
+      renderMain();
+      setTimeout(()=>$('inpLobbyMfaCode')?.focus(),20);
+      return;
+    }
+    clearLobbyAuthError();
+    cancelThemePrefsSync();
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    if(CLOUD.mustChangePassword){
+      UI.forcePwError='';
+      UI.modal='forcePasswordChange';
+      renderHeader(); renderMain(); renderModal(false,true);
+      toast('Bitte lege jetzt ein neues Passwort fest.');
+      return;
+    }
+    await startAuthenticatedSession({ usePendingIntent: true });
+    toast(`Willkommen zurück, ${CLOUD.currentUser||u}!`);
+  }finally{
+    authActionInFlight=false;
+  }
+}
+async function performMfaVerify(){
+  if(authActionInFlight) return;
+  const code=String($('inpLobbyMfaCode')?.value||'').trim();
+  if(!code){
+    showLobbyAuthError(UI.mfaUseBackup?'Bitte gib einen Einmal-Backup-Code ein.':'Bitte gib den 6-stelligen Code aus deiner Authenticator-App ein.');
+    $('inpLobbyMfaCode')?.focus();
     return;
   }
-  if(CLOUD.registry.users[exKey].passHash!==simpleHash(p)&&!(CLOUD.registry.adminHash&&simpleHash(p)===CLOUD.registry.adminHash)){
-    showLobbyAuthError('Login fehlgeschlagen: Benutzername oder Passwort ist falsch.');
-    toast('🔒 Passwort stimmt nicht.');
-    $('inpLobbyPass')?.focus();
-    $('inpLobbyPass')?.select?.();
-    return;
+  authActionInFlight=true;
+  try{
+    const trustEl=$('chkLobbyTrustDevice');
+    const trustDevice=trustEl?Boolean(trustEl.checked):UI.mfaTrustDevice!==false;
+    UI.mfaTrustDevice=trustDevice;
+    const res=await authVerify2fa(code,{trustDevice});
+    if(!res.ok){
+      const msg=res.data?.error||'Ungültiger 2FA- oder Backup-Code.';
+      if(res.data?.mfaExpired){
+        UI.mfaPendingUser='';
+        UI.mfaUseBackup=false;
+        renderMain();
+        showLobbyAuthError(msg);
+        setTimeout(()=>$('inpLobbyUser')?.focus(),20);
+      }else{
+        showLobbyAuthError(msg);
+        $('inpLobbyMfaCode')?.focus();
+        $('inpLobbyMfaCode')?.select?.();
+      }
+      toast(msg);
+      return;
+    }
+    const usedBackup=Boolean(res.data?.usedBackupCode);
+    const rem=Math.max(0,toInt(CLOUD.backupCodesRemaining,0));
+    UI.mfaPendingUser='';
+    UI.mfaUseBackup=false;
+    clearLobbyAuthError();
+    cancelThemePrefsSync();
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    if(CLOUD.mustChangePassword){
+      UI.forcePwError='';
+      UI.modal='forcePasswordChange';
+      renderHeader(); renderMain(); renderModal(false,true);
+      toast('Bitte lege jetzt ein neues Passwort fest.');
+      return;
+    }
+    await startAuthenticatedSession({ usePendingIntent: true });
+    toast(usedBackup
+      ?`Angemeldet mit Backup-Code (${rem} von 8 übrig).`
+      :`Willkommen zurück, ${CLOUD.currentUser}!`);
+  }finally{
+    authActionInFlight=false;
   }
-  clearLobbyAuthError();
-  cancelThemePrefsSync();
-  CLOUD.currentUser=exKey;
-  safeStorageSet('scherbensturm_cloud_user',exKey);
-  applySessionTheme({allowSheetFallback:false});
-  applyTheme();
-  renderHeader(); renderMain(); renderModal(true);
-  refreshUserNotificationsBg(false);
-  syncCloudRegistry(false);
-  toast(`🔑 Willkommen zurück, ${exKey}!`);
 }
 
-document.addEventListener('submit',e=>{
+document.addEventListener('submit',async e=>{
   e.preventDefault(); const id=e.target.id;
   if(id==='formLobbyAuth'){
-    const p2El=$('inpLobbyPass2');
-    if(document.activeElement===p2El&&(p2El?.value||'').trim()) performUserRegister();
-    else performUserLogin();
+    if(UI.mfaPendingUser) await performMfaVerify();
+    else if(UI.authMode==='register') await performUserRegister();
+    else await performUserLogin();
     return;
   }
-  if(id==='formAdminUnlock'){performAdminUnlock();return;}
-  if(id==='formAdminChangePin'){performAdminChangePin();return;}
+  if(id==='formTotpSetupConfirm'){
+    if(!CLOUD.currentUser||UI.totpUi?.busy) return;
+    const code=String($('inpTotpConfirmCode')?.value||'').trim();
+    if(!code){UI.totpUi={...UI.totpUi,error:'Bitte den 6-stelligen Code aus deiner Authenticator-App eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authTotpSetupConfirm(code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'Der Code konnte nicht bestätigt werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        UI.totpUi={
+          step:'backupCodes',
+          busy:false,
+          error:'',
+          secret:'',
+          otpauthUri:'',
+          backupCodes:Array.isArray(res.data?.backupCodes)?res.data.backupCodes:[],
+          backupSavedAck:false,
+          backupDownloaded:false,
+          fromRegen:false
+        };
+        toast('2FA aktiviert! Bitte sichere jetzt deine 8 Backup-Codes.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
+    return;
+  }
+  if(id==='formTotpRegen'){
+    if(!CLOUD.currentUser||!CLOUD.has2fa||UI.totpUi?.busy) return;
+    const pw=String($('inpTotpRegenPass')?.value??'');
+    const code=String($('inpTotpRegenCode')?.value||'').trim();
+    if(!pw||!code){UI.totpUi={...UI.totpUi,error:'Bitte Passwort und den 6-stelligen App-Code eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authRegenerateBackupCodes(pw,code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'Neue Backup-Codes konnten nicht erzeugt werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        UI.totpUi={
+          step:'backupCodes',
+          busy:false,
+          error:'',
+          secret:'',
+          otpauthUri:'',
+          backupCodes:Array.isArray(res.data?.backupCodes)?res.data.backupCodes:[],
+          backupSavedAck:false,
+          backupDownloaded:false,
+          fromRegen:true
+        };
+        toast('8 neue Backup-Codes erzeugt. Die alten Codes sind ungültig.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
+    return;
+  }
+  if(id==='formTotpDisable'){
+    if(!CLOUD.currentUser||!CLOUD.has2fa||UI.totpUi?.busy) return;
+    const pw=String($('inpTotpDisablePass')?.value??'');
+    const code=String($('inpTotpDisableCode')?.value||'').trim();
+    if(!pw||!code){UI.totpUi={...UI.totpUi,error:'Bitte Passwort und einen App- oder Backup-Code eingeben.'};renderModal();return;}
+    UI.totpUi={...UI.totpUi,busy:true,error:''};
+    renderModal();
+    try{
+      const res=await authTotpDisable(pw,code);
+      if(!res.ok){
+        UI.totpUi={...UI.totpUi,busy:false,error:res.data?.error||'2FA konnte nicht deaktiviert werden.'};
+        toast(UI.totpUi.error);
+      }else{
+        resetTotpUi();
+        toast('Zwei-Faktor-Authentifizierung wurde deaktiviert.');
+      }
+    }finally{
+      if(UI.modal==='userProfile') renderModal();
+    }
+    return;
+  }
+  if(id==='formAdminInviteCode'){
+    if(!CLOUD.isAdmin) return;
+    const code=($('inpAdminInviteCode')?.value||'').trim();
+    if(code.length<6){toast('Einladungscode muss mindestens 6 Zeichen lang sein.');$('inpAdminInviteCode')?.focus();return;}
+    UI.adminSecurityBusy=true; UI.adminSecurityError=''; renderModal();
+    try{
+      const res=await authSetInviteCode({inviteCode:code});
+      if(!res.ok){
+        UI.adminSecurityError=res.data?.error||'Einladungscode konnte nicht gespeichert werden.';
+        toast(UI.adminSecurityError);
+      }else{
+        if($('inpAdminInviteCode')) $('inpAdminInviteCode').value='';
+        toast('Gruppen-Einladungscode gespeichert!');
+      }
+    }finally{
+      UI.adminSecurityBusy=false;
+      if(UI.modal==='adminPanel') renderModal();
+    }
+    return;
+  }
+  if(id==='formForceChangePw'){
+    const np1=String($('inpForceNewPass')?.value??'');
+    const np2=String($('inpForceNewPass2')?.value??'');
+    if(np1.length<8){UI.forcePwError='Das neue Passwort muss mindestens 8 Zeichen lang sein.';renderModal();return;}
+    if(np1!==np2){UI.forcePwError='Die beiden Passwörter stimmen nicht überein.';renderModal();return;}
+    const res=await authChangePassword('',np1);
+    if(!res.ok){
+      UI.forcePwError=res.data?.error||'Passwort konnte nicht gespeichert werden.';
+      renderModal();
+      return;
+    }
+    CLOUD.mustChangePassword=false;
+    UI.forcePwError='';
+    UI.modal=null;
+    await startAuthenticatedSession({ usePendingIntent: true });
+    toast('Neues Passwort gespeichert!');
+    return;
+  }
+  if(id==='formEmergencyRecovery'){
+    const code=($('inpRecoveryCode')?.value||'').trim();
+    const np1=String($('inpRecoveryNewPass')?.value??'');
+    const np2=String($('inpRecoveryNewPass2')?.value??'');
+    const reset2fa=Boolean($('chkRecoveryReset2fa')?.checked);
+    if(!code){UI.recoveryError='Bitte den Wiederherstellungscode eingeben.';renderModal();return;}
+    if(np1.length<8){UI.recoveryError='Das neue Passwort muss mindestens 8 Zeichen lang sein.';renderModal();return;}
+    if(np1!==np2){UI.recoveryError='Die beiden Passwörter stimmen nicht überein.';renderModal();return;}
+    const res=await authEmergencyRecovery(code,np1,reset2fa);
+    if(!res.ok){
+      UI.recoveryError=res.data?.error||'Wiederherstellung fehlgeschlagen.';
+      UI.recoveryWarning='';
+      renderModal();
+      return;
+    }
+    UI.recoveryError='';
+    UI.recoveryWarning=res.data?.warning||'WICHTIG: Entferne jetzt sofort ADMIN_RECOVERY_CODE in Netlify und löse ein kurzes Redeploy aus!';
+    if($('inpRecoveryCode')) $('inpRecoveryCode').value='';
+    if($('inpRecoveryNewPass')) $('inpRecoveryNewPass').value='';
+    if($('inpRecoveryNewPass2')) $('inpRecoveryNewPass2').value='';
+    resetRegistrySyncCooldown();
+    initLiveDiceChannel();
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true);
+    refreshUserNotificationsBg(false);
+    fetchCustomIcons(false);
+    fetchTokenMarkers(false);
+    renderHeader(); renderMain(); renderModal();
+    if(D.open) renderDice();
+    updateLobbyLiveDiceDOM();
+    toast('Inhaber-Zugang wiederhergestellt! Bitte ADMIN_RECOVERY_CODE entfernen.');
+    return;
+  }
   if(id==='formEditEnemyCategory'){
     const cid=String(UI.editEnemyCatId||'').trim();
     const val=String($('inpEditEnemyCat')?.value||'').trim();
@@ -9527,7 +11340,7 @@ document.addEventListener('submit',e=>{
   }
 });
 
-const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragToken);
+const isAnyDragging=()=>Boolean(isWgDragging()||dragPwId||dragAugId||dragSecId||dragSkSecId||dragSkId||dragChrPw||dragChrSec||dragEqSec||dragEqItem||dragInvSecId||dragInvItemId||dragCampId||dragCnPageId||dragCnFolderId||dragEnemyId||dragStatusKey||dragToken);
 function stopDragAutoScroll(){
   dragMouseY=null;
   if(dragScrollRaf){cancelAnimationFrame(dragScrollRaf);dragScrollRaf=null;}
@@ -9559,6 +11372,8 @@ document.addEventListener('mousedown',e=>{
   if(e.target.closest?.('[data-action="ins-token"]')){
     saveEffRangeIfActive();
     e.preventDefault();
+  }else if(e.target.closest?.('[data-action="rtf-cmd"]')){
+    e.preventDefault();
   }
 });
 window.addEventListener('wheel',e=>{
@@ -9588,6 +11403,25 @@ document.addEventListener('wheel',ev=>{
       if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
       refreshMultiOppThresholdBadges();
     }
+    return;
+  }
+  const dualManInp=ev.target.closest?.('input[data-dice-dual-manual]');
+  if(dualManInp&&document.activeElement===dualManInp&&ev.deltaY){
+    const role=dualManInp.dataset.diceDualManual==='off'?'off':'main';
+    ev.preventDefault();
+    const step=ev.deltaY<0?1:-1;
+    const cur=getDualHandOppConfig(role)||{oppManualDiff:40};
+    const nextVal=toInt(cur.oppManualDiff,40)+step;
+    setDualHandOppField(role,{oppKind:'manual',oppManualDiff:nextVal},true);
+    dualManInp.value=nextVal;
+    diceMount.querySelectorAll(`[data-action="dice-dual-opp-manual-diff"][data-role="${role}"]`).forEach(b=>{
+      const act=nextVal===toInt(b.dataset.val,0);
+      b.classList.toggle('btn-pri',act);
+      b.classList.toggle('font-bold',act);
+    });
+    const dT=calcThreshold();
+    if($('diceAdvDisBox')) $('diceAdvDisBox').innerHTML=buildAdvDisInnerHtml(dT);
+    if($('diceThBox')) $('diceThBox').innerHTML=buildThresholdInnerHtml(dT);
     return;
   }
   const inp=ev.target.closest?.('input[data-dice]');
@@ -9650,7 +11484,23 @@ document.addEventListener('wheel',ev=>{
 },{passive:false});
 
 document.addEventListener('dragstart',e=>{
-  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragToken='';
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)){
+    e.preventDefault();
+    return;
+  }
+  dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragStatusKey=null; dragToken='';
+  const stTile=e.target.closest?.('[data-drag-status]');
+  if(stTile&&!CLOUD.viewingRemote){
+    dragStatusKey=String(stTile.dataset.dragStatus||'').trim();
+    if(dragStatusKey){
+      e.stopPropagation();
+      e.dataTransfer.effectAllowed='move';
+      e.dataTransfer.setData('text/plain',dragStatusKey);
+      stTile.classList.add('st-tile-dragging');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   if(handleWgDragStart(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   const tmEl=e.target.closest?.('[data-drag-tmarker]');
   if(tmEl&&UI.modal==='tokenMarkers'&&canManageIconsOrMarkers()){
@@ -9675,7 +11525,7 @@ document.addEventListener('dragstart',e=>{
   if(cnPgEl){dragCnPageId=cnPgEl.dataset.dragCnpage;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragCnPageId);return;}
   const cnFldEl=e.target.closest('[data-drag-cnfolder]');
   if(cnFldEl){dragCnFolderId=cnFldEl.dataset.dragCnfolder;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragCnFolderId);return;}
-  const pw=e.target.closest('[data-drag-pw]'), ag=e.target.closest('[data-drag-aug]'), sec=e.target.closest('[data-drag-sec]'), sksec=e.target.closest('[data-drag-sksec]'), sk=e.target.closest('[data-drag-sk]'), cpw=e.target.closest('[data-drag-chr-pw]'), chs=e.target.closest('[data-drag-chrsec]'), invs=e.target.closest('[data-drag-invsec]'), invi=e.target.closest('[data-drag-invitem]'), eqs=e.target.closest('[data-drag-eqsec]'), eqi=e.target.closest('[data-drag-eqitem]'), cmp=CLOUD.isAdmin?e.target.closest('[data-drag-camp]'):null, tk=e.target.closest('[data-drag-tok]');
+  const pw=e.target.closest('[data-drag-pw]'), ag=e.target.closest('[data-drag-aug]'), sec=e.target.closest('[data-drag-sec]'), sksec=e.target.closest('[data-drag-sksec]'), sk=e.target.closest('[data-drag-sk]'), cpw=e.target.closest('[data-drag-chr-pw]'), chs=e.target.closest('[data-drag-chrsec]'), invs=e.target.closest('[data-drag-invsec]'), invi=e.target.closest('[data-drag-invitem]'), eqs=e.target.closest('[data-drag-eqsec]'), eqi=e.target.closest('[data-drag-eqitem]'), cmp=CLOUD.currentUser?e.target.closest('[data-drag-camp]'):null, tk=e.target.closest('[data-drag-tok]');
   if(pw){dragPwId=pw.dataset.dragPw;e.dataTransfer.setData('text/plain',dragPwId);}
   else if(ag){dragAugId=ag.dataset.dragAug;e.dataTransfer.setData('text/plain',dragAugId);}
   else if(sec){dragSecId=sec.dataset.dragSec;e.dataTransfer.setData('text/plain',dragSecId);}
@@ -9687,7 +11537,7 @@ document.addEventListener('dragstart',e=>{
   else if(invs){dragInvSecId=invs.dataset.dragInvsec;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragInvSecId);e.stopPropagation();}
   else if(eqs){dragEqSec=eqs.dataset.dragEqsec;e.dataTransfer.setData('text/plain',dragEqSec);}
   else if(eqi){dragEqItem=eqi.dataset.dragEqitem;e.dataTransfer.setData('text/plain',dragEqItem);}
-  else if(cmp&&CLOUD.isAdmin){dragCampId=cmp.dataset.dragCamp;e.dataTransfer.setData('text/plain',dragCampId);}
+  else if(cmp&&CLOUD.currentUser){dragCampId=cmp.dataset.dragCamp;e.dataTransfer.setData('text/plain',dragCampId);}
   else if(tk){const it=(tk.dataset.pwKind&&tk.dataset.pwId)?findPwItem(tk.dataset.pwKind,tk.dataset.pwId):null;const tok=it?getPwBuilderToken(it):(tk.dataset.dragTok||'');if(!tok){e.preventDefault();return;}dragToken=tok;tk.dataset.dragTok=tok;e.dataTransfer.setData('text/plain',dragToken);}
   if(isAnyDragging()){dragMouseY=e.clientY;startDragAutoScroll();}
 });
@@ -9791,10 +11641,22 @@ document.addEventListener('dragend',()=>{
   document.querySelectorAll('[data-admin-icon-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400'));
   document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
   document.querySelectorAll('[data-drag-enemy].opacity-60').forEach(el=>el.classList.remove('opacity-60'));
-  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope='';
+  document.querySelectorAll('.st-tile-dragging,.st-tile-drop-over').forEach(el=>el.classList.remove('st-tile-dragging','st-tile-drop-over'));
+  dragCnPageId=null; dragCnFolderId=null; dragTokenMarkerId=null; dragEnemyId=null; dragEnemyScope=''; dragStatusKey=null;
   dragPwId=null; dragAugId=null; dragSecId=null; dragSkSecId=null; dragSkId=null; dragChrPw=null; dragChrSec=null; dragEqSec=null; dragEqItem=null; dragInvSecId=null; dragInvItemId=null; dragCampId=null; dragToken='';
 });
 document.addEventListener('dragover',e=>{
+  if(dragStatusKey){
+    const tgt=e.target?.closest?.('[data-status-tile]');
+    if(tgt){
+      e.preventDefault();
+      if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+      document.querySelectorAll('.st-tile-drop-over').forEach(el=>{if(el!==tgt) el.classList.remove('st-tile-drop-over');});
+      if(tgt.dataset.statusTile!==dragStatusKey) tgt.classList.add('st-tile-drop-over');
+      dragMouseY=e.clientY; startDragAutoScroll();
+      return;
+    }
+  }
   if(handleWgDragOver(e)){dragMouseY=e.clientY;startDragAutoScroll();return;}
   if(dragEnemyId){
     const dropFld=e.target?.closest?.('[data-enemy-folder-drop]');
@@ -10012,7 +11874,7 @@ document.addEventListener('dragover',e=>{
   const chrSecBox=dragChrSec?e.target.closest('[data-chrsec]'):null;
   const eqSecBox=dragEqSec?e.target.closest('[data-eqsec]'):null;
   const eqItemBox=dragEqItem?e.target.closest('[data-eqitem]'):null;
-  const campTabBox=(dragCampId&&CLOUD.isAdmin)?e.target.closest('[data-camp-tab]'):null;
+  const campTabBox=(dragCampId&&CLOUD.currentUser)?e.target.closest('[data-camp-tab]'):null;
   const ta=dragToken?(/^\{\{[\s\S]*\}\}$/.test(dragToken)?e.target.closest('[data-pwf$=":desc"],[data-pwf$=":effects"],[data-pwf$=":rules"]'):e.target.closest('[id^="eff_"]')):null;
   if(grp||secBox||skSecBox||agCard||skRow||cpwRow||chrSecBox||eqSecBox||eqItemBox||campTabBox||ta){
     e.preventDefault();
@@ -10102,6 +11964,39 @@ document.addEventListener('dragleave',e=>{
   ['[data-sk-row]','[data-chr-pw]','[data-drop-cnpage]'].forEach(sel=>{const x=e.target.closest?.(sel);if(x)x.classList.remove('sk-drop-over');});
 });
 document.addEventListener('drop',e=>{
+  if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+  if(dragStatusKey){
+    const srcKey=dragStatusKey;
+    dragStatusKey=null;
+    document.querySelectorAll('.st-tile-dragging,.st-tile-drop-over').forEach(el=>el.classList.remove('st-tile-dragging','st-tile-drop-over'));
+    stopDragAutoScroll();
+    const tgt=e.target?.closest?.('[data-status-tile]');
+    const tgtKey=String(tgt?.dataset?.statusTile||'').trim();
+    if(tgt&&tgtKey&&tgtKey!==srcKey&&!CLOUD.viewingRemote){
+      e.preventDefault();
+      e.stopPropagation();
+      const grid=tgt.closest('.wg-compact-st-grid');
+      const curKeys=grid?[...grid.querySelectorAll('[data-status-tile]')].map(n=>String(n.dataset.statusTile||'').trim()).filter(Boolean):[];
+      const fromIdx=curKeys.indexOf(srcKey);
+      const toIdx=curKeys.indexOf(tgtKey);
+      if(fromIdx>=0&&toIdx>=0){
+        const next=[...curKeys];
+        const [moved]=next.splice(fromIdx,1);
+        const insIdx=next.indexOf(tgtKey);
+        const rect=tgt.getBoundingClientRect();
+        const after=(e.clientX-rect.left)>(rect.width/2);
+        next.splice(after?insIdx+1:insIdx,0,moved);
+        S.statusOrder=next;
+        save();
+        renderMain();
+      }
+    }
+    return;
+  }
   if(handleWgDrop(e)){stopDragAutoScroll();return;}
   if(dragEnemyId){
     document.querySelectorAll('[data-enemy-folder-drop].ring-2').forEach(el=>el.classList.remove('ring-2','ring-amber-400','bg-amber-500/25'));
@@ -10584,19 +12479,19 @@ document.addEventListener('drop',e=>{
     }
     dragEqItem=null;
   }else if(dragCampId){
-    const campTabBox=CLOUD.isAdmin?e.target.closest('[data-camp-tab]'):null;
+    const campTabBox=CLOUD.currentUser?e.target.closest('[data-camp-tab]'):null;
     if(campTabBox&&campTabBox.dataset.campTab&&campTabBox.dataset.campTab!==dragCampId){
       e.preventDefault();
-      const camps=getCampaigns();
-      const i1=camps.findIndex(c=>c.id===dragCampId), i2=camps.findIndex(c=>c.id===campTabBox.dataset.campTab);
+      const camps=getAccessibleCampaigns(CLOUD.currentUser);
+      const ids=camps.map(c=>c.id);
+      const i1=ids.indexOf(dragCampId), i2=ids.indexOf(campTabBox.dataset.campTab);
       if(i1>-1&&i2>-1){
-        const [moved]=camps.splice(i1,1);
-        camps.splice(i2,0,moved);
-        CLOUD.registry.campaigns=normalizeCampaigns(camps);
-        saveRegistryLocal();
+        const [movedId]=ids.splice(i1,1);
+        ids.splice(i2,0,movedId);
+        setUserCampaignOrder(ids,CLOUD.currentUser);
+        renderSidebar();
         renderMain();
-            syncCloudRegistry(true);
-        toast(`🗺️ Kampagne „${moved.name||'Kampagne'}“ verschoben!`);
+        toast('🗺️ Deine Kampagnen-Reihenfolge wurde gespeichert!');
       }
     }
     dragCampId=null;
@@ -10765,6 +12660,12 @@ document.addEventListener('paste',e=>{
 });
 
 document.addEventListener('keydown',e=>{
+  if(isSheetReadOnlyNow()&&e.key!=='Escape'&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
+    if(e.target?.isContentEditable||e.target?.tagName==='INPUT'||e.target?.tagName==='TEXTAREA'||e.target?.tagName==='SELECT'){
+      e.preventDefault();
+      return;
+    }
+  }
   if(e.target?.dataset?.dashGrpTitle){
     const gid=String(e.target.dataset.dashGrpTitle||'').trim();
     if(e.key==='Enter'){
@@ -10981,11 +12882,6 @@ document.addEventListener('keydown',e=>{
       }
     }
   }
-  if(e.target?.id==='inpAdminMasterPin'&&e.key!=='Enter'&&UI.adminPinError){
-    UI.adminPinError='';
-    const errBox=document.querySelector('#formAdminUnlock [role="alert"]');
-    if(errBox) errBox.remove();
-  }
   if(e.key==='Enter'&&e.target.id==='inpCampaignName'){
     e.preventDefault();
     const btn=document.querySelector('[data-action="camp-new-save"],[data-action="camp-rename-save"]');
@@ -11033,7 +12929,21 @@ document.addEventListener('keydown',e=>{
     updateCalcDOM();
     return;
   }
-  if(e.key==='Escape'){if(CTX_MENU.open){closeCtxMenu();}else if(UI.openPwMenu){closePwDropdown();}else if(UI.modal){closeActiveModal();}else if(D.open&&!D.docked){D.open=false;renderHeader();renderDice();}else if(INI.open&&!INI.docked&&!INI.floating){INI.open=false;renderHeader();renderInitiativeWindow();}else if(CN.open&&!CN.docked){CN.open=false;renderHeader();renderCampNotes();}}
+  if(e.key==='Escape'){
+    if(CTX_MENU.open){closeCtxMenu();}
+    else if(UI.openPwMenu){closePwDropdown();}
+    else if(UI.modal){closeActiveModal();}
+    else if(UI.mobileNavOpen){closeMobileNav();}
+    else if(UI.campDrawerOpen){UI.campDrawerOpen=false;CLOUD.campAction='';syncBodyScrollLock();renderMain();}
+    else if(UI.layoutEditMode){setLayoutEditMode(false);}
+    else if(UI.invInspectId){UI.invInspectId='';renderMain();}
+    else if(window.innerWidth<1280&&DOCK.open&&!UI.mapOpen){closeStudioDock();}
+    else{
+      const mk=['dice','livedice','ini','cnotes','fbadmin'].find(k=>{const s=getWinState(k);return Boolean(s?.open&&s?.maximized);});
+      if(mk){toggleWinMaximize(mk);}
+      else if(FBW.open){FBW.open=false;renderFbAdminWin();}
+    }
+  }
 });
 document.addEventListener('focusout',e=>{
   const inp=e.target;
@@ -11101,27 +13011,29 @@ function reapplyAllWinFrames(){
   if(INI.open&&$('iniMount')) applyWinFrame('ini',$('iniMount'),$('iniBackdrop'),WIN_DEFAULTS.ini.dockClass);
   if(FBW.open&&$('fbAdminMount')) applyWinFrame('fbadmin',$('fbAdminMount'),$('fbAdminBackdrop'),WIN_DEFAULTS.fbadmin.dockClass);
 }
-let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastMdLayout=window.innerWidth>=768, lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
+let lastMobileLayout=isMobileLayout(), lastTab1Phone=isTab1PhoneDefault(), lastMdLayout=window.innerWidth>=768, lastLgLayout=window.innerWidth>=1024, lastXlLayout=window.innerWidth>=1280, resizeTimer=null;
 function handleViewportChange(){
   if(CTX_MENU.open) closeCtxMenu();
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(()=>{
-    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowMd=window.innerWidth>=768, nowXl=window.innerWidth>=1280;
+    const nowMob=isMobileLayout(), nowTab1Phone=isTab1PhoneDefault(), nowMd=window.innerWidth>=768, nowLg=window.innerWidth>=1024, nowXl=window.innerWidth>=1280;
     const mobChanged=(nowMob!==lastMobileLayout);
-    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowMd!==lastMdLayout)||(nowXl!==lastXlLayout);
+    const bpChanged=mobChanged||(nowTab1Phone!==lastTab1Phone)||(nowMd!==lastMdLayout)||(nowLg!==lastLgLayout)||(nowXl!==lastXlLayout);
     if(bpChanged){
-      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastMdLayout=nowMd; lastXlLayout=nowXl;
+      lastMobileLayout=nowMob; lastTab1Phone=nowTab1Phone; lastMdLayout=nowMd; lastLgLayout=nowLg; lastXlLayout=nowXl;
       renderHeader();
       if(D.open) renderDice();
       if(CN.open) renderCampNotes();
       if(LD.open) renderLiveDice();
       if(INI.open) renderInitiativeWindow();
       if(FBW.open) renderFbAdminWin();
+      renderStudioDock();
       if(UI.modal==='adminPanel') renderModal();
       if(UI.inLobby) updateInitiativeUI();
       if(!UI.inLobby&&(S.activeTab==='attributes'||(mobChanged&&S.activeTab==='skills'))) renderMain();
     }else{
       reapplyAllWinFrames();
+      renderStudioDock();
     }
     if(UI.openPwMenu) repositionOpenPwMenus();
     syncBodyScrollLock();
@@ -11237,6 +13149,7 @@ document.addEventListener('focusout',e=>{
 });
 
 registerHooks({
+  applySheetReadOnlyLock,
   hideTooltip,
   renderMain,
   updateLobbyLiveDiceDOM,
@@ -11251,6 +13164,7 @@ registerHooks({
   renderDice,
   renderModal,
   syncDiceFromSheet,
+  getActiveDiceCampaignId,
   calcThreshold,
   exitLobbyNeutralDice,
   renderAll,
@@ -11264,6 +13178,12 @@ registerHooks({
         D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
         renderAll();
         executeAllPowerTests();
+        return;
+      }
+      if(info.autoRollAfter==='dual'){
+        D.pwCostAlreadySpent=true; D.autoSpendPwCost=false;
+        renderAll();
+        executeDualWieldBothRolls();
         return;
       }
       if(info.autoRollAfter==='single'){
@@ -11306,14 +13226,22 @@ registerHooks({
   onSheetRoomEvent,
   onSheetEdited,
   sheetRoomIsActive,
-  isWgDragging
+  isWgDragging,
+  renderStudioDock,
+  syncDockOnToolOpen,
+  syncDockOnToolClose,
+  getActiveInitiativeCampaignId,
+  getCampaignInitiative,
+  ensureLobbyNeutralDiceOnOpen,
+  isLobbyNeutralDice,
+  onPossibleSessionExpired: () => verifySessionBeforeExpire(),
+  onSessionExpired: () => clearClientCloudSession({ clearStorage: true, expired: true })
 });
+syncBetaDocumentTitle();
 startAccountPresence();
 hydrateWinPrefs();
 load();
- initLiveDiceChannel();
- import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
-refreshUserNotificationsBg(false);
+import('./map-chat.js').then((m) => { if (!hooks.onDiceRoll) hooks.onDiceRoll = (raw) => m.publishDiceChat(raw); });
 document.addEventListener('scherbensturm:rerender-lobby',()=>{ if(UI.inLobby) renderMain(); });
 const params=new URLSearchParams(window.location.search);
 const reqCharId=(params.get('char')||'').trim();
@@ -11323,10 +13251,6 @@ const forceSheet=params.get('sheet')==='1';
 const forceLobby=params.get('lobby')==='1';
 const forceMap=params.get('karte')==='1';
 const forceEditor=params.get('editor')==='1';
-if(!(forceMap||forceEditor)){
-  fetchCustomIcons(false);
-  fetchTokenMarkers(false);
-}
 const reqCamp=(params.get('camp')||'').trim();
 const reqWin=(params.get('win')||'').trim().toLowerCase();
 const reqModal=(params.get('modal')||'').trim().toLowerCase();
@@ -11338,103 +13262,179 @@ const reqTplCamp=(params.get('tplcamp')||'').trim();
 const reqTemplates=params.get('templates')==='1';
 const reqGmEnemies=params.get('gmenemies')==='1';
 const reqPubNotes=params.get('pubnotes')==='1';
-function applyPostBootUrlIntents(){
-  if(reqCamp){
-    setActiveCampaign(reqCamp);
-  }
-  if(reqWin==='dice'){
-    D.open=true; bringWinToFront('dice');
-    if(UI.inLobby) ensureLobbyNeutralDiceOnOpen();
-    renderHeader(); renderDice();
-  }else if(reqWin==='livedice'){
-    LD.open=true; bringWinToFront('livedice');
-    renderHeader(); renderLiveDice();
-  }else if(reqWin==='ini'){
-    INI.open=true; bringWinToFront('ini');
-    renderHeader(); renderInitiativeWindow();
-  }
-  if(reqModal==='admin'){
-    openAdminPanel();
-  }else if(reqModal==='profile'){
-    const targetUser=reqUser||CLOUD.currentUser||'';
-    if(targetUser) openUserProfile(targetUser);
-  }else if(reqModal==='settings'){
-    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
-    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
-  }else if(reqModal==='info'){
-    UI.modal='info'; renderModal();
-    if(UI.infoTab==='patchnotes'&&!PATCHNOTES.loaded&&!PATCHNOTES.loading) fetchPatchnotes(false);
-  }else if(reqModal==='feedback'){
-    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
-  }else if(reqModal==='notifs'){
-    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
-  }
-}
-if(forceMap&&!CLOUD.currentUser){
-  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
-  try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
-  applySessionTheme({allowSheetFallback:false});
-  renderAll(false);
-  toast('Bitte zuerst anmelden. Kampagnenkarten sind nur für angemeldete Spieler.');
-}else if(forceMap||forceEditor){
+
+function bootMapModule(isEditor){
   UI.mapOpen=true; UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
   document.body.classList.add('map-mode');
   setPageFavicon('map');
-  applySessionTheme({allowSheetFallback:false});
+  applySessionTheme({allowSheetFallback:false,forSheet:false});
+  applyTheme();
+  import('./map.js').then((m)=>m.bootMap(params)).catch((err)=>{
+    console.error('[map] Laden fehlgeschlagen:',err);
+    toast(isEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.');
+    const ma=$('mapApp');
+    if(!ma){
+      const div=document.createElement('div');
+      div.id='mapApp';
+      div.className=isEditor?'map-app map-editor':'map-app';
+      document.body.appendChild(div);
+      div.innerHTML=`<div class="map-empty"><h2>${isEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+    }else if(!$('mapStage')&&/Lade (?:Karte|Editor)/i.test(ma.textContent||'')){
+      ma.innerHTML=`<div class="map-empty"><h2>${isEditor?'Editor':'Karte'} konnte nicht geladen werden</h2><p class="map-note">Bitte prüfe deine Verbindung oder lade die Seite neu.</p><div class="map-list"><button type="button" class="btn btn-pri" data-action="reload-page">Erneut versuchen</button><a class="btn" href="?lobby=1">Zur Lobby</a></div></div>`;
+    }
+  });
+}
 
-  import('./map.js').then((m)=>m.bootMap(params)).catch(()=>toast(forceEditor?'Editor konnte nicht geladen werden.':'Karte konnte nicht geladen werden.'));
-}else if(reqCharId){
-  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-  exitLobbyNeutralDice();
-  renderAll(false);
-  loadCloudCharacter(reqCharId,reqViewOnly,!reqViewOnly).then(()=>{
-    if(reqNotes&&!UI.inLobby&&S.charId===reqCharId){
-      const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
-      if(pubPg) S.activeCampNoteId=pubPg.id;
-      else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;
-      CN.open=true;
-      renderHeader(); renderCampNotes();
-    }
-  });
-  fetchLobbyList(true);
-}else if(forceSheet&&!forceLobby){
-  UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
-  exitLobbyNeutralDice();
-  renderAll(false);
-  fetchLobbyList(true);
-}else if(forceLobby){
-  UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
-  if(reqCamp) setActiveCampaign(reqCamp);
-  if(reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
-  if(reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
-  if(reqTemplates) CLOUD.templatesOpen=true;
-  if(reqGmEnemies) CLOUD.gmEnemiesOpen=true;
-  if(reqPubNotes) CLOUD.publicNotesOpen=true;
-  if(reqNewTpl){
-    CLOUD.newTemplateOpen=true;
-    if(reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=reqTplCamp; CLOUD.gmEnemiesOpen=true; }
-    else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; }
+let pendingBootIntent = forceEditor ? null : {
+  forceMap, reqCharId, reqViewOnly, reqNotes, forceSheet, forceLobby,
+  reqCamp, reqWin, reqModal, reqUser, reqMine, reqNewChar, reqNewTpl,
+  reqTplCamp, reqTemplates, reqGmEnemies, reqPubNotes
+};
+
+function applyPostBootUrlIntents(intent){
+  if(!intent) return;
+  if(intent.reqCamp){
+    setActiveCampaign(intent.reqCamp);
   }
-  applySessionTheme({allowSheetFallback:false});
-  resetDiceToLobbyNeutral();
-  renderAll(false);
-  applyPostBootUrlIntents();
-  fetchLobbyList(true).then(()=>{
-    if(reqCamp){
-      setActiveCampaign(reqCamp);
-      if(UI.inLobby) renderMain();
+  if(intent.reqWin==='dice'){
+    openDockTool('dice');
+  }else if(intent.reqWin==='livedice'){
+    openDockTool('livedice');
+  }else if(intent.reqWin==='ini'){
+    openDockTool('ini');
+  }
+  if(intent.reqModal==='admin'){
+    openAdminPanel();
+  }else if(intent.reqModal==='profile'){
+    const targetUser=intent.reqUser||CLOUD.currentUser||'';
+    if(targetUser) openUserProfile(targetUser);
+  }else if(intent.reqModal==='settings'){
+    S.appearance.editScope=UI.inLobby?'lobby':S.activeTab;
+    UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal();
+  }else if(intent.reqModal==='info'||intent.reqModal==='wiki'){
+    UI.modal='info'; renderModal(false,true); ensureWikiLoaded(false);
+  }else if(intent.reqModal==='patchnotes'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; UI.notifsTab='patchnotes'; renderModal(); fetchPatchnotes(false); }
+  }else if(intent.reqModal==='privacy'){
+    UI.modal='privacy'; renderModal(false,true);
+  }else if(intent.reqModal==='feedback'){
+    UI.modal='feedback'; FEEDBACK.activeTab=CLOUD.isAdmin?'admin':'write'; renderModal(); fetchFeedback(true);
+  }else if(intent.reqModal==='notifs'){
+    if(CLOUD.currentUser||CLOUD.isAdmin){ UI.modal='notifs'; renderModal(); refreshUserNotificationsBg(true); }
+  }
+}
+
+async function startAuthenticatedSession({ usePendingIntent = true } = {}){
+  if(!CLOUD.currentUser||CLOUD.mustChangePassword) return;
+  const intent=(usePendingIntent&&pendingBootIntent)?pendingBootIntent:null;
+  if(usePendingIntent) pendingBootIntent=null;
+  resetRegistrySyncCooldown();
+  initLiveDiceChannel();
+  if(intent?.forceMap){
+    bootMapModule(false);
+    return;
+  }
+  refreshUserNotificationsBg(false);
+  fetchCustomIcons(false);
+  fetchTokenMarkers(false);
+  if(intent?.reqCharId){
+    UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+    exitLobbyNeutralDice();
+    applySessionTheme({allowSheetFallback:true});
+    applyTheme();
+    renderAll(false);
+    loadCloudCharacter(intent.reqCharId,intent.reqViewOnly,!intent.reqViewOnly).then((ok)=>{
+      if(!ok&&S.charId!==intent.reqCharId){
+        toast('⚠️ Der angeforderte Charakterbogen konnte nicht vom Server geladen werden.');
+        return;
+      }
+      if(ok&&intent.reqNotes&&!UI.inLobby&&!UI.inHome&&UI.sheetLoaded&&S.charId===intent.reqCharId){
+        const pubPg=(S.campaignNotes||[]).find(n=>n&&n.isPublic);
+        if(pubPg) S.activeCampNoteId=pubPg.id;
+        else if(S.campaignNotes?.[0]) S.activeCampNoteId=S.campaignNotes[0].id;
+        openDockTool('cnotes');
+      }
+    });
+    fetchLobbyList(true);
+  }else if(intent?.forceSheet&&!intent?.forceLobby){
+    UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null;
+    exitLobbyNeutralDice();
+    applySessionTheme({allowSheetFallback:true});
+    applyTheme();
+    renderAll(false);
+    fetchLobbyList(true);
+  }else if(intent?.forceLobby){
+    UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null;
+    if(intent.reqCamp) setActiveCampaign(intent.reqCamp);
+    if(intent.reqMine&&CLOUD.currentUser) CLOUD.filterMine=true;
+    if(intent.reqNewChar&&CLOUD.currentUser) CLOUD.newCharOpen=true;
+    if(intent.reqTemplates){CLOUD.templatesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='library';}
+    if(intent.reqGmEnemies){CLOUD.gmEnemiesOpen=true;UI.lobbyTab='npcs';UI.npcSubScope='camp';}
+    if(intent.reqPubNotes){CLOUD.publicNotesOpen=true;UI.lobbyTab='notes';}
+    if(intent.reqNewTpl){
+      CLOUD.newTemplateOpen=true;
+      UI.lobbyTab='npcs';
+      if(intent.reqTplCamp){ CLOUD.newTemplateAsEnemyCampId=intent.reqTplCamp; CLOUD.gmEnemiesOpen=true; UI.npcSubScope='camp'; }
+      else { CLOUD.newTemplateAsEnemyCampId=''; CLOUD.templatesOpen=true; UI.npcSubScope='library'; }
     }
-    if(reqModal==='profile'){
-      const targetUser=reqUser||CLOUD.currentUser||'';
-      if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
-    }
-  });
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    resetDiceToLobbyNeutral();
+    renderAll(false);
+    applyPostBootUrlIntents(intent);
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true).then(()=>{
+      if(intent.reqCamp){
+        setActiveCampaign(intent.reqCamp);
+        if(UI.inLobby) renderMain();
+      }
+      if(intent.reqModal==='profile'){
+        const targetUser=intent.reqUser||CLOUD.currentUser||'';
+        if(targetUser&&UI.modal!=='userProfile') openUserProfile(targetUser);
+      }
+    });
+  }else{
+    UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+    applySessionTheme({allowSheetFallback:false});
+    applyTheme();
+    if((intent?.reqModal==='stats'||intent?.reqModal==='settings')&&CLOUD.currentUser){ S.appearance.editScope='lobby'; UI.modal='settings'; syncPalDraftFromSlot(); }
+    renderAll(false);
+    await syncCloudRegistry(false,{force:true});
+    fetchLobbyList(true).then(()=>{ if(UI.inHome) renderMain(); });
+    if(intent?.reqModal==='admin'&&CLOUD.isAdmin) openAdminPanel();
+  }
+}
+
+if(forceEditor){
+  bootMapModule(true);
 }else{
-  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null;
+  UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
   applySessionTheme({allowSheetFallback:false});
-  if((reqModal==='stats'||reqModal==='settings')&&CLOUD.currentUser){ S.appearance.editScope='lobby'; UI.modal='settings'; syncPalDraftFromSlot(); }
+  applyTheme();
   renderAll(false);
-  fetchLobbyList(true).then(()=>{ if(UI.inHome) renderMain(); });
+  fetchAuthSession().then(async ()=>{
+    if(!CLOUD.currentUser){
+      resetCloudRuntimeState();
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false; UI.modal=null;
+      D.open=false; LD.open=false; INI.open=false; CN.open=false; DOCK.open=false;
+      document.body.classList.remove('map-mode');
+      applySessionTheme({allowSheetFallback:false});
+      applyTheme();
+      renderAll(false);
+      return;
+    }
+    if(CLOUD.mustChangePassword===true){
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.mapOpen=false;
+      UI.forcePwError='';
+      UI.modal='forcePasswordChange';
+      applySessionTheme({allowSheetFallback:false});
+      applyTheme();
+      renderAll(false);
+      renderModal(false,true);
+      return;
+    }
+    await startAuthenticatedSession({ usePendingIntent: true });
+  });
 }
 
 const WIN_CFG={
@@ -11444,7 +13444,7 @@ const WIN_CFG={
   dice:{m:'diceMount',b:'diceBackdrop',c:WIN_DEFAULTS.dice.dockClass,r:()=>renderDice()},
   fbadmin:{m:'fbAdminMount',b:'fbAdminBackdrop',c:WIN_DEFAULTS.fbadmin.dockClass,r:()=>renderFbAdminWin()}
 };
-let winAct=null, lobbyDiceResize=null, lastWinMaxToggleTs=0, lastTouchHdrTap=null;
+let winAct=null, lobbyDiceResize=null, dockResize=null, lastWinMaxToggleTs=0, lastTouchHdrTap=null;
 function toggleWinMaximize(k){
   if(isMobileLayout()) return;
   const cfg=WIN_CFG[k], mount=$(cfg?.m), st=getWinState(k);
@@ -11463,10 +13463,17 @@ function toggleWinMaximize(k){
 }
 document.addEventListener('dblclick',e=>{
   if(isMobileLayout()) return;
+  if(e.target.closest('[data-dock-resize]')){
+    e.preventDefault();
+    DOCK.width=STUDIO_DOCK_DEFAULT_W;
+    saveDockPrefs();
+    renderStudioDock();
+    return;
+  }
   const dEl=e.target.closest('[data-win-drag]');
   if(!dEl||e.target.closest('button,input,select,textarea,a,[contenteditable="true"],[data-action]')) return;
   const k=dEl.dataset.winDrag;
-  if(!WIN_CFG[k]) return;
+  if(!WIN_CFG[k]||isToolDockedInStudio(k)) return;
   e.preventDefault();
   lastTouchHdrTap=null;
   toggleWinMaximize(k);
@@ -11486,6 +13493,17 @@ document.addEventListener('pointerdown',e=>{
     return;
   }
   if(isMobileLayout()) return;
+  const drEl=e.target.closest('[data-dock-resize]');
+  if(drEl&&DOCK.open&&!UI.mapOpen){
+    const dockEl=$('studioDock');
+    if(!dockEl) return;
+    e.preventDefault();
+    const startW=Math.round(dockEl.getBoundingClientRect().width)||DOCK.width;
+    dockResize={startX:e.clientX,startW,curW:startW};
+    document.body.classList.add('st-dock-resizing');
+    try{drEl.setPointerCapture?.(e.pointerId);}catch(err){}
+    return;
+  }
   const rEl=e.target.closest('[data-win-resize],[data-win-resize-w]');
   if(rEl){
     try{if(e.pointerId!==undefined)rEl.setPointerCapture(e.pointerId);}catch(err){}
@@ -11509,7 +13527,8 @@ document.addEventListener('pointerdown',e=>{
   e.preventDefault();
   const st=getWinState(k), rect=mount.getBoundingClientRect();
   bringWinToFront(k);
-  winAct={mode:'drag',k,cfg,mount,st,dirty:false,detached:Boolean(st.floating&&!st.maximized),wasMaximized:Boolean(st.maximized),pointerType:e.pointerType||'mouse',startClientX:e.clientX,startClientY:e.clientY,startX:rect.left,startY:rect.top,startW:rect.width,startH:rect.height,ox:e.clientX-rect.left,oy:e.clientY-rect.top};
+  const fromDocked=isToolDockedInStudio(k);
+  winAct={mode:'drag',k,cfg,mount,st,dirty:false,fromDocked,detached:Boolean(st.floating&&!st.maximized&&!fromDocked),wasMaximized:Boolean(st.maximized),pointerType:e.pointerType||'mouse',startClientX:e.clientX,startClientY:e.clientY,startX:rect.left,startY:rect.top,startW:rect.width,startH:rect.height,ox:e.clientX-rect.left,oy:e.clientY-rect.top};
 });
 document.addEventListener('pointermove',e=>{
   if(lobbyDiceResize){
@@ -11520,12 +13539,19 @@ document.addEventListener('pointermove',e=>{
     if(lobbyDiceResize.lbl) lobbyDiceResize.lbl.textContent=nextH+' px';
     return;
   }
+  if(dockResize){
+    const dockEl=$('studioDock');
+    const nextW=clampDockWidth(Math.round(dockResize.startW-(e.clientX-dockResize.startX)),getMaxStudioDockWidth());
+    dockResize.curW=nextW;
+    if(dockEl) dockEl.style.setProperty('--dock-w',nextW+'px');
+    return;
+  }
   if(!winAct) return;
   const {mode,k,cfg,mount,st}=winAct;
   const vw=window.innerWidth, vh=window.innerHeight;
   if(mode==='drag'){
     const movedDist=Math.hypot(e.clientX-winAct.startClientX,e.clientY-winAct.startClientY);
-    if(!winAct.dirty&&movedDist<4) return;
+    if(!winAct.dirty&&movedDist<(winAct.fromDocked?8:4)) return;
     cancelWinAnim(k);
     if(winAct.wasMaximized){
       const defCfg=WIN_DEFAULTS[k]||WIN_DEFAULTS.dice;
@@ -11550,13 +13576,17 @@ document.addEventListener('pointermove',e=>{
       winAct.detached=true;
       applyWinFrame(k,mount,$(cfg.b),cfg.c);
     }else if(!winAct.detached){
-      st.w=Math.round(winAct.startW);
-      st.h=Math.round(winAct.startH);
-      st.x=Math.max(8,Math.min(vw-120,Math.round(winAct.startX)));
-      st.y=Math.max(8,Math.min(vh-60,Math.round(winAct.startY)));
-      st.floating=true; st.docked=false;
+      const defCfg=WIN_DEFAULTS[k]||WIN_DEFAULTS.dice;
+      const w=winAct.fromDocked?Math.max(320,Math.min(vw-24,defCfg.w||Math.round(winAct.startW))):Math.round(winAct.startW);
+      const h=winAct.fromDocked?Math.max(280,Math.min(vh-80,Math.round(winAct.startH))):Math.round(winAct.startH);
+      const nextX=Math.max(8,Math.min(vw-120,Math.round(winAct.fromDocked?(e.clientX-Math.min(w-40,Math.max(40,winAct.ox))):winAct.startX)));
+      const nextY=Math.max(8,Math.min(vh-60,Math.round(winAct.fromDocked?(e.clientY-Math.min(28,Math.max(10,winAct.oy))):winAct.startY)));
+      if(winAct.fromDocked){ DOCK.open=false; winAct.ox=e.clientX-nextX; winAct.oy=e.clientY-nextY; winAct.fromDocked=false; }
+      st.w=w; st.h=h; st.x=nextX; st.y=nextY;
+      st.floating=true; st.docked=false; st.maximized=false;
       winAct.detached=true;
       applyWinFrame(k,mount,$(cfg.b),cfg.c);
+      renderStudioDock();
     }
     st.x=Math.max(8,Math.min(vw-120,Math.round(e.clientX-winAct.ox)));
     st.y=Math.max(8,Math.min(vh-60,Math.round(e.clientY-winAct.oy)));
@@ -11626,6 +13656,13 @@ document.addEventListener('pointermove',e=>{
   }
 });
 const finishPointerOps=(isCancel=false)=>{
+  if(dockResize){
+    DOCK.width=clampDockWidth(dockResize.curW,getMaxStudioDockWidth());
+    dockResize=null;
+    document.body.classList.remove('st-dock-resizing');
+    saveDockPrefs();
+    renderStudioDock();
+  }
   if(lobbyDiceResize){
     const finalH=Math.max(180,Math.min(1200,Math.round(lobbyDiceResize.curH)));
     lobbyDiceResize=null;

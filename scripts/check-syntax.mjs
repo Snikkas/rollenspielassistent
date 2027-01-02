@@ -11,7 +11,7 @@ function walk(dir, acc = []) {
   return acc;
 }
 
-const files = [...walk('js'), ...walk(path.join('netlify', 'functions'))];
+const files = [...walk('js'), ...walk(path.join('netlify', 'lib')), ...walk(path.join('netlify', 'functions'))];
 for (const file of files) {
   execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
 }

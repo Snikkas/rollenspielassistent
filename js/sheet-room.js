@@ -84,6 +84,7 @@ async function postRoom(payload) {
   if (!url) throw new Error('Kein Server');
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'include',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload)
@@ -257,21 +258,24 @@ function absorb(data) {
     roomWarn = '';
     return;
   }
-  if (!data?.snap?.stateB64) return;
+  const isDelta = Boolean(data.delta && appliedGen && data.snap?.gen === appliedGen);
+  if (!isDelta && !data?.snap?.stateB64) return;
   const during = projectSheet(S);
   const base = ready ? (echo || during) : joined;
   let changed = false;
-  if (data.snap.gen && data.snap.gen !== appliedGen && appliedGen) {
-    const fresh = new Y.Doc();
-    doc.destroy();
-    doc = fresh;
-    doc.on('update', onUpdate);
-    ackSv = null;
-    seen.clear();
-    changed = true;
-  }
-  if (!appliedGen || data.snap.gen !== appliedGen) {
-    try { Y.applyUpdate(doc, b64ToBytes(data.snap.stateB64), 'remote'); changed = true; } catch (e) { roomWarn = 'Raum-Snapshot unlesbar'; }
+  if (!isDelta) {
+    if (data.snap.gen && data.snap.gen !== appliedGen && appliedGen) {
+      const fresh = new Y.Doc();
+      doc.destroy();
+      doc = fresh;
+      doc.on('update', onUpdate);
+      ackSv = null;
+      seen.clear();
+      changed = true;
+    }
+    if (!appliedGen || data.snap.gen !== appliedGen) {
+      try { Y.applyUpdate(doc, b64ToBytes(data.snap.stateB64), 'remote'); changed = true; } catch (e) { roomWarn = 'Raum-Snapshot unlesbar'; }
+    }
   }
   for (const op of data.ops || []) {
     if (!op?.updateB64 || (op.id && seen.has(op.id))) continue;
@@ -282,7 +286,7 @@ function absorb(data) {
     roomWarn = '';
     return;
   }
-  appliedGen = data.snap.gen || appliedGen;
+  if (!isDelta) appliedGen = data.snap.gen || appliedGen;
   if (!changed && ready) return;
   ackSv = Y.encodeStateVector(doc);
   ready = true;
@@ -291,13 +295,56 @@ function absorb(data) {
   applyDocToSheet();
 }
 
-async function pull() {
-  if (!charId || pulling) { pullAgain = true; return; }
+function schedulePullTimer() {
+  clearTimeout(pullTimer);
+  pullTimer = 0;
+  if (!charId) return;
+  const delay = CLOUD.diceConnected ? 8000 : 2500;
+  const my = epoch;
+  pullTimer = setTimeout(() => {
+    pullTimer = 0;
+    if (my !== epoch || !charId) return;
+    if (document.hidden) {
+      schedulePullTimer();
+      return;
+    }
+    pull({ urgent: false });
+  }, delay);
+}
+
+async function pull({ urgent = false } = {}) {
+  if (!charId) return;
+  if (pulling) {
+    if (urgent) pullAgain = true;
+    return;
+  }
+  clearTimeout(pullTimer);
+  pullTimer = 0;
   const my = epoch;
   pulling = true;
   try {
-    const { status, data } = await postRoom({ action: 'sheetRoomPull', charId, actorUser: actorName() });
+    const payload = {
+      action: 'sheetRoomPull',
+      charId
+    };
+    if (appliedGen && ready) {
+      payload.knownGen = appliedGen;
+      payload.knownOpIds = [...seen].slice(-200);
+    }
+    const { status, data } = await postRoom(payload);
     if (my !== epoch) return;
+    if (status === 401) {
+      if (hooks.onPossibleSessionExpired) {
+        const alive = await hooks.onPossibleSessionExpired();
+        if (alive) {
+          if (my === epoch) roomWarn = 'Sitzung wird geprüft';
+          return;
+        }
+      }
+      stopSheetRoom();
+      if (!hooks.onPossibleSessionExpired) hooks.onSessionExpired?.();
+      return;
+    }
     if (status === 200 && data?.ok) absorb(data);
     else roomWarn = 'Raum nicht erreichbar';
   } catch (e) {
@@ -305,7 +352,12 @@ async function pull() {
   } finally {
     if (my === epoch) {
       pulling = false;
-      if (pullAgain) { pullAgain = false; pull(); }
+      if (pullAgain) {
+        pullAgain = false;
+        pull({ urgent: false });
+      } else {
+        schedulePullTimer();
+      }
     }
   }
 }
@@ -334,12 +386,24 @@ async function flushPush() {
       action: 'sheetRoomPush',
       charId,
       updateB64,
-      actorUser: actorName(),
-      tabId: LIVE_TAB_ID,
-      isAdmin: Boolean(CLOUD.isAdmin),
-      adminHash: CLOUD.isAdmin ? String(CLOUD.registry?.adminHash || '') : ''
+      tabId: LIVE_TAB_ID
     });
     if (my !== epoch) return;
+    if (status === 401) {
+      if (hooks.onPossibleSessionExpired) {
+        const alive = await hooks.onPossibleSessionExpired();
+        if (alive) {
+          if (my === epoch) {
+            roomWarn = 'Änderung wartet';
+            setTimeout(() => { if (my === epoch) flushPush(); }, 1600);
+          }
+          return;
+        }
+      }
+      stopSheetRoom();
+      if (!hooks.onPossibleSessionExpired) hooks.onSessionExpired?.();
+      return;
+    }
     if (status === 403) { canWrite = false; roomWarn = 'Nur Ansicht'; return; }
     if (status !== 200 || !data?.ok) { roomWarn = 'Änderung wartet'; setTimeout(() => { if (my === epoch) flushPush(); }, 1600); return; }
     ackSv = svAtEncode;
@@ -549,6 +613,9 @@ function bindUi() {
   document.addEventListener('input', onInput);
   document.addEventListener('focusin', () => scheduleLocus());
   document.addEventListener('focusout', () => scheduleLocus());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && charId) pull({ urgent: true });
+  });
   document.addEventListener('click', (e) => {
     const btn = e.target?.closest?.('[data-follow-tab]');
     if (!btn) return;
@@ -577,7 +644,11 @@ function stopInternals() {
   clearTimeout(syncTimer);
   clearTimeout(locusTimer);
   clearTimeout(renderHold);
-  clearInterval(pullTimer);
+  clearTimeout(pullTimer);
+  if (renderAf) {
+    try { cancelAnimationFrame(renderAf); } catch (e) {}
+    renderAf = 0;
+  }
   pullTimer = 0;
   pulling = false;
   pullAgain = false;
@@ -619,7 +690,7 @@ export function syncSheetRoom(cid, writable, opts = {}) {
   if (charId === id && doc && canWrite === Boolean(writable)) {
     if (opts?.forcePull && !ready) {
       joined = projectSheet(S);
-      pull().then(() => { if (charId === id) sendLocus(false); });
+      pull({ urgent: true }).then(() => { if (charId === id) sendLocus(false); });
       return;
     }
     schedulePaint();
@@ -634,8 +705,7 @@ export function syncSheetRoom(cid, writable, opts = {}) {
   doc.getMap('tree');
   doc.on('update', onUpdate);
   bindUi();
-  pullTimer = setInterval(() => { if (!document.hidden) pull(); }, 700);
-  pull().then(() => { if (my === epoch) sendLocus(false); });
+  pull({ urgent: true }).then(() => { if (my === epoch) sendLocus(false); });
 }
 
 export function onSheetRoomEvent(msg) {
@@ -644,11 +714,11 @@ export function onSheetRoomEvent(msg) {
   if (msg.type !== 'sheet_room') return;
   if (!charId || String(msg.charId || '') !== charId) return;
   if (msg.tabId && msg.tabId === LIVE_TAB_ID) return;
-  if (msg.pull || !msg.updateB64) { pull(); return; }
+  if (msg.pull || !msg.updateB64) { pull({ urgent: true }); return; }
   if (msg.id && seen.has(msg.id)) return;
   if (!doc) return;
   publishLocal();
-  try { Y.applyUpdate(doc, b64ToBytes(msg.updateB64), 'remote'); } catch (e) { pull(); return; }
+  try { Y.applyUpdate(doc, b64ToBytes(msg.updateB64), 'remote'); } catch (e) { pull({ urgent: true }); return; }
   if (msg.id) seen.add(msg.id);
   applyDocToSheet();
 }

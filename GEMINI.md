@@ -21,21 +21,6 @@
     1. Führe `git fetch origin main beta` und `git log --oneline origin/beta..origin/main` aus.
     2. **STOPP & HINWEIS**, sobald dort Commits erscheinen, die nur auf `main` (Live) liegen, aber nicht auf `beta` (z. B. vergessene Live-Hotfixes oder Rollback-Commits). Liste dem Nutzer diese Commits vor jeder Aktion klar auf und erkläre die Auswirkungen.
     3. **Fehlende Live-Hotfixes:** Übernimm fehlende Live-Fixes zuerst sauber auf einen Integrations-/Release-Branch (z. B. per `git cherry-pick` oder gezieltem Abgleich) und teste alles mit `npm run test:all`, damit durch das Beta-Release **kein einziger Live-Patch verloren geht**.
-    4. **Einmaliger Sonderfall für das nächste große Release `beta` → `main` nach dem Rollback von PR #87 (Rollback-Commit `d508b2f` auf `main`):**
-       - `main` wurde nach PR #87 (`88bb35d`) per Rollback-Commit `d508b2f` ohne History-Verlust wieder auf das alte Design (Stand `f215957` / PR #71) zurückgestellt, während `beta` auf dem neuen Studio-Design & 2FA-Stand weiterläuft.
-       - **Nach `d508b2f` auf `main` portierte Live-Hotfixes (bereits in `beta` enthalten):**
-         - `e285511` / PR #90: Kampagnen-Wipe-Schutz → bereits in `beta` via PR #88
-         - `da29db0` / PR #91: 1-Klick-Datenrettung → bereits in `beta` via PR #88
-         - `fix/live-sheet-room-interactions` (Sheet-Room-/UI-Interaktions-Fix, Selbstheilung vergifteter Snapshots, Scroll-Reset & `UI.inHome`-Bereinigung) → bereits in `beta` via PR #86 (Hinweis: die verschärfte Teil-Snapshot-Prüfung auf `attributes`/`secondary` in `netlify/lib/sheet-room.mjs` auf `main` ist optional per Backport nach `beta` nachzuziehen)
-         - `fix/live-powers-tab-tdz` (TDZ-Fix für `allHiddenByForm` in `js/tabs/powers.js` inkl. Regressions-Test) → bereits in `beta` via `618d4ec`
-       - **WARNUNG (Git-Merge-Base):** Ein direkter GitHub-Merge `beta` → `main` würde wegen der Git-Merge-Base den Rollback `d508b2f` behalten und Studio-Overhaul/2FA auf `main` wieder verwerfen oder unnötige Konflikte an den portierten Live-Hotfixes auslösen!
-       - **WARNUNG (Netlify `AUTH_SECRET`):** Bevor das neue Design inkl. 2FA (`netlify/functions/auth.mjs`) auf `main` (Live) gemergt wird, muss auf der **Live-Netlify-Site** zwingend die Umgebungsvariable `AUTH_SECRET` (mind. 32 Zeichen, eigener Wert getrennt von Beta, siehe `ANLEITUNG_NETLIFY.txt`) hinterlegt sein – sonst sperrt `auth.mjs` auf Live den Login.
-       - **Konfliktfreies Pflicht-Vorgehen beim nächsten großen Release `beta` → `main`:**
-         1. Prüfen, ob `AUTH_SECRET` auf der **Live-Netlify-Site** gesetzt ist.
-         2. `git fetch origin main beta` und `git log --oneline origin/beta..origin/main` prüfen, ob über die oben genannten bekannten Beta-Ports hinaus weitere reine Live-Hotfixes dazugekommen sind.
-         3. Release-Branch ab `origin/main` anlegen: `git checkout -b release/beta-to-main origin/main`.
-         4. Konfliktfreie 2-Eltern-Übernahme des kompletten `origin/beta`-Baums: `git merge -s ours --no-commit origin/beta && git read-tree --reset -u origin/beta` (vermeidet unnötige Konflikte durch `d508b2f` + die portierten Live-Hotfixes und setzt die Git-Merge-Base sauber auf `origin/beta`).
-         5. Eventuelle später hinzugekommene reine Live-Fixes (die noch nicht in `beta` sind) gezielt übernehmen, diesen Sonderfall-Abschnitt in `GEMINI.md` bereinigen, `npm run test:all` ausführen, committen und den Release-PR gegen `main` per normalem **Merge-Commit** (nicht Squash!) mergen, damit alle künftigen `beta` → `main`-Releases konfliktfrei laufen.
 
 ## 2. Architektur & Hosting
 - Hosting läuft über **zwei getrennte Netlify-Sites** am selben GitHub-Repository (`netlify.toml`: `publish = "."`, `functions = "netlify/functions"`):
@@ -49,8 +34,19 @@
 - Bestehende gespeicherte Charakterbögen, Cloud-Daten (`scherbensturm-chars`) und `localStorage`-Keys müssen zu 100 % abwärtskompatibel bleiben. Keine Datenfelder stillschweigend umbenennen oder löschen.
 - Keine bestehenden Funktionen entfernen oder einschränken.
 - Berücksichtige immer Desktop, Tablet sowie Smartphone (Hoch- und Querformat, iOS-Zoom-Schutz `font-size: 16px`, Safe-Area-Insets, keine doppelten Scrollbars).
+- **Scroll-Position in scrollbaren Menüs & Sidebars (STRIKT):** Beim Anklicken von Menüpunkten, Kategorie-Toggles, Filtern oder Tabs innerhalb eines scrollbaren Menüs, einer Seitenleiste oder Auswahlliste (z. B. `.st-wiki-sidebar`, `.sb-scroll`, `.st-pwlib-list`, `.cn-sidebar-list`, `.st-drawer-body`) darf die Scrollbar dieses Menüs NIEMALS nach oben springen. Vor jedem DOM-/innerHTML-Update muss `scrollTop` (per stabilem `data-scroll-key` + `captureScrollState`/`restoreScrollState` inkl. `requestAnimationFrame` oder per in-place-Update) gesichert und exakt wiederhergestellt werden; Fokus-Wiederherstellungen nutzen `{ preventScroll: true }`.
 - Prüfe jede geänderte JS-Datei (bzw. extrahierte `<script>`-Blöcke) vor jedem Commit zwingend mit `node --check` (bzw. `npm run check` / `npm run test:all`).
 
 ## 4. Lokale Auftragsdatei
 - `feedback.txt`, `Feedback.txt` und `Feeedback.txt` im Projektordner sind lokale Aufträge an den Agenten. Niemals committen.
 - Die Webanwendung darf diese Datei nicht lesen oder voraussetzen. Fehlt sie oder liegt sie woanders, bricht nichts: nach dem Pfad fragen und nur den genannten Auftrag umsetzen.
+
+## 5. Regelwerk (Wiki) & Token-Schutz (STRIKT)
+- **Außerhalb von Wiki- oder Regelwerk-Aufgaben:** Den Ordner `data/wiki/` **komplett ignorieren** (weder auflisten noch lesen noch per `grep`/`rg` durchsuchen).
+- **`data/wiki/search-bundle.json` NIEMALS lesen:** Das ist eine rein automatisch erzeugte Browser-Laufzeitdatei für die Volltextsuche (spart Tokens!).
+- **Graph-First-Pflicht bei Wiki-/Regel-Aufgaben:**
+  1. Suche **immer zuerst ausschließlich** in `data/wiki/graph.json` (z. B. per gezieltem `rg`), da dort pro Zeile genau ein Artikel-Knoten mit `title`, `tags`, `aliases`, `summary`, `linksOut`, `linksIn` und `glossaryRefs` steht (OHNE Volltext!).
+  2. Lies und bearbeite danach **ausschließlich die 1–3 konkret betroffenen Dateien** in `data/wiki/articles/` (bzw. gezielt `data/wiki/glossary.json`).
+  3. Führe nach jeder Änderung an Artikeln oder Glossar **`npm run build:wiki`** aus, damit `graph.json` und `search-bundle.json` aktuell sind und `0` defekte `[[Wikilinks]]` vorliegen (ohne `search-bundle.json` selbst einzulesen).
+- **Hybrid-Betrieb (Git + Live-Cloud):** Live-Änderungen von Admins werden im Netlify-Blob `_wiki_rules_` als Overlay über der Git-Basis gespeichert (inkl. serverseitigem Audit-Log). Über den Admin-Export können Live-Änderungen jederzeit als Markdown/JSON zurück ins Repo übernommen werden.
+

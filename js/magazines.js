@@ -5,6 +5,9 @@ import {
   hooks
 } from './ui-hooks.js';
 import {
+  icon
+} from './icons.js';
+import {
   S, D, COMBAT, openCtxMenu, toast, logChron, save, makeAmmo, syncEquipmentToInventory
 } from './state.js';
 
@@ -801,9 +804,9 @@ export function renderWeaponMagazineSectionHtml(w){
   if(!w || w.wType !== 'ranged') return '';
   const enabled = hasActiveMagazines(w);
   if(!enabled){
-    return `<div class="pt-1.5 border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
-      <span class="text-[11px] t-mut">📦 Optional: Munition in Magazine sortieren, nachladen &amp; einzelne Slots überschreiben</span>
-      <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Aktiviert das Magazin-System für diese Fernkampfwaffe (Ordner für Munition, Nachladen &amp; Slot-Overwrites)" class="btn py-1 px-2.5 text-[11px] font-extrabold border-amber-400/50 bg-amber-500/15 text-amber-200">📦 Magazine aktivieren</button>
+    return `<div class="pt-1.5 border-t bdr-line flex flex-wrap items-center justify-between gap-2">
+      <span class="inline-flex items-center gap-1.5 text-[11px] t-mut">${icon('package','w-3.5 h-3.5 shrink-0')}<span>Optional: Munition in Magazine sortieren, nachladen &amp; einzelne Slots überschreiben</span></span>
+      <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Aktiviert das Magazin-System für diese Fernkampfwaffe (Ordner für Munition, Nachladen &amp; Slot-Overwrites)" class="btn py-1 px-2.5 text-[11px] font-bold" style="border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)">${icon('package','w-3.5 h-3.5')}<span>Magazine aktivieren</span></button>
     </div>`;
   }
 
@@ -822,30 +825,30 @@ export function renderWeaponMagazineSectionHtml(w){
       ${ids.map(aid => {
         const st = getAmmoMagStats(aid, S);
         if(!st.ammo) return '';
-        return `<span class="px-2 py-0.5 rounded-md bg-black/30 border bdr-line" data-tip="Gesamtbestand ${st.totalQty} = ${st.inMags} in Magazinen + ${st.looseQty} lose im Vorrat">🎯 <strong>${esc(st.ammo.name || 'Munition')}</strong>: <span class="text-amber-300 font-black">${st.inMags}</span> in Mag. • <span class="${st.looseQty > 0 ? 'text-emerald-300' : 't-mut'} font-bold">${st.looseQty}</span> lose (Ges: ${st.totalQty})</span>`;
+        return `<span class="st-eq-badge" data-tip="Gesamtbestand ${st.totalQty} = ${st.inMags} in Magazinen + ${st.looseQty} lose im Vorrat">${icon('crosshair','w-3 h-3')}<strong style="color:var(--txt)">${esc(st.ammo.name || 'Munition')}</strong><span style="color:var(--st-warn)">${st.inMags} Mag.</span>·<span style="color:${st.looseQty > 0 ? 'var(--st-ok)' : 'var(--mut)'}">${st.looseQty} lose</span><span>(${st.totalQty})</span></span>`;
       }).join('')}
     </div>`;
   })();
 
-  const magsListHtml = cfg.expanded ? `<div class="space-y-2 pt-2 border-t border-amber-500/25">
+  const magsListHtml = cfg.expanded ? `<div class="space-y-2 pt-2 border-t bdr-line">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2 tabular">
         <div class="inline-flex items-center gap-1">
-          <span class="text-[10px] font-extrabold t-mut uppercase">Magazine:</span>
+          <span class="text-[10px] font-bold t-mut uppercase">Magazine:</span>
           <button type="button" data-action="wp-mag-count-step" data-wid="${esc(w.id)}" data-delta="-1" aria-label="Weniger Magazine" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
-          <input data-wpmag-cfg="${esc(w.id)}:count" type="text" inputmode="numeric" value="${cfg.mags.length}" aria-label="Anzahl Magazine" class="inp w-12 text-center font-black py-1 px-1 text-xs"/>
+          <input data-wpmag-cfg="${esc(w.id)}:count" type="text" inputmode="numeric" value="${cfg.mags.length}" aria-label="Anzahl Magazine" class="inp w-12 text-center font-bold py-1 px-1 text-xs"/>
           <button type="button" data-action="wp-mag-count-step" data-wid="${esc(w.id)}" data-delta="1" aria-label="Mehr Magazine" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
         </div>
         <div class="inline-flex items-center gap-1">
-          <span class="text-[10px] font-extrabold t-mut uppercase" data-tip="Standard-Kapazität (Schuss pro Magazin)">Kapazität:</span>
-          <input data-wpmag-cfg="${esc(w.id)}:cap" type="text" inputmode="numeric" value="${cfg.cap}" aria-label="Kapazität pro Magazin" class="inp w-14 text-center font-black py-1 px-1 text-xs"/>
-          <button type="button" data-action="wp-mag-apply-cap-all" data-wid="${esc(w.id)}" data-tip="Wendet Kapazität (${cfg.cap}) auf alle Magazine dieser Waffe an" class="btn py-1 px-2 text-[10px] font-bold">Alle = ${cfg.cap}</button>
+          <span class="text-[10px] font-bold t-mut uppercase" data-tip="Standard-Kapazität (Schuss pro Magazin)">Kapazität:</span>
+          <input data-wpmag-cfg="${esc(w.id)}:cap" type="text" inputmode="numeric" value="${cfg.cap}" aria-label="Kapazität pro Magazin" class="inp w-14 text-center font-bold py-1 px-1 text-xs"/>
+          <button type="button" data-action="wp-mag-apply-cap-all" data-wid="${esc(w.id)}" data-tip="Wendet Kapazität (${cfg.cap}) auf alle Magazine dieser Waffe an" class="btn py-1 px-2 text-[10px] font-semibold">Alle = ${cfg.cap}</button>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-action="wp-mag-toggle-autosync" data-wid="${esc(w.id)}" data-tip="${cfg.autoSyncAmmo ? 'Auto-Vorrat AN: Beim Einrichten/Befüllen von Magazinen ergibt sich der Munitionsvorrat automatisch. Klicken für Einsortier-Modus aus bestehendem Vorrat.' : 'Einsortier-Modus AN: Magazine werden wie Ordner nur aus dem vorhandenen losen Munitionsvorrat befüllt. Klicken für Auto-Vorrat.'}" class="btn py-1 px-2 text-[10px] font-extrabold ${cfg.autoSyncAmmo ? 'border-emerald-400/55 bg-emerald-500/15 text-emerald-200' : 'border-sky-400/55 bg-sky-500/15 text-sky-200'}">${cfg.autoSyncAmmo ? '🔄 Auto-Vorrat: AN' : '📥 Einsortieren (Vorrat)'}</button>
-        <button type="button" data-action="wp-mag-fill-all" data-wid="${esc(w.id)}" data-tip="${cfg.autoSyncAmmo ? 'Füllt alle Magazine voll auf und passt den Vorrat an' : 'Sortiert verfügbare lose Munition in alle Magazine ein'}" class="btn py-1 px-2 text-[10px] font-bold">📥 Alle füllen</button>
-        <button type="button" data-action="wp-mag-sync-exact" data-wid="${esc(w.id)}" data-tip="Setzt den Gesamtbestand der zugeordneten Munition exakt auf die Summe aller aktuell geladenen Kugeln in Magazinen" class="btn py-1 px-2 text-[10px] font-bold">⚖️ Vorrat = Mag.</button>
+        <button type="button" data-action="wp-mag-toggle-autosync" data-wid="${esc(w.id)}" data-tip="${cfg.autoSyncAmmo ? 'Auto-Vorrat AN: Beim Einrichten/Befüllen von Magazinen ergibt sich der Munitionsvorrat automatisch. Klicken für Einsortier-Modus aus bestehendem Vorrat.' : 'Einsortier-Modus AN: Magazine werden wie Ordner nur aus dem vorhandenen losen Munitionsvorrat befüllt. Klicken für Auto-Vorrat.'}" class="st-eq-badge ${cfg.autoSyncAmmo ? 'is-ok' : 'is-info'} py-1 px-2 cursor-pointer">${icon(cfg.autoSyncAmmo ? 'refresh' : 'download','w-3 h-3')}<span>${cfg.autoSyncAmmo ? 'Auto-Vorrat: AN' : 'Einsortieren'}</span></button>
+        <button type="button" data-action="wp-mag-fill-all" data-wid="${esc(w.id)}" data-tip="${cfg.autoSyncAmmo ? 'Füllt alle Magazine voll auf und passt den Vorrat an' : 'Sortiert verfügbare lose Munition in alle Magazine ein'}" class="btn py-1 px-2 text-[10px] font-semibold">${icon('download','w-3 h-3')}<span>Alle füllen</span></button>
+        <button type="button" data-action="wp-mag-sync-exact" data-wid="${esc(w.id)}" data-tip="Setzt den Gesamtbestand der zugeordneten Munition exakt auf die Summe aller aktuell geladenen Kugeln in Magazinen" class="btn py-1 px-2 text-[10px] font-semibold">${icon('target','w-3 h-3')}<span>Vorrat = Mag.</span></button>
       </div>
     </div>
 
@@ -876,61 +879,61 @@ export function renderWeaponMagazineSectionHtml(w){
               const isNext = s === nextSlot;
               const ovrId = String(m.slotOverrides?.[String(s)] || '').trim();
               const slotAmmo = ammoById.get(ovrId || m.defaultAmmoId || w.ammoId || '') || null;
-              const slotTip = `Slot #${s}/${mCap}${isNext ? ' (Nächster Schuss!)' : spent ? ' (Verschossen / Leer)' : ' (Geladen)'}\nMunition: ${slotAmmo ? (slotAmmo.name || 'Munition') : 'Keine'}${ovrId ? ' ★ Overwrite' : ' (Standard)'}\nKlicken zum Überschreiben`;
-              const cls = spent
-                ? 'border-slate-600/50 bg-black/25 t-mut opacity-55 line-through'
-                : isNext
-                  ? (ovrId ? 'border-2 border-fuchsia-400 bg-fuchsia-500/25 text-fuchsia-100 ring-1 ring-amber-400/70' : 'border-2 border-amber-400 bg-amber-500/25 text-amber-100')
-                  : ovrId
-                    ? 'border-fuchsia-400/70 bg-fuchsia-500/20 text-fuchsia-200'
-                    : 'border-amber-500/35 bg-amber-500/10 text-amber-200/90';
-              chips.push(`<button type="button" data-action="wp-mag-slot-pick" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-slot="${s}" data-tip="${esc(slotTip)}" class="px-2 py-1 rounded-md border text-[10px] font-black tabular cursor-pointer hover:brightness-110 transition-all ${cls}">${isNext ? '▶' : ''}${ovrId ? '★' : ''}${s}</button>`);
+              const slotTip = `Slot #${s}/${mCap}${isNext ? ' (Nächster Schuss)' : spent ? ' (Verschossen / Leer)' : ' (Geladen)'}\nMunition: ${slotAmmo ? (slotAmmo.name || 'Munition') : 'Keine'}${ovrId ? ' · Overwrite' : ' (Standard)'}\nKlicken zum Überschreiben`;
+              const cls = [
+                'st-mag-slot',
+                spent ? 'is-spent' : '',
+                !spent && isNext ? 'is-next' : '',
+                !spent && ovrId ? 'is-ovr' : ''
+              ].filter(Boolean).join(' ');
+              chips.push(`<button type="button" data-action="wp-mag-slot-pick" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-slot="${s}" data-tip="${esc(slotTip)}" class="${cls}">${isNext ? '▸' : ''}${ovrId ? '★' : ''}${s}</button>`);
             }
-            slotsHtml = `<div class="p-2 rounded-lg bg-black/30 border bdr-line space-y-1.5">
+            slotsHtml = `<div class="p-2 rounded-lg st-subtle-box space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                <span class="font-bold t-mut">🎯 Schuss-Slots (1 = erster Schuss → ${mCap} = letzter Schuss) – Klick für Overwrite:</span>
-                ${ovrCount ? `<button type="button" data-action="wp-mag-slot-clear" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-0.5 px-1.5 text-[10px] text-rose-300">↺ Overwrites löschen (${ovrCount})</button>` : ''}
+                <span class="font-semibold t-mut inline-flex items-center gap-1">${icon('target','w-3 h-3')} Schuss-Slots (1 → ${mCap}) – Klick für Spezialmunition</span>
+                ${ovrCount ? `<button type="button" data-action="wp-mag-slot-clear" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-0.5 px-1.5 text-[10px]" style="color:var(--st-danger)">${icon('rotateCcw','w-3 h-3')} Overwrites löschen (${ovrCount})</button>` : ''}
               </div>
               <div class="flex flex-wrap gap-1">${chips.join('')}</div>
-              ${ovrCount ? `<div class="flex flex-wrap gap-1 pt-1 border-t border-white/10 text-[10px]">${ovrEntries.map(o => `<span class="px-1.5 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-400/45 text-fuchsia-200 font-bold tabular">★ Slot #${o.slot}: ${esc(o.ammo.name || 'Munition')}</span>`).join('')}</div>` : ''}
+              ${ovrCount ? `<div class="flex flex-wrap gap-1 pt-1 border-t bdr-line text-[10px]">${ovrEntries.map(o => `<span class="st-eq-badge is-acc">★ Slot #${o.slot}: ${esc(o.ammo.name || 'Munition')}</span>`).join('')}</div>` : ''}
             </div>`;
           }else{
-            slotsHtml = `<div class="p-2 rounded-lg bg-black/30 border bdr-line space-y-2 text-[11px]">
+            slotsHtml = `<div class="p-2 rounded-lg st-subtle-box space-y-2 text-[11px]">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <span class="text-[10px] font-bold t-mut">🎯 Großes Magazin (${mCap} Slots) – gezielten Slot überschreiben (1 = erster Schuss, aktuell bei Slot ${nextSlot || 'Leer'}):</span>
-                ${ovrCount ? `<button type="button" data-action="wp-mag-slot-clear" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-0.5 px-1.5 text-[10px] text-rose-300">↺ Alle löschen</button>` : ''}
+                <span class="text-[10px] font-semibold t-mut inline-flex items-center gap-1">${icon('target','w-3 h-3')} Großes Magazin (${mCap} Slots, aktuell ${nextSlot || 'Leer'})</span>
+                ${ovrCount ? `<button type="button" data-action="wp-mag-slot-clear" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-0.5 px-1.5 text-[10px]" style="color:var(--st-danger)">${icon('rotateCcw','w-3 h-3')} Alle löschen</button>` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-bold t-mut">Slot #:</span>
-                <input id="inpMagSlot_${esc(w.id)}_${esc(m.id)}" type="text" inputmode="numeric" value="${nextSlot || 1}" class="inp w-16 text-center font-black py-1 px-1 text-xs tabular"/>
-                <button type="button" data-action="wp-mag-slot-pick-inp" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-1 px-2.5 text-[11px] font-extrabold border-fuchsia-400/55 bg-fuchsia-500/15 text-fuchsia-200">★ Munition für Slot wählen</button>
+                <span class="text-[10px] font-semibold t-mut">Slot #</span>
+                <input id="inpMagSlot_${esc(w.id)}_${esc(m.id)}" type="text" inputmode="numeric" value="${nextSlot || 1}" class="inp w-16 text-center font-bold py-1 px-1 text-xs tabular"/>
+                <button type="button" data-action="wp-mag-slot-pick-inp" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" class="btn py-1 px-2.5 text-[11px] font-semibold bdr-acc bg-acc-soft text-acc">${icon('sparkles','w-3.5 h-3.5')} Munition wählen</button>
               </div>
-              ${ovrCount ? `<div class="flex flex-wrap gap-1">${ovrEntries.map(o => `<button type="button" data-action="wp-mag-slot-pick" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-slot="${o.slot}" class="btn py-0.5 px-2 text-[10px] border-fuchsia-400/55 bg-fuchsia-500/20 text-fuchsia-200 font-bold tabular">★ #${o.slot}: ${esc(o.ammo.name || 'Munition')}</button>`).join('')}</div>` : '<div class="text-[10px] t-mut">Keine Slot-Overwrites gesetzt (alle Slots nutzen die Standard-Munition).</div>'}
+              ${ovrCount ? `<div class="flex flex-wrap gap-1">${ovrEntries.map(o => `<button type="button" data-action="wp-mag-slot-pick" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-slot="${o.slot}" class="st-eq-badge is-acc cursor-pointer">★ #${o.slot}: ${esc(o.ammo.name || 'Munition')}</button>`).join('')}</div>` : '<div class="text-[10px] t-mut">Keine Slot-Overwrites gesetzt (Standard-Munition).</div>'}
             </div>`;
           }
         }
 
         const pct = Math.round((mCnt / mCap) * 100);
-        return `<div class="p-2 rounded-xl border ${isAct ? 'border-amber-400/75 bg-amber-500/12 shadow-sm' : 'bdr-line bg-black/25'} space-y-2 min-w-0">
+        const fillCol = mCnt === 0 ? 'var(--st-danger)' : isAct ? 'var(--st-warn)' : 'var(--st-info)';
+        return `<div class="st-mag-card ${isAct ? 'is-active' : ''}">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <button type="button" data-action="wp-mag-select" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="${isAct ? 'Aktuell in der Waffe eingelegt' : 'Dieses Magazin jetzt einlegen'}" class="btn h-7 px-2 text-[11px] font-black shrink-0 ${isAct ? 'bg-amber-500 text-slate-950 border-amber-300' : 'opacity-80 hover:opacity-100'}">${isAct ? '✓ Aktiv' : 'Einlegen'}</button>
-            <input data-wpmag-f="${esc(w.id)}:${esc(m.id)}:name" type="text" value="${esc(m.name)}" placeholder="Magazin #${idx + 1}" class="inp-line flex-1 min-w-[90px] text-xs font-extrabold"/>
-            <div class="flex items-center gap-1 shrink-0 tabular">
-              <button type="button" data-action="wp-mag-step" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-delta="-1" aria-label="1 Patrone weniger" class="btn w-7 h-7 p-0 text-xs font-black">−</button>
-              <span class="px-2 py-0.5 rounded-md bg-black/35 border ${mCnt === 0 ? 'border-rose-500/55 text-rose-300' : 'border-amber-400/45 text-amber-200'} text-xs font-black min-w-[48px] text-center">${mCnt}/${mCap}</span>
-              <button type="button" data-action="wp-mag-step" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-delta="1" aria-label="1 Patrone mehr" class="btn w-7 h-7 p-0 text-xs font-black">+</button>
+            <button type="button" data-action="wp-mag-select" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="${isAct ? 'Aktuell in der Waffe eingelegt' : 'Dieses Magazin jetzt einlegen'}" class="btn h-7 px-2 text-[11px] font-bold shrink-0 ${isAct ? 'btn-pri' : ''}">${isAct ? `${icon('check','w-3 h-3')}<span>Aktiv</span>` : 'Einlegen'}</button>
+            <input data-wpmag-f="${esc(w.id)}:${esc(m.id)}:name" type="text" value="${esc(m.name)}" placeholder="Magazin #${idx + 1}" class="inp-line flex-1 min-w-[90px] text-xs font-bold"/>
+            <div class="st-qty-stepper">
+              <button type="button" data-action="wp-mag-step" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-delta="-1" aria-label="1 Patrone weniger" class="st-qty-btn">−</button>
+              <span class="st-qty-val" style="color:${mCnt === 0 ? 'var(--st-danger)' : 'var(--st-warn)'}">${mCnt}/${mCap}</span>
+              <button type="button" data-action="wp-mag-step" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-delta="1" aria-label="1 Patrone mehr" class="st-qty-btn">+</button>
             </div>
             <input data-wpmag-f="${esc(w.id)}:${esc(m.id)}:cap" type="text" inputmode="numeric" value="${mCap}" data-tip="Individuelle Kapazität dieses Magazins" aria-label="Kapazität von ${esc(m.name)}" class="inp w-12 text-center font-bold py-1 px-1 text-[11px] tabular shrink-0"/>
           </div>
-          <div class="h-1.5 rounded-full bg-black/40 overflow-hidden"><div class="h-full transition-all ${mCnt === 0 ? 'bg-rose-500' : isAct ? 'bg-amber-400' : 'bg-sky-400/80'}" style="width:${pct}%"></div></div>
+          <div class="st-mag-track"><div class="st-mag-fill" style="width:${pct}%;background:${fillCol}"></div></div>
           <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <button type="button" data-action="wp-mag-defammo" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" aria-haspopup="menu" data-tip="Standard-Munition für alle regulären Slots dieses Magazins festlegen" class="inp py-1 px-2 text-[11px] font-bold flex items-center gap-1.5 max-w-full min-w-0 cursor-pointer hover:border-amber-400/70"><span class="truncate">🎯 ${esc(defAmmoLbl)}</span><span class="t-mut text-[9px] shrink-0">▾</span></button>
+            <button type="button" data-action="wp-mag-defammo" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" aria-haspopup="menu" data-tip="Standard-Munition für alle regulären Slots dieses Magazins festlegen" class="inp py-1 px-2 text-[11px] font-semibold flex items-center gap-1.5 max-w-full min-w-0 cursor-pointer"><span class="inline-flex items-center gap-1 truncate">${icon('crosshair','w-3 h-3')}<span class="truncate">${esc(defAmmoLbl)}</span></span><span class="t-mut shrink-0">${icon('chevronDown','w-3 h-3')}</span></button>
             <div class="flex flex-wrap items-center gap-1 shrink-0">
-              <button type="button" data-action="wp-mag-toggle-slots" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="Einzelne Schuss-Slots ansehen oder mit Spezialmunition überschreiben" class="btn py-1 px-2 text-[10px] font-extrabold ${m.slotsOpen ? 'btn-pri' : ovrCount ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-fuchsia-200' : ''}">★ Slots${ovrCount ? ` (${ovrCount})` : ''}</button>
-              <button type="button" data-action="wp-mag-fill" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="${cfg.autoSyncAmmo ? 'Magazin voll auffüllen' : 'Aus losem Vorrat auffüllen'}" class="btn py-1 px-2 text-[10px] font-bold">📥 Voll</button>
-              ${mCnt > 0 ? `<button type="button" data-action="wp-mag-empty" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="Magazin entleeren (Kugeln bleiben im losen Vorrat)" class="btn py-1 px-1.5 text-[10px]">📤</button>` : ''}
-              <button type="button" data-action="wp-mag-dup" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="Dieses Magazin inkl. Slot-Overwrites duplizieren" class="btn py-1 px-1.5 text-[10px]">📋</button>
-              ${cfg.mags.length > 1 ? `<button type="button" data-action="wp-mag-del" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="Magazin entfernen" class="btn py-1 px-1.5 text-[10px] hover:text-rose-400">✕</button>` : ''}
+              <button type="button" data-action="wp-mag-toggle-slots" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="Einzelne Schuss-Slots ansehen oder mit Spezialmunition überschreiben" class="st-wg-btn px-2 ${m.slotsOpen || ovrCount ? 'is-active' : ''}">${icon('sparkles','w-3 h-3')}<span>Slots${ovrCount ? ` (${ovrCount})` : ''}</span></button>
+              <button type="button" data-action="wp-mag-fill" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" data-tip="${cfg.autoSyncAmmo ? 'Magazin voll auffüllen' : 'Aus losem Vorrat auffüllen'}" class="st-wg-btn px-2">${icon('download','w-3 h-3')}<span>Voll</span></button>
+              ${mCnt > 0 ? `<button type="button" data-action="wp-mag-empty" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" aria-label="Magazin entleeren" data-tip="Magazin entleeren (Kugeln bleiben im losen Vorrat)" class="st-wg-btn is-icon">${icon('arrowUp','w-3 h-3')}</button>` : ''}
+              <button type="button" data-action="wp-mag-dup" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" aria-label="Magazin duplizieren" data-tip="Dieses Magazin inkl. Slot-Overwrites duplizieren" class="st-wg-btn is-icon">${icon('copy','w-3 h-3')}</button>
+              ${cfg.mags.length > 1 ? `<button type="button" data-action="wp-mag-del" data-wid="${esc(w.id)}" data-mid="${esc(m.id)}" aria-label="Magazin entfernen" data-tip="Magazin entfernen" class="st-wg-btn is-icon" style="color:var(--st-danger)">${icon('close','w-3 h-3')}</button>` : ''}
             </div>
           </div>
           ${slotsHtml}
@@ -939,24 +942,24 @@ export function renderWeaponMagazineSectionHtml(w){
     </div>
   </div>` : '';
 
-  const activeAmmoDmgHtml = info.ammo ? `<div class="flex flex-wrap items-center gap-1.5 tabular pt-1">
-    <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Schnitt: <strong class="text-amber-300 font-black">${esc(info.ammo.dmgCut)}</strong></span>
-    <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Durchstoß: <strong class="text-amber-300 font-black">${esc(info.ammo.dmgPierce)}</strong></span>
-    <span class="px-2 py-0.5 rounded-md bg-black/25 border bdr-line text-[11px] font-semibold">Einschlag: <strong class="text-amber-300 font-black">${esc(info.ammo.dmgImpact)}</strong></span>
-    ${(info.ammo.tags || []).map(tg => `<span class="tag !border-amber-400/45 !bg-amber-500/15 !text-amber-300">${esc(fmtTagLabel(tg.name, tg.x))}</span>`).join('')}
+  const activeAmmoDmgHtml = info.ammo ? `<div class="flex flex-wrap items-center gap-1.5 tabular pt-0.5">
+    <span class="st-eq-badge">Schnitt <strong style="color:var(--st-warn)">${esc(info.ammo.dmgCut)}</strong></span>
+    <span class="st-eq-badge">Durchstoß <strong style="color:var(--st-warn)">${esc(info.ammo.dmgPierce)}</strong></span>
+    <span class="st-eq-badge">Einschlag <strong style="color:var(--st-warn)">${esc(info.ammo.dmgImpact)}</strong></span>
+    ${(info.ammo.tags || []).map(tg => `<span class="st-eq-badge is-warn">${esc(fmtTagLabel(tg.name, tg.x))}</span>`).join('')}
   </div>` : '';
 
-  return `<div class="pt-2 border-t border-amber-500/30 space-y-2 min-w-0">
+  return `<div class="pt-2 border-t bdr-line space-y-2 min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0 tabular">
-        <button type="button" data-action="wp-mag-toggle-exp" data-wid="${esc(w.id)}" class="btn h-7 px-2 text-[11px] font-black border-amber-400/50 bg-amber-500/15 text-amber-200">${cfg.expanded ? '▾' : '▸'} 📦 Magazine (${cfg.mags.length})</button>
-        <span class="px-2 py-0.5 rounded-md border text-[11px] font-black ${info.count === 0 ? 'border-rose-500/60 bg-rose-500/20 text-rose-200' : 'border-amber-400/55 bg-amber-500/15 text-amber-200'}">${esc(activeMag?.name || 'Magazin')}: ${info.count}/${info.cap}</span>
-        <span class="text-[11px] font-bold ${info.isOverride ? 'text-fuchsia-300' : 't-mut'} truncate max-w-full">${info.count > 0 ? `Nächster: Slot #${info.nextSlot} (${info.isOverride ? '★ ' : ''}${esc(nextAmmoName)})` : 'Magazin leer!'}</span>
+        <button type="button" data-action="wp-mag-toggle-exp" data-wid="${esc(w.id)}" class="st-wg-btn px-2 is-active">${icon(cfg.expanded ? 'chevronDown' : 'chevronRight','w-3 h-3')}${icon('package','w-3.5 h-3.5')}<span>Magazine (${cfg.mags.length})</span></button>
+        <span class="st-eq-badge ${info.count === 0 ? 'is-danger' : 'is-warn'}">${esc(activeMag?.name || 'Magazin')}: ${info.count}/${info.cap}</span>
+        <span class="text-[11px] font-semibold truncate max-w-full" style="color:${info.isOverride ? 'var(--accT)' : 'var(--mut)'}">${info.count > 0 ? `Nächster: #${info.nextSlot} (${info.isOverride ? '★ ' : ''}${esc(nextAmmoName)})` : 'Magazin leer'}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-        <button type="button" data-action="wp-mag-shoot" data-wid="${esc(w.id)}" ${info.count <= 0 ? 'disabled' : ''} class="btn bg-amber-500 text-slate-950 border-amber-300 py-1 px-2.5 text-[11px] font-black">🏹 −1 Schuss</button>
-        <button type="button" data-action="wp-mag-reload" data-wid="${esc(w.id)}" ${!nextReload ? 'disabled' : ''} data-tip="${nextReload ? `Lädt „${esc(nextReload.name)}“ (${nextReload.count}/${nextReload.cap}) ein` : 'Kein weiteres geladenes Magazin verfügbar'}" class="btn py-1 px-2.5 text-[11px] font-black ${info.count === 0 && nextReload ? 'btn-ok ring-1 ring-emerald-300' : 'bdr-acc bg-acc-soft text-acc'}">🔄 Nachladen${nextReload ? ` (${nextReload.count}/${nextReload.cap})` : ''}</button>
-        <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Magazin-System für diese Waffe deaktivieren" class="btn py-1 px-2 text-[10px] opacity-75 hover:opacity-100">Aus</button>
+        <button type="button" data-action="wp-mag-shoot" data-wid="${esc(w.id)}" ${info.count <= 0 ? 'disabled' : ''} class="btn py-1 px-2.5 text-[11px] font-bold" style="background:var(--st-warn-s);border-color:var(--st-warn-b);color:var(--st-warn)">${icon('crosshair','w-3.5 h-3.5')}<span>−1 Schuss</span></button>
+        <button type="button" data-action="wp-mag-reload" data-wid="${esc(w.id)}" ${!nextReload ? 'disabled' : ''} data-tip="${nextReload ? `Lädt „${esc(nextReload.name)}“ (${nextReload.count}/${nextReload.cap}) ein` : 'Kein weiteres geladenes Magazin verfügbar'}" class="btn py-1 px-2.5 text-[11px] font-bold ${info.count === 0 && nextReload ? 'btn-ok' : 'bdr-acc bg-acc-soft text-acc'}">${icon('refresh','w-3.5 h-3.5')}<span>Nachladen${nextReload ? ` (${nextReload.count}/${nextReload.cap})` : ''}</span></button>
+        <button type="button" data-action="wp-mag-toggle" data-wid="${esc(w.id)}" data-tip="Magazin-System für diese Waffe deaktivieren" class="st-wg-btn px-2">Aus</button>
       </div>
     </div>
     ${activeAmmoDmgHtml}
@@ -969,17 +972,20 @@ export function renderDiceMagazineStripHtml(w){
   const info = getWeaponNextShotInfo(w, S);
   const nextReload = info.nextReloadMag;
   const ammoNm = info.ammo ? (String(info.ammo.name || '').trim() || 'Munition') : 'Keine Munition';
-  return `<div class="p-2 rounded-lg border ${info.count === 0 ? 'border-rose-500/60 bg-rose-500/12' : 'border-amber-400/45 bg-amber-500/10'} flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular min-w-0">
+  const boxStyle = info.count === 0
+    ? 'border-color:var(--st-danger-b);background:var(--st-danger-s)'
+    : 'border-color:var(--st-warn-b);background:var(--st-warn-s)';
+  return `<div class="p-2 rounded-lg border flex flex-wrap items-center justify-between gap-1.5 text-[11px] tabular min-w-0" style="${boxStyle}">
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="font-black ${info.count === 0 ? 'text-rose-300' : 'text-amber-300'}">📦 ${esc(info.mag?.name || 'Magazin')}: ${info.count}/${info.cap}</span>
-        <span class="text-[10px] t-mut">(${info.readyMagCount}/${w.magCfg.mags.length} Mag. bereit)</span>
+        <span class="font-bold inline-flex items-center gap-1" style="color:${info.count === 0 ? 'var(--st-danger)' : 'var(--st-warn)'}">${icon('package','w-3.5 h-3.5')}<span>${esc(info.mag?.name || 'Magazin')}: ${info.count}/${info.cap}</span></span>
+        <span class="text-[10px] t-mut">(${info.readyMagCount}/${w.magCfg.mags.length} bereit)</span>
       </div>
-      <div class="text-[10px] truncate ${info.isOverride ? 'text-fuchsia-300 font-extrabold' : 't-mut'}">${info.count > 0 ? `Nächster Schuss: Slot #${info.nextSlot} • ${info.isOverride ? '★ ' : ''}${esc(ammoNm)}` : '⚠️ Magazin leer – bitte nachladen!'}</div>
+      <div class="text-[10px] truncate" style="color:${info.isOverride ? 'var(--accT)' : 'var(--mut)'}">${info.count > 0 ? `Nächster Schuss: #${info.nextSlot} · ${info.isOverride ? '★ ' : ''}${esc(ammoNm)}` : 'Magazin leer – bitte nachladen'}</div>
     </div>
     <div class="flex items-center gap-1 shrink-0">
-      <button type="button" data-action="wp-mag-shoot" data-wid="${esc(w.id)}" ${info.count <= 0 ? 'disabled' : ''} class="btn py-1 px-2 text-[10px] font-black bg-amber-500 text-slate-950 border-amber-300">🏹 −1</button>
-      <button type="button" data-action="wp-mag-reload" data-wid="${esc(w.id)}" ${!nextReload ? 'disabled' : ''} class="btn py-1 px-2 text-[10px] font-black ${info.count === 0 && nextReload ? 'btn-ok' : 'bdr-acc bg-acc-soft text-acc'}">🔄 Nachladen</button>
+      <button type="button" data-action="wp-mag-shoot" data-wid="${esc(w.id)}" ${info.count <= 0 ? 'disabled' : ''} class="btn py-1 px-2 text-[10px] font-bold" style="background:var(--surf-solid);border-color:var(--st-warn-b);color:var(--st-warn)">${icon('crosshair','w-3 h-3')}<span>−1</span></button>
+      <button type="button" data-action="wp-mag-reload" data-wid="${esc(w.id)}" ${!nextReload ? 'disabled' : ''} class="btn py-1 px-2 text-[10px] font-bold ${info.count === 0 && nextReload ? 'btn-ok' : 'bdr-acc bg-acc-soft text-acc'}">${icon('refresh','w-3 h-3')}<span>Nachladen</span></button>
     </div>
   </div>`;
 }
