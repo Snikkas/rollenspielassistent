@@ -2570,7 +2570,7 @@ export function normalizeInitiativeState(raw){
 export function createEmptyRegistry(){
   return {users:{},claims:{},charCampaigns:{},enemyMeta:{},enemyFolders:[],initiatives:{},publicNotes:{},campaignSharedNotes:{},deletedCharIds:[],campaigns:[{id:'default',name:'Ohne Kampagne / Allgemein',allowedUsers:[],gmUsers:[],img:'',archived:false,archivedAt:'',archivedAtMs:0}],gmUsers:[],lobbyLogo:'',adminHash:'',diceFeed:[],diceClearedAt:0,diceClearedByCamp:{},charLobby:{},charStats:{}};
 }
-export const CLOUD={serverUrl:'',list:[],trashedList:[],trashedLoading:false,trashedError:'',confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,deviceTrusted:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,liveRelayEnabled:true,liveDiceTopic:'',authChecked:false,authConfigured:true,authServerAvailable:true,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharMode:'blank',newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',newCharImportData:null,newCharImportFileName:'',newCharImportPreview:null,newCharImportItems:[],newCharImportBusy:false,newCharImportError:'',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
+export const CLOUD={serverUrl:'',list:[],archivedList:[],archivedLoading:false,archivedError:'',trashedList:[],trashedLoading:false,trashedError:'',openSheetArchiveState:null,adminCharSearch:'',adminCharStatus:'all',adminCharOwner:'',adminCharCamp:'',adminCharType:'heroes',confirmAdminTrashCharId:null,confirmPermDelTrashId:null,confirmEmptyTrash:false,confirmArchCampId:null,confirmDelCampId:null,loading:false,loadingCharId:'',syncing:false,error:'',lastSyncTs:'',viewingRemote:false,remoteCharId:'',confirmDelCloudId:null,confirmDelCampPageId:null,filterMine:false,lobbyCharSearch:'',currentUser:'',isAdmin:false,isSuperAdmin:false,has2fa:false,deviceTrusted:false,backupCodesRemaining:0,totpEnabledAtMs:0,usersWith2fa:[],mustChangePassword:false,superAdminKey:'snikkas',coAdmins:[],hasInviteCode:false,inviteCode:'',inviteRequired:true,hasAnyUsers:true,liveRelayEnabled:true,liveDiceTopic:'',authChecked:false,authConfigured:true,authServerAvailable:true,userMgmtOpen:false,activeCampaignId:'default',campAction:'',newCharOpen:false,newCharMode:'blank',newCharName:'',newCharAncestry:'',newCharConcept:'',newCharCampId:'default',newCharImportData:null,newCharImportFileName:'',newCharImportPreview:null,newCharImportItems:[],newCharImportBusy:false,newCharImportError:'',gmEnemiesOpen:true,gmEnemyTab:'active',gmEnemySearch:'',gmEnemyStanceFilter:'',templatesOpen:false,templateFilter:'all',templateSearch:'',newTemplateOpen:false,newTemplateName:'',newTemplateAncestry:'',newTemplateConcept:'',newTemplateCategory:'',newTemplateStance:'',newTemplateAsEnemyCampId:'',publicNotesOpen:false,activePublicPageKey:'',registryLoaded:false,diceFeed:[],secretRolls:[],diceConnected:false,diceToast:true,diceCollapsed:false,lobbyDiceH:340,galleryCollapsed:false,confirmClearDice:false,registry:createEmptyRegistry()};
 export function syncNewCharImportLegacyFields(){
   const items=Array.isArray(CLOUD.newCharImportItems)?CLOUD.newCharImportItems.filter(Boolean):[];
   if(!items.length){
@@ -2614,9 +2614,19 @@ export function resetNewCharDraft(){
 }
 export function resetCloudRuntimeState(){
   CLOUD.list=[];
+  CLOUD.archivedList=[];
+  CLOUD.archivedLoading=false;
+  CLOUD.archivedError='';
   CLOUD.trashedList=[];
   CLOUD.trashedLoading=false;
   CLOUD.trashedError='';
+  CLOUD.openSheetArchiveState=null;
+  CLOUD.adminCharSearch='';
+  CLOUD.adminCharStatus='all';
+  CLOUD.adminCharOwner='';
+  CLOUD.adminCharCamp='';
+  CLOUD.adminCharType='heroes';
+  CLOUD.confirmAdminTrashCharId=null;
   CLOUD.confirmPermDelTrashId=null;
   CLOUD.confirmEmptyTrash=false;
   CLOUD.confirmArchCampId=null;
@@ -3903,6 +3913,7 @@ export function generateUniqueCharId(excludeIds=[]){
   if(Array.isArray(excludeIds)) excludeIds.forEach(add);
   add(S?.charId);
   (CLOUD.list||[]).forEach(c=>add(c?.id||c?.charId));
+  (CLOUD.archivedList||[]).forEach(c=>add(c?.id||c?.charId));
   (CLOUD.trashedList||[]).forEach(c=>add(c?.id||c?.charId));
   const reg=CLOUD.registry||{};
   [reg.claims,reg.charCampaigns,reg.charLobby,reg.enemyMeta,reg.publicNotes,reg.charStats].forEach(obj=>{
@@ -3932,6 +3943,11 @@ export function prepareImportedCharacterData(raw,opts={}){
   delete src._trashedAt;
   delete src._trashedAtMs;
   delete src._trashedBy;
+  delete src._archived;
+  delete src._archivedAt;
+  delete src._archivedAtMs;
+  delete src._archivedBy;
+  delete src._archivedPrevLobby;
   delete src.id;
   src.charId=newCharId;
   src.owner=String(opts.owner??CLOUD.currentUser??'').trim();
@@ -3950,11 +3966,15 @@ export function prepareImportedCharacterData(raw,opts={}){
   return src;
 }
 
-export const getCharOwner=id=>{const ch=CLOUD.list.find(x=>x.id===id);const cl=CLOUD.registry.claims?.[id];return String(cl!==undefined?cl:(ch?.owner||'')).trim();};
+export const getCharOwner=id=>{
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===id)||(CLOUD.archivedList||[]).find(x=>x&&x.id===id)||(CLOUD.trashedList||[]).find(x=>x&&x.id===id);
+  const cl=CLOUD.registry.claims?.[id];
+  return String(cl!==undefined?cl:(ch?.owner||'')).trim();
+};
 export const getCharCampaignId=id=>{
   const camps=getActiveCampaigns();
   const validIds=new Set(camps.map(c=>c.id));
-  const ch=CLOUD.list.find(x=>x.id===id);
+  const ch=(CLOUD.list||[]).find(x=>x&&x.id===id)||(CLOUD.archivedList||[]).find(x=>x&&x.id===id)||(CLOUD.trashedList||[]).find(x=>x&&x.id===id);
   const regC=CLOUD.registry.charCampaigns?.[id];
   const raw=String(regC!==undefined&&regC!==''?regC:(ch?.campaignId||(S.charId===id?S.campaignId:'')||'default')).trim()||'default';
   return validIds.has(raw)?raw:'default';
