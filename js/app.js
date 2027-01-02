@@ -11,7 +11,7 @@ import {
   resetCloudRuntimeState, resetNewCharDraft, getNewCharImportItems, syncNewCharImportLegacyFields, validateImportedCharacterJson, findDuplicateCharacterName, syncPwUseCostsLegacy, normIniDir, cycleIniDir, makeDefaultStatusEffects, makeWoundEntry, defaultState, setS, setD, clearDiceLogs, syncBodyScrollLock, positionFloatingMenu, openCtxMenu, closeCtxMenu, closePwDropdown, repositionOpenPwMenus, hydrateWinPrefs, saveWinPref, clearWinPref, applyWinFrame, bringWinToFront, cancelWinAnim, animateWinTransition, isWinOccluded, setPwMode, setPwReadWidth, normalizeCampaigns, normalizeEnemyMeta, getUserBgLocalKey, getCampaigns, getActiveCampaigns, getAccessibleCampaigns, setUserCampaignOrder, resetUserCampaignOrder, setActiveCampaign, canManageCampaign, canManageIconsOrMarkers, canDeleteTokenMarker, canClearLiveDice, getCreatableCampaigns, isEnemySheet, getEnemyMeta, canManageEnemySheet, canViewEnemySheet, ensureAllRegistryUsers, findUserKeyByName, findUserKeyById, getUserAvatar, canViewUserProfile, saveRegistryLocal, saveSecretRollsLocal, getActiveLiveCampaignId, captureScrollState, restoreScrollState, toast, triggerNiceEasterEgg, logChron, mergeLoaded, saveLastActiveTab, save, flushPendingSave, saveSoon, load, flushThemePrefsSync, cancelThemePrefsSync, applySessionTheme, persistCurrentThemeChange, syncPalDraftFromSlot, applyTheme, CUSTOM_ICONS, TOKEN_MARKERS, findMainArt, getPwMainArts, findActionSub, isReservedPwTerm, getWeaponSubtype, isWeaponMassiv, isArmorShield, isWeaponBlockable, getShieldBlockZones, syncItemBlockZones, normDmgType, normDmgPool, normActionRoll, getPowerRollAt, setPowerRollAt, findStatusDef, getAllStatusDefs, getStatusSpecKeys, getStatusSpecStacksForKey, getConflictingStatusKeysForSpec, pickFirstNonConflictingStatusKey, normStatusSpec, normXferEntry, normCustomStatusDef, normCustomStatusModule, normArmorTagMod, normArmorTagDef, getSheetDmgTypeList, getSheetMlpDmgTypeList, makeWeapon, makeAmmo, makeArmor, makeInvItem, makeEqSecMeta, makeChrSecMeta, makeSection, makeSkSection, makeInvSection, makePower, makeAugment, syncEquipmentToInventory, stepInvQtyValue, getBaseFormAttributes, S, D, CN, LD, INI, FBW, DOCK, saveDockPrefs, clampDockWidth, isDockTool, isToolDockedInStudio, DUEL, COMBAT, isMobileLayout, CTX_MENU, getWinState, hasSavedWinPref, savedEffRanges, savedPwRanges, lastPwFieldById, pwQuickKey, UI, LIVE_TAB_ID, PATCHNOTES, FEEDBACK, CLOUD, CLOUD_SYNC, PWLIB, getCharOwner, getCharCampaignId, canManageChar, getEditStyleSlot
 } from './state.js';
 import {
-  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
+  getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, collectPowerPackExistingMatches, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
   updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, fetchArchivedCharacters, archiveCloudCharacter, unarchiveCloudCharacter, publishCharLobbyChange, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
@@ -65,7 +65,7 @@ import {
   beginDeploy, finishDeploy, needsDeployPrompt, calcPowerOverdraftPlan, renderOverdraftBannerHtml, getFxPromptConfirmMeta, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, refreshAdminCharsListDOM, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibFooterDOM, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, refreshAdminCharsListDOM, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
   ensureWikiLoaded, resetWikiCacheOnLogout
@@ -7745,6 +7745,10 @@ document.addEventListener('click',async e=>{
       PWLIB.filterTier='';
       PWLIB.inspectKey='';
       PWLIB.previewId='';
+      PWLIB.newSecOpen=false;
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.newSecForKey='';
       clearPwLibSelection();
       if(!CLOUD.isAdmin&&PWLIB.tab==='admin') PWLIB.tab='basis';
       renderModal();
@@ -7761,6 +7765,11 @@ document.addEventListener('click',async e=>{
       PWLIB.filterTier='';
       PWLIB.inspectKey='';
       PWLIB.previewId='';
+      PWLIB.pendingImport=null;
+      PWLIB.newSecOpen=false;
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.newSecForKey='';
       renderModal();
       break;
     }
@@ -7771,7 +7780,7 @@ document.addEventListener('click',async e=>{
     }
     case 'pwlib-sync-basis': {
       const mode=el.dataset.mode==='updateExisting'?'updateExisting':'skipExisting';
-      await fetchAndSyncBasisPowers(mode);
+      await fetchAndSyncBasisPowers(mode,{targetSectionId:PWLIB.targetSecId});
       if(UI.modal==='powerLibrary') renderModal();
       break;
     }
@@ -7803,7 +7812,7 @@ document.addEventListener('click',async e=>{
       PWLIB.inspectKey='';
       renderModal();
       const sInp=$('pwlibSearchInp');
-      if(sInp) sInp.focus();
+      if(sInp) sInp.focus({preventScroll:true});
       break;
     }
     case 'pwlib-inspect': {
@@ -7852,23 +7861,26 @@ document.addEventListener('click',async e=>{
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk||!id){toast('⚠️ Eintrag nicht gefunden.');break;}
-      const importOpts={
-        targetSectionId:PWLIB.targetSecId,
-        dedupeMode:PWLIB.dedupeMode,
-        onlySectionIds:[],
-        onlyPowerIds:kind==='power'?[id]:[],
-        onlyAugmentIds:kind==='augment'?[id]:[],
-        allPacks
-      };
-      const res=importPowerPackIntoSheet(pk,importOpts);
-      toast(formatPwLibImportToast(res,pk.name),4500);
-      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      const itemObj=(kind==='augment'?(pk.augments||[]):(pk.powers||[])).find(x=>x&&String(x.id||'')===id)||null;
+      startPwLibImport({
+        label:String(itemObj?.name||pk.name||'Eintrag'),
+        jobs:[{
+          pack:pk,
+          opts:buildPwLibJobOpts({
+            onlySectionIds:[],
+            onlyPowerIds:kind==='power'?[id]:[],
+            onlyAugmentIds:kind==='augment'?[id]:[],
+            allPacks
+          })
+        }],
+        clearSelAfter:false
+      });
       break;
     }
     case 'pwlib-import-selected-all': {
       const allPacks=getAllLibraryPacks();
       const selSec=PWLIB.selSecIds||{}, selPw=PWLIB.selPwIds||{}, selAug=PWLIB.selAugIds||{};
-      const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
+      const jobs=[];
       allPacks.forEach(pk=>{
         const secIdSet=new Set((pk.sections||[]).map(s=>String(s.id||'')));
         const pwIdSet=new Set((pk.powers||[]).map(p=>String(p.id||'')));
@@ -7877,26 +7889,13 @@ document.addEventListener('click',async e=>{
         const onlyPowerIds=Object.keys(selPw).filter(k=>selPw[k]&&pwIdSet.has(k));
         const onlyAugmentIds=Object.keys(selAug).filter(k=>selAug[k]&&augIdSet.has(k));
         if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length) return;
-        const r=importPowerPackIntoSheet(pk,{
-          targetSectionId:PWLIB.targetSecId,
-          dedupeMode:PWLIB.dedupeMode,
-          onlySectionIds,onlyPowerIds,onlyAugmentIds,
-          allPacks,silent:true
+        jobs.push({
+          pack:pk,
+          opts:buildPwLibJobOpts({onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks})
         });
-        totals.addedSec+=r.addedSec;
-        totals.addedPw+=r.addedPw;
-        totals.addedAug+=r.addedAug;
-        totals.addedGenericAug+=(r.addedGenericAug||0);
-        totals.autoLinkedAugs+=r.autoLinkedAugs;
-        totals.updatedPw+=r.updatedPw;
-        totals.skipped+=r.skipped;
-        (r.duplicateNames||[]).forEach(n=>{if(!totals.duplicateNames.includes(n))totals.duplicateNames.push(n);});
-        (r.fullSlotNotices||[]).forEach(n=>totals.fullSlotNotices.push(n));
       });
-      clearPwLibSelection();
-      toast(formatPwLibImportToast(totals,'Auswahl'),5000);
-      renderAll();
-      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      if(!jobs.length){toast('Bitte zuerst mindestens einen Eintrag auswählen.');break;}
+      startPwLibImport({label:'Auswahl',jobs,clearSelAfter:true});
       break;
     }
     case 'pwlib-toggle-cat': {
@@ -7969,9 +7968,7 @@ document.addEventListener('click',async e=>{
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk){toast('⚠️ Paket nicht gefunden.');break;}
-      const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,allPacks});
-      clearPwLibSelection();
-      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      startPwLibImport({label:pk.name,jobs:[{pack:pk,opts:buildPwLibJobOpts({allPacks})}],clearSelAfter:true});
       break;
     }
     case 'pwlib-import-sec': {
@@ -7979,9 +7976,8 @@ document.addEventListener('click',async e=>{
       const allPacks=getAllLibraryPacks();
       const pk=allPacks.find(p=>p.id===pid);
       if(!pk||!secId){toast('⚠️ Sektion nicht gefunden.');break;}
-      const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds:[secId],allPacks});
-      clearPwLibSelection();
-      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      const secObj=(pk.sections||[]).find(s=>s&&String(s.id||'')===secId)||null;
+      startPwLibImport({label:String(secObj?.name||pk.name||'Sektion'),jobs:[{pack:pk,opts:buildPwLibJobOpts({onlySectionIds:[secId],allPacks})}],clearSelAfter:true});
       break;
     }
     case 'pwlib-import-selected': {
@@ -7995,10 +7991,43 @@ document.addEventListener('click',async e=>{
       const onlySectionIds=Object.keys(PWLIB.selSecIds||{}).filter(k=>PWLIB.selSecIds[k]&&secIdSet.has(k));
       const onlyPowerIds=Object.keys(PWLIB.selPwIds||{}).filter(k=>PWLIB.selPwIds[k]&&pwIdSet.has(k));
       const onlyAugmentIds=Object.keys(PWLIB.selAugIds||{}).filter(k=>PWLIB.selAugIds[k]&&packAugIdSet.has(k));
-      if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length){toast('ℹ️ Bitte zuerst mindestens eine Sektion, Kraft oder ein Augment auswählen.');break;}
-      const res=importPowerPackIntoSheet(pk,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode,onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks});
-      clearPwLibSelection();
-      if(UI.modal==='powerLibrary') refreshPwLibListDOM();
+      if(!onlySectionIds.length&&!onlyPowerIds.length&&!onlyAugmentIds.length){toast('Bitte zuerst mindestens eine Sektion, Kraft oder ein Augment auswählen.');break;}
+      startPwLibImport({label:pk.name,jobs:[{pack:pk,opts:buildPwLibJobOpts({onlySectionIds,onlyPowerIds,onlyAugmentIds,allPacks})}],clearSelAfter:true});
+      break;
+    }
+    case 'pwlib-confirm-import': {
+      const pend=PWLIB.pendingImport;
+      if(!pend||!Array.isArray(pend.jobs)||!pend.jobs.length){PWLIB.pendingImport=null;refreshPwLibFooterDOM();break;}
+      const rawMode=String(el.dataset.mode||'replaceInPlace');
+      const mode=['replaceInPlace','renameOld','renameNew','skipExisting'].includes(rawMode)?rawMode:'replaceInPlace';
+      executePwLibImportJobs({label:pend.label,jobs:pend.jobs,mode,clearSelAfter:Boolean(pend.clearSelAfter)});
+      break;
+    }
+    case 'pwlib-cancel-import': {
+      PWLIB.pendingImport=null;
+      refreshPwLibFooterDOM();
+      break;
+    }
+    case 'pwlib-open-new-sec': {
+      PWLIB.newSecOpen=true;
+      PWLIB.newSecForKey=String(el.dataset.forKey||'');
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.pendingImport=null;
+      refreshPwLibFooterDOM();
+      setTimeout(()=>$('pwlibNewSecNameInp')?.focus({preventScroll:true}),10);
+      break;
+    }
+    case 'pwlib-cancel-new-sec': {
+      PWLIB.newSecOpen=false;
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.newSecForKey='';
+      refreshPwLibFooterDOM();
+      break;
+    }
+    case 'pwlib-create-sec': {
+      createPwLibTargetSection();
       break;
     }
     case 'pwlib-admin-pick-pack': {
@@ -9242,6 +9271,7 @@ document.addEventListener('input',e=>{
           it.name=val;
           el.dataset.prevName=val;
           syncLiveCalculations(true);
+          saveSoon();
         }
       }else{
         it[f]=f==='useAmt'?toInt(el.value,0):val;
@@ -10824,16 +10854,62 @@ document.addEventListener('change',e=>{
     if(ctx) compressImg(el.files[0],ctx.maxDim,ctx.quality,url=>applyImgUrlForContext(ctx,url,false));
     el.value='';return;
   }
+  if(el.dataset.pwlibItemSec){
+    const key=String(el.dataset.pwlibItemSec||'');
+    if(!PWLIB.itemTargetSecs||typeof PWLIB.itemTargetSecs!=='object') PWLIB.itemTargetSecs={};
+    if(el.value==='__new__'){
+      el.value=String(PWLIB.itemTargetSecs[key]||'');
+      PWLIB.newSecOpen=true;
+      PWLIB.newSecForKey=key;
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.pendingImport=null;
+      refreshPwLibFooterDOM();
+      setTimeout(()=>$('pwlibNewSecNameInp')?.focus({preventScroll:true}),10);
+      return;
+    }
+    if(!el.value) delete PWLIB.itemTargetSecs[key];
+    else PWLIB.itemTargetSecs[key]=el.value;
+    if(UI.modal==='powerLibrary'){
+      if(PWLIB.tab==='local') renderModal();
+      else refreshPwLibListDOM();
+    }
+    return;
+  }
   if(el.dataset.pwlibSel){
     const f=el.dataset.pwlibSel;
-    PWLIB[f]=el.value;
+    if(f==='newSecParentId'){
+      PWLIB.newSecParentId=el.value;
+      return;
+    }
+    if(f==='keepPackSubsections'){
+      PWLIB.keepPackSubsections=(el.value==='1');
+    }else if(f==='targetSecId'&&el.value==='__new__'){
+      el.value=String(PWLIB.targetSecId||'');
+      PWLIB.newSecOpen=true;
+      PWLIB.newSecForKey='';
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.pendingImport=null;
+      refreshPwLibFooterDOM();
+      setTimeout(()=>$('pwlibNewSecNameInp')?.focus({preventScroll:true}),10);
+      return;
+    }else{
+      PWLIB[f]=el.value;
+    }
     if(f==='adminSrc'){
       if(el.value.startsWith('sec:')){
         const sObj=(S.powerSections||[]).find(s=>s.id===el.value.slice(4));
         if(sObj&&!String(PWLIB.adminName||'').trim()) PWLIB.adminName=String(sObj.name||'').trim();
       }
     }
-    if(UI.modal==='powerLibrary') renderModal();
+    if(UI.modal==='powerLibrary'){
+      if(f==='targetSecId'&&PWLIB.tab!=='local'){
+        refreshPwLibListDOM();
+      }else{
+        renderModal();
+      }
+    }
     return;
   }
   if(el.dataset.pwlibEd && CLOUD.isAdmin && PWLIB.adminEdit?.draft){
@@ -10863,11 +10939,8 @@ document.addEventListener('change',e=>{
           Array.isArray(parsed.augments)
         );
         if(!valid){toast('⚠️ Ungültige Datei: Keine Kräfte, Augmente oder Sektionen gefunden.');return;}
-        const res=importPowerPackIntoSheet(parsed,{targetSectionId:PWLIB.targetSecId,dedupeMode:PWLIB.dedupeMode});
-        clearPwLibSelection();
         const lbl=String(parsed.name||parsed.profile?.name||file.name.replace(/\.json$/i,'')).trim();
-        toast(formatPwLibImportToast(res,lbl));
-        if(UI.modal==='powerLibrary') renderModal();
+        startPwLibImport({label:lbl,jobs:[{pack:parsed,opts:buildPwLibJobOpts()}],clearSelAfter:true});
       }catch(err){
         toast('⚠️ Ungültige JSON-Datei.');
       }
@@ -10885,6 +10958,101 @@ document.addEventListener('change',e=>{
   }
   if(el.id==='fileImport'&&el.files[0]){const r=new FileReader();r.onload=ev=>{try{mergeLoaded(JSON.parse(ev.target.result)); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; resetCloudSyncState({clearMeta:true,status:'saved',lastSyncTs:''}); UI.inLobby=false; UI.inHome=false; UI.sheetLoaded=true; UI.modal=null; syncBodyScrollLock(); exitLobbyNeutralDice(); renderAll(true);toast('Charakterbogen importiert!');}catch(err){toast('Ungültige JSON-Datei.');}};r.readAsText(el.files[0]);el.value='';}
 });
+
+function buildPwLibJobOpts(extra={}){
+  const targetSectionId=(PWLIB.targetSecId&&Array.isArray(S.powerSections)&&S.powerSections.some(s=>s&&s.id===PWLIB.targetSecId))?String(PWLIB.targetSecId):'';
+  return {
+    targetSectionId,
+    itemSectionMap:{...(PWLIB.itemTargetSecs||{})},
+    flattenIntoTargetSection:!PWLIB.keepPackSubsections,
+    ...extra
+  };
+}
+function executePwLibImportJobs({label='',jobs=[],mode='renameNew',clearSelAfter=false}={}){
+  const totals={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,renamedOld:0,renamedNew:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
+  (Array.isArray(jobs)?jobs:[]).forEach(job=>{
+    if(!job||!job.pack) return;
+    const r=importPowerPackIntoSheet(job.pack,{...(job.opts||{}),dedupeMode:mode,silent:true});
+    totals.addedSec+=r.addedSec;
+    totals.addedPw+=r.addedPw;
+    totals.addedAug+=r.addedAug;
+    totals.addedGenericAug+=(r.addedGenericAug||0);
+    totals.autoLinkedAugs+=r.autoLinkedAugs;
+    totals.updatedPw+=r.updatedPw;
+    totals.renamedOld+=(r.renamedOld||0);
+    totals.renamedNew+=(r.renamedNew||0);
+    totals.skipped+=r.skipped;
+    (r.fullSlotNotices||[]).forEach(n=>totals.fullSlotNotices.push(n));
+    (r.targetSectionNames||[]).forEach(sn=>{if(sn&&!totals.targetSectionNames.includes(sn))totals.targetSectionNames.push(sn);});
+  });
+  if(clearSelAfter) clearPwLibSelection();
+  PWLIB.pendingImport=null;
+  toast(formatPwLibImportToast(totals,label),5000);
+  renderAll();
+  if(UI.modal==='powerLibrary'){
+    if(PWLIB.tab==='local') renderModal();
+    else refreshPwLibListDOM();
+  }
+  return totals;
+}
+function startPwLibImport({label='',jobs=[],clearSelAfter=false}={}){
+  const validJobs=(Array.isArray(jobs)?jobs:[]).filter(j=>j&&j.pack);
+  if(!validJobs.length) return;
+  const dedupeMode=['ask','replaceInPlace','renameOld','renameNew','skipExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
+  if(dedupeMode==='ask'){
+    const duplicates=[];
+    let newCount=0;
+    validJobs.forEach(job=>{
+      const m=collectPowerPackExistingMatches(job.pack,job.opts||{});
+      (m.duplicates||[]).forEach(d=>duplicates.push(d));
+      newCount+=Number(m.newCount)||0;
+    });
+    if(duplicates.length>0){
+      PWLIB.pendingImport={label,jobs:validJobs,duplicates,newCount,totalCount:duplicates.length+newCount,clearSelAfter:Boolean(clearSelAfter)};
+      PWLIB.newSecOpen=false;
+      refreshPwLibFooterDOM();
+      return;
+    }
+  }
+  executePwLibImportJobs({label,jobs:validJobs,mode:dedupeMode==='ask'?'renameNew':dedupeMode,clearSelAfter:Boolean(clearSelAfter)});
+}
+function createPwLibTargetSection(){
+  const nm=String(PWLIB.newSecName||'').trim();
+  if(!nm){
+    toast('Bitte einen Namen für die neue Sektion eingeben.');
+    $('pwlibNewSecNameInp')?.focus({preventScroll:true});
+    return;
+  }
+  const rawParent=String(PWLIB.newSecParentId||'');
+  const parentId=(rawParent&&Array.isArray(S.powerSections)&&S.powerSections.some(s=>s&&s.id===rawParent))?rawParent:'';
+  const sec=makeSection(parentId);
+  sec.name=nm;
+  sec.collapsed=false;
+  S.powerSections.push(sec);
+  if(parentId){
+    const par=S.powerSections.find(s=>s&&s.id===parentId);
+    if(par) par.collapsed=false;
+  }
+  sanitizeSecHierarchy(S.powerSections);
+  const forKey=String(PWLIB.newSecForKey||'');
+  if(forKey){
+    if(!PWLIB.itemTargetSecs||typeof PWLIB.itemTargetSecs!=='object') PWLIB.itemTargetSecs={};
+    PWLIB.itemTargetSecs[forKey]=sec.id;
+  }else{
+    PWLIB.targetSecId=sec.id;
+  }
+  PWLIB.newSecOpen=false;
+  PWLIB.newSecName='';
+  PWLIB.newSecParentId='';
+  PWLIB.newSecForKey='';
+  save();
+  renderMain();
+  if(UI.modal==='powerLibrary'){
+    if(PWLIB.tab==='local') renderModal();
+    else refreshPwLibListDOM();
+  }
+  toast(`Sektion „${nm}“ erstellt und als Ziel gewählt`);
+}
 
 function updateNewCharDupHintDOM(){
   const box=$('newCharDupHint'), txt=$('newCharDupHintText');
@@ -13020,6 +13188,23 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();
     addCustomInitiativeEntry(getActiveInitiativeCampaignId());
     return;
+  }
+  if(e.target&&e.target.id==='pwlibNewSecNameInp'){
+    if(e.key==='Enter'){
+      e.preventDefault();
+      createPwLibTargetSection();
+      return;
+    }
+    if(e.key==='Escape'){
+      e.preventDefault();
+      e.stopPropagation();
+      PWLIB.newSecOpen=false;
+      PWLIB.newSecName='';
+      PWLIB.newSecParentId='';
+      PWLIB.newSecForKey='';
+      refreshPwLibFooterDOM();
+      return;
+    }
   }
   if(e.target&&e.target.id&&e.target.id.startsWith('skNameInp_')&&(e.key==='Enter'||e.key==='Escape')){
     e.preventDefault();

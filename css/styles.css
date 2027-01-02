@@ -1394,6 +1394,15 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
 .st-pwlib-tag.is-cost{border-color:var(--st-warn-b);background:var(--st-warn-s);color:var(--st-warn)}
 .st-pwlib-tag.is-dup{border-color:var(--st-info-b);background:var(--st-info-s);color:var(--st-info)}
 .st-pwlib-mobile-detail{display:none;margin-top:.55rem;padding-top:.55rem;border-top:1px solid var(--bdr)}
+.st-pwlib-foot{display:flex;flex-direction:column;gap:.55rem;width:100%;min-width:0}
+.st-pwlib-foot-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;width:100%;min-width:0}
+.st-pwlib-target-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;min-width:0;flex:1 1 280px}
+.st-pwlib-sec-sel{max-width:240px;width:auto;min-width:140px;flex:0 1 220px}
+.st-pwlib-newsec-inp{flex:1 1 180px;min-width:140px}
+.st-pwlib-item-sec-row{display:flex;flex-wrap:wrap;align-items:center;gap:.38rem;margin-top:.45rem;padding-top:.42rem;border-top:1px dashed var(--bdr);font-size:.7rem;min-width:0}
+.st-pwlib-item-sec-sel{min-width:130px;max-width:240px;flex:1 1 150px;padding:.2rem .45rem!important;font-size:.7rem}
+.st-pwlib-item-sec-sel.is-custom{border-color:var(--accB)!important;background:color-mix(in srgb,var(--accS) 45%,var(--surf))!important;color:var(--acc)}
+.st-pwlib-info-box{border:1px solid var(--accB);background:var(--surf);border-radius:.7rem;padding:.65rem .75rem;display:flex;flex-direction:column;gap:.5rem;min-width:0}
 @media (max-width:899px){
   .st-pwlib-split{grid-template-columns:minmax(0,1fr)}
   .st-pwlib-list{max-height:none;overflow-y:visible;padding-right:0}
@@ -1401,7 +1410,8 @@ html:not(.dark) [style*="color: #fde047" i]{color:var(--st-ap)!important}
   .st-pwlib-mobile-detail{display:block}
 }
 @media (max-width:767px){
-  .st-pwlib-search-inp{font-size:16px}
+  .st-pwlib-search-inp,.st-pwlib-sec-sel,.st-pwlib-item-sec-sel,.st-pwlib-newsec-inp{font-size:16px}
+  .st-pwlib-sec-sel,.st-pwlib-item-sec-sel{max-width:none;flex:1 1 160px;width:100%}
 }
 
 /* === Scherbensturm Studio: Regelwerk (Wiki) (Schnell-Modal ↔ Vollbild) === */
