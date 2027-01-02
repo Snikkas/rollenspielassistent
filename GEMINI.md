@@ -21,10 +21,6 @@
     1. Führe `git fetch origin main beta` und `git log --oneline origin/beta..origin/main` aus.
     2. **STOPP & HINWEIS**, sobald dort Commits erscheinen, die nur auf `main` (Live) liegen, aber nicht auf `beta` (z. B. vergessene Live-Hotfixes oder Rollback-Commits). Liste dem Nutzer diese Commits vor jeder Aktion klar auf und erkläre die Auswirkungen.
     3. **Fehlende Live-Hotfixes:** Übernimm fehlende Live-Fixes zuerst sauber auf einen Integrations-/Release-Branch (z. B. per `git cherry-pick` oder gezieltem Abgleich) und teste alles mit `npm run test:all`, damit durch das Beta-Release **kein einziger Live-Patch verloren geht**.
-    4. **Einmaliger Sonderfall für das erste große Release nach PR #83 (Rollback-Commit `a768711` auf `main`):**
-       - `main` wurde per PR #83 (`a768711`) ohne History-Verlust auf PR #71 (`9c6cadd`, vor Studio-Overhaul & 2FA) zurückgestellt, während `beta` auf dem neueren Stand (`21aacdd` + Folge-PRs) weiterläuft.
-       - **WARNUNG:** Ein direkter GitHub-Merge `beta` → `main` würde wegen der Git-Merge-Base den Rollback `a768711` behalten und Studio-Overhaul/2FA auf `main` wieder verwerfen!
-       - **Pflicht-Vorgehen beim allerersten Release `beta` → `main`:** Neuen Release-Branch ab `origin/main` anlegen → zuerst `git revert a768711` (stellt PR #72–#81 sauber wieder her) → danach `git merge origin/beta` (holt alle Beta-Änderungen rein) → alle ggf. dazwischen auf `main` gemergten Live-Hotfixes per `git log origin/beta..origin/main` gegenprüfen → `npm run test:all` ausführen → erst dann den sauberen Release-PR gegen `main` öffnen. Alle folgenden `beta` → `main`-Releases laufen danach ganz normal.
 
 ## 2. Architektur & Hosting
 - Hosting läuft über **zwei getrennte Netlify-Sites** am selben GitHub-Repository (`netlify.toml`: `publish = "."`, `functions = "netlify/functions"`):
