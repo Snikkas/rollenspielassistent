@@ -6768,8 +6768,10 @@ export async function fetchAndSyncBasisPowers(mode='skipExisting',opts={}){
       return null;
     }
     if(silent&&(CLOUD.viewingRemote||S.charId!==targetCharId)) return null;
+    const rawTargetSecId=String(opts&&opts.targetSectionId||'').trim();
+    const targetSectionId=(rawTargetSecId&&Array.isArray(S.powerSections)&&S.powerSections.some(s=>s&&s.id===rawTargetSecId))?rawTargetSecId:'';
     const basisPowersOnly={...basisPack, augments:[]};
-    const res=importPowerPackIntoSheet(basisPowersOnly,{dedupeMode:mode,silent});
+    const res=importPowerPackIntoSheet(basisPowersOnly,{dedupeMode:mode,targetSectionId,flattenIntoTargetSection:Boolean(targetSectionId),silent});
     let removedObsolete=0, keptObsolete=0;
     if(mode==='updateExisting'&&Array.isArray(S.powers)){
       const activeTids=new Set();

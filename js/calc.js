@@ -3018,31 +3018,11 @@ export function updatePwNameDupHint(el,dup){
   hint.textContent=`⚠️ Bereits als ${dupKind} vorhanden`;
 }
 export function enforceUniquePwName(el){
-  if(!el||!el.dataset?.pwf?.endsWith(':name')) return true;
-  const [kind,id]=el.dataset.pwf.split(':'), it=findPwItem(kind,id);
-  if(!it) return true;
-  const dup=findDuplicatePwEntry(el.value,id);
-  if(!dup){
-    el.classList.remove('!border-rose-500');
+  if(el){
+    el.classList?.remove('!border-rose-500');
     updatePwNameDupHint(el,null);
-    return true;
   }
-  const badName=String(el.value||'').trim();
-  const prev=el.dataset.prevName!==undefined?el.dataset.prevName:String(it.name||'');
-  const safePrev=findDuplicatePwEntry(prev,id)?'':prev;
-  const dupKind=S.augments.some(a=>a&&a.id===dup.id)?'Augment':'Kraft';
-  it.name=safePrev;
-  el.value=safePrev;
-  el.dataset.prevName=safePrev;
-  el.classList.remove('!border-rose-500');
-  updatePwNameDupHint(el,null);
-  save();
-  const warnMsg=`⚠️ Der Name „${badName}“ existiert bereits (als ${dupKind}). Bitte wähle einen eindeutigen Namen!`;
-  toast(warnMsg,5500);
-  UI.dupPwWarn={name:badName,dupKind,targetKind:kind,targetId:id,revertedTo:safePrev};
-  UI.modal='dupPwName';
-  hooks.renderModal?.();
-  return false;
+  return true;
 }
 export function cleanSecForPowerExport(sec,forceRoot=false){
   return {
@@ -3280,20 +3260,12 @@ export function getSuggestedAugmentsForPower(power,currentPack,allPacks){
   });
   return out;
 }
-export function importPowerPackIntoSheet(rawPack,opts={}){
-  const summary={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[]};
-  const recordDupName=nm=>{const clean=String(nm||'').trim();if(clean&&!summary.duplicateNames.includes(clean))summary.duplicateNames.push(clean);};
-  const recordFullSlot=(augName,powerName)=>{
-    const aClean=String(augName||'').trim()||'Augment', pClean=String(powerName||'').trim();
-    if(pClean&&!summary.fullSlotNotices.some(x=>x.augName===aClean&&x.powerName===pClean)){
-      summary.fullSlotNotices.push({augName:aClean,powerName:pClean});
-    }
-  };
+function normalizePowerPackSources(rawPack){
   let src=rawPack;
   if(typeof src==='string'){
-    try{src=JSON.parse(src);}catch(e){return summary;}
+    try{src=JSON.parse(src);}catch(e){return [];}
   }
-  if(!src||typeof src!=='object') return summary;
+  if(!src||typeof src!=='object') return [];
   const sourcePacks=[];
   if(Array.isArray(src.packs)){
     src.packs.forEach(p=>{
@@ -3317,17 +3289,109 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       augments:Array.isArray(src.augments)?src.augments:[]
     });
   }
-  if(!sourcePacks.length) return summary;
-  const allRefPacks=[...sourcePacks,...(Array.isArray(opts.allPacks)?opts.allPacks:hooks.getAllLibraryPacks())];
-  const targetSectionId=(opts.targetSectionId&&S.powerSections.some(s=>s.id===opts.targetSectionId))?String(opts.targetSectionId):'';
-  const dedupeMode=['copy','skipExisting','updateExisting'].includes(opts.dedupeMode)?opts.dedupeMode:'copy';
+  return sourcePacks;
+}
+function filterPowerPackEntries(pk,opts={}){
   const hasOnlySec=opts.onlySectionIds!==undefined&&opts.onlySectionIds!==null;
   const hasOnlyPw=opts.onlyPowerIds!==undefined&&opts.onlyPowerIds!==null;
   const hasOnlyAug=opts.onlyAugmentIds!==undefined&&opts.onlyAugmentIds!==null;
   const hasPartialFilter=hasOnlySec||hasOnlyPw||hasOnlyAug;
-  const baseOnlySec=new Set(hasOnlySec?Array.from(opts.onlySectionIds).map(String):[]);
-  const baseOnlyPw=new Set(hasOnlyPw?Array.from(opts.onlyPowerIds).map(String):[]);
-  const baseOnlyAug=new Set(hasOnlyAug?Array.from(opts.onlyAugmentIds).map(String):[]);
+  let incSecs=(pk.sections||[]).filter(s=>s&&typeof s==='object');
+  let incPws=(pk.powers||[]).filter(p=>p&&typeof p==='object');
+  let incAugs=(pk.augments||[]).filter(a=>a&&typeof a==='object');
+  if(hasPartialFilter){
+    const secSet=new Set(hasOnlySec?Array.from(opts.onlySectionIds).map(String):[]);
+    const pwSet=new Set(hasOnlyPw?Array.from(opts.onlyPowerIds).map(String):[]);
+    const augSet=new Set(hasOnlyAug?Array.from(opts.onlyAugmentIds).map(String):[]);
+    if(hasOnlySec&&!hasOnlyPw){
+      let grew=true;
+      while(grew){
+        grew=false;
+        incSecs.forEach(s=>{
+          const sid=String(s.id||''), pid=String(s.parentSectionId||'');
+          if(pid&&secSet.has(pid)&&sid&&!secSet.has(sid)){secSet.add(sid);grew=true;}
+        });
+      }
+      incPws.forEach(p=>{
+        const pid=String(p.id||''), sid=String(p.sectionId||'');
+        if(sid&&secSet.has(sid)&&pid) pwSet.add(pid);
+      });
+      if(!hasOnlyAug){
+        incAugs.forEach(a=>{
+          const aid=String(a.id||''), ppid=String(a.parentPowerId||''), sid=String(a.sectionId||'');
+          if(aid&&((ppid&&pwSet.has(ppid))||(!ppid&&sid&&secSet.has(sid)))) augSet.add(aid);
+        });
+      }
+    }
+    incSecs=incSecs.filter(s=>secSet.has(String(s.id||'')));
+    incPws=incPws.filter(p=>pwSet.has(String(p.id||'')));
+    incAugs=incAugs.filter(a=>augSet.has(String(a.id||'')));
+  }
+  return {incSecs,incPws,incAugs};
+}
+export function collectPowerPackExistingMatches(rawPack,opts={}){
+  const sourcePacks=normalizePowerPackSources(rawPack);
+  const duplicates=[];
+  let newCount=0;
+  const sheetPowers=Array.isArray(S.powers)?S.powers:[];
+  const sheetAugs=Array.isArray(S.augments)?S.augments:[];
+  const matchesInSheet=(rawIt,list)=>{
+    const tid=String(rawIt?.templateId||rawIt?.id||'').trim();
+    const nm=normPackMatchName(rawIt?.name);
+    return list.some(x=>{
+      if(!x) return false;
+      if(tid&&String(x.templateId||x.id||'').trim()===tid) return true;
+      if(nm&&normPackMatchName(x.name)===nm) return true;
+      return false;
+    });
+  };
+  sourcePacks.forEach(pk=>{
+    const {incPws,incAugs}=filterPowerPackEntries(pk,opts);
+    incPws.forEach(rawPw=>{
+      if(matchesInSheet(rawPw,sheetPowers)){
+        duplicates.push({kind:'power',id:String(rawPw.id||''),name:String(rawPw.name||'Unbenannte Kraft').trim()||'Unbenannte Kraft',packId:pk.id,packName:pk.name});
+      }else{
+        newCount++;
+      }
+    });
+    incAugs.forEach(rawAug=>{
+      if(Boolean(rawAug.allowDuplicate)){
+        newCount++;
+        return;
+      }
+      if(matchesInSheet(rawAug,sheetAugs)){
+        duplicates.push({kind:'augment',id:String(rawAug.id||''),name:String(rawAug.name||'Unbenanntes Augment').trim()||'Unbenanntes Augment',packId:pk.id,packName:pk.name});
+      }else{
+        newCount++;
+      }
+    });
+  });
+  return {duplicates,newCount,totalCount:duplicates.length+newCount};
+}
+export function importPowerPackIntoSheet(rawPack,opts={}){
+  const summary={addedSec:0,addedPw:0,addedAug:0,addedGenericAug:0,autoLinkedAugs:0,updatedPw:0,skipped:0,duplicateNames:[],fullSlotNotices:[],targetSectionNames:[]};
+  const recordFullSlot=(augName,powerName)=>{
+    const aClean=String(augName||'').trim()||'Augment', pClean=String(powerName||'').trim();
+    if(pClean&&!summary.fullSlotNotices.some(x=>x.augName===aClean&&x.powerName===pClean)){
+      summary.fullSlotNotices.push({augName:aClean,powerName:pClean});
+    }
+  };
+  const sourcePacks=normalizePowerPackSources(rawPack);
+  if(!sourcePacks.length) return summary;
+  const allRefPacks=[...sourcePacks,...(Array.isArray(opts.allPacks)?opts.allPacks:hooks.getAllLibraryPacks())];
+  const targetSectionId=(opts.targetSectionId&&S.powerSections.some(s=>s.id===opts.targetSectionId))?String(opts.targetSectionId):'';
+  const flattenIntoTargetSection=opts.flattenIntoTargetSection!==undefined?Boolean(opts.flattenIntoTargetSection):Boolean(targetSectionId);
+  const itemSectionMap=(opts.itemSectionMap&&typeof opts.itemSectionMap==='object')?opts.itemSectionMap:null;
+  const resolveItemOverrideSec=(kind,rawId)=>{
+    const key=`${kind}:${String(rawId||'')}`;
+    if(!itemSectionMap||!Object.prototype.hasOwnProperty.call(itemSectionMap,key)) return {explicit:false,secId:''};
+    const raw=String(itemSectionMap[key]||'');
+    if(raw==='__root__') return {explicit:true,secId:''};
+    if(raw&&S.powerSections.some(s=>s&&s.id===raw)) return {explicit:true,secId:raw};
+    return {explicit:false,secId:''};
+  };
+  const usedSecIds=new Set();
+  const dedupeMode=['copy','skipExisting','updateExisting'].includes(opts.dedupeMode)?opts.dedupeMode:'copy';
   const collectedTags=[], packNames=[];
   const trackMeta=it=>{
     if(Array.isArray(it?.tags)) it.tags.forEach(tg=>{const c=String(tg||'').trim();if(c&&!isReservedPwTerm(c))collectedTags.push(c);});
@@ -3365,38 +3429,8 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
 
   sourcePacks.forEach(pk=>{
     if(pk.name) packNames.push(pk.name);
-    let incSecs=(pk.sections||[]).filter(s=>s&&typeof s==='object');
-    let incPws=(pk.powers||[]).filter(p=>p&&typeof p==='object');
-    let incAugs=(pk.augments||[]).filter(a=>a&&typeof a==='object');
-
-    if(hasPartialFilter){
-      const secSet=new Set(baseOnlySec);
-      const pwSet=new Set(baseOnlyPw);
-      const augSet=new Set(baseOnlyAug);
-      if(hasOnlySec&&!hasOnlyPw){
-        let grew=true;
-        while(grew){
-          grew=false;
-          incSecs.forEach(s=>{
-            const sid=String(s.id||''), pid=String(s.parentSectionId||'');
-            if(pid&&secSet.has(pid)&&sid&&!secSet.has(sid)){secSet.add(sid);grew=true;}
-          });
-        }
-        incPws.forEach(p=>{
-          const pid=String(p.id||''), sid=String(p.sectionId||'');
-          if(sid&&secSet.has(sid)&&pid) pwSet.add(pid);
-        });
-        if(!hasOnlyAug){
-          incAugs.forEach(a=>{
-            const aid=String(a.id||''), ppid=String(a.parentPowerId||''), sid=String(a.sectionId||'');
-            if(aid&&((ppid&&pwSet.has(ppid))||(!ppid&&sid&&secSet.has(sid)))) augSet.add(aid);
-          });
-        }
-      }
-      incSecs=incSecs.filter(s=>secSet.has(String(s.id||'')));
-      incPws=incPws.filter(p=>pwSet.has(String(p.id||'')));
-      incAugs=incAugs.filter(a=>augSet.has(String(a.id||'')));
-    }
+    let {incSecs,incPws,incAugs}=filterPowerPackEntries(pk,opts);
+    if(targetSectionId&&flattenIntoTargetSection) incSecs=[];
 
     const secIdMap=new Map();
     const pwIdMap=new Map();
@@ -3445,7 +3479,8 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
     incPws.forEach(rawPw=>{
       const oldId=String(rawPw.id||'');
       const oldSecId=String(rawPw.sectionId||'');
-      const mappedSecId=(oldSecId&&secIdMap.has(oldSecId))?secIdMap.get(oldSecId):targetSectionId;
+      const ov=resolveItemOverrideSec('power',oldId);
+      const mappedSecId=ov.explicit?ov.secId:((oldSecId&&secIdMap.has(oldSecId))?secIdMap.get(oldSecId):targetSectionId);
       if(dedupeMode==='skipExisting'||dedupeMode==='updateExisting'){
         const existing=findExistingPower(rawPw);
         if(existing){
@@ -3454,31 +3489,22 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
             summary.skipped++;
             return;
           }
-          if(findDuplicatePwEntry(rawPw.name,existing.id)){
-            summary.skipped++;
-            recordDupName(rawPw.name);
-            return;
-          }
-          const norm=normPwEntry({...clone(rawPw),id:existing.id,sectionId:mappedSecId||existing.sectionId||'',showManual:false},false);
+          const finalSecId=ov.explicit?ov.secId:(mappedSecId||existing.sectionId||'');
+          const norm=normPwEntry({...clone(rawPw),id:existing.id,sectionId:finalSecId,showManual:false},false);
           norm.templateId=norm.templateId||existing.templateId||'';
           norm.collapsed=existing.collapsed;
           Object.assign(existing,norm);
+          if(finalSecId) usedSecIds.add(finalSecId);
           trackMeta(existing);
           summary.updatedPw++;
           return;
         }
       }
-      const dupPw=findDuplicatePwEntry(rawPw.name);
-      if(dupPw){
-        if(oldId&&S.powers.some(p=>p&&p.id===dupPw.id)) pwIdMap.set(oldId,dupPw.id);
-        summary.skipped++;
-        recordDupName(rawPw.name);
-        return;
-      }
       const newId=uid();
       if(oldId) pwIdMap.set(oldId,newId);
       const norm=normPwEntry({...clone(rawPw),id:newId,sectionId:mappedSecId,showManual:false},false);
       S.powers.push(norm);
+      if(mappedSecId) usedSecIds.add(mappedSecId);
       trackMeta(norm);
       summary.addedPw++;
     });
@@ -3487,6 +3513,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       const isGeneric=Boolean(rawAug.isGeneric||pk.isGenericPack);
       const allowDup=Boolean(rawAug.allowDuplicate);
       const oldParentId=isGeneric?'':String(rawAug.parentPowerId||'');
+      const ov=resolveItemOverrideSec('augment',String(rawAug.id||''));
       let mappedParentId=(!isGeneric&&oldParentId&&pwIdMap.has(oldParentId))?pwIdMap.get(oldParentId):'';
       let autoLinkedByName=false;
       let fullSlotParentName='';
@@ -3494,7 +3521,8 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
         const parentNameCand=resolveLibraryAugmentParentName(rawAug,pk,allRefPacks);
         const normParentName=normPackMatchName(parentNameCand);
         if(normParentName){
-          const foundPower=S.powers.find(p=>p&&normPackMatchName(p.name)===normParentName);
+          const matchingPowers=S.powers.filter(p=>p&&normPackMatchName(p.name)===normParentName);
+          const foundPower=matchingPowers.find(p=>getLinkedAugs(p.id).length<3)||matchingPowers[0]||null;
           if(foundPower){
             if(getLinkedAugs(foundPower.id).length<3){
               mappedParentId=foundPower.id;
@@ -3509,6 +3537,8 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
         fullSlotParentName=String(fullPw?.name||'').trim();
         mappedParentId='';
       }
+      const oldAugSecId=String(rawAug.sectionId||'');
+      const mappedAugSecId=ov.explicit?ov.secId:((!isGeneric&&oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId);
       if(!allowDup&&(dedupeMode==='skipExisting'||dedupeMode==='updateExisting')){
         const existing=findExistingAugment(rawAug,mappedParentId);
         if(existing){
@@ -3516,32 +3546,21 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
             summary.skipped++;
             return;
           }
-          if(findDuplicatePwEntry(rawAug.name,existing.id)){
-            summary.skipped++;
-            recordDupName(rawAug.name);
-            return;
-          }
           const hadParent=Boolean(existing.parentPowerId);
           const finalParentId=isGeneric?(existing.parentPowerId||''):(existing.parentPowerId||((mappedParentId&&getLinkedAugs(mappedParentId).length<3)?mappedParentId:''));
           if(!hadParent&&!finalParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
           if(!hadParent&&finalParentId&&autoLinkedByName) summary.autoLinkedAugs++;
-          const oldAugSecId=String(rawAug.sectionId||'');
-          const mappedAugSecId=(oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId;
           const existingFreeSec=(!hadParent&&existing.sectionId&&S.powerSections.some(s=>s.id===existing.sectionId))?existing.sectionId:'';
-          const finalAugSecId=finalParentId?'':(mappedAugSecId||existingFreeSec||'');
+          const finalAugSecId=finalParentId?'':(ov.explicit?ov.secId:(mappedAugSecId||existingFreeSec||''));
           const norm=normPwEntry({...clone(rawAug),id:existing.id,parentPowerId:finalParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
           norm.templateId=norm.templateId||existing.templateId||'';
           norm.collapsed=existing.collapsed;
           Object.assign(existing,norm);
+          if(!finalParentId&&finalAugSecId) usedSecIds.add(finalAugSecId);
           trackMeta(existing);
           summary.updatedPw++;
           return;
         }
-      }
-      if(!allowDup&&findDuplicatePwEntry(rawAug.name)){
-        summary.skipped++;
-        recordDupName(rawAug.name);
-        return;
       }
       if(mappedParentId&&getLinkedAugs(mappedParentId).length>=3){
         const fullPw=S.powers.find(p=>p&&p.id===mappedParentId);
@@ -3550,15 +3569,23 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
       }
       if(!mappedParentId&&fullSlotParentName) recordFullSlot(rawAug.name,fullSlotParentName);
       if(mappedParentId&&autoLinkedByName) summary.autoLinkedAugs++;
-      const oldAugSecId=String(rawAug.sectionId||'');
-      const finalAugSecId=mappedParentId?'':((!isGeneric&&oldAugSecId&&secIdMap.has(oldAugSecId))?secIdMap.get(oldAugSecId):targetSectionId);
+      const finalAugSecId=mappedParentId?'':mappedAugSecId;
       const newId=uid();
       const norm=normPwEntry({...clone(rawAug),id:newId,parentPowerId:mappedParentId,sectionId:finalAugSecId,isGeneric,allowDuplicate:allowDup,showManual:false},true);
       S.augments.push(norm);
+      if(!mappedParentId&&finalAugSecId) usedSecIds.add(finalAugSecId);
       trackMeta(norm);
       summary.addedAug++;
       if(isGeneric) summary.addedGenericAug++;
     });
+  });
+
+  usedSecIds.forEach(sid=>{
+    const sec=S.powerSections.find(s=>s&&s.id===sid);
+    if(!sec) return;
+    sec.collapsed=false;
+    const sn=String(sec.name||'Sektion').trim();
+    if(sn&&!summary.targetSectionNames.includes(sn)) summary.targetSectionNames.push(sn);
   });
 
   sanitizeSecHierarchy(S.powerSections);
@@ -3581,14 +3608,9 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
   hooks.renderMain?.();
   hooks.syncDiceFromSheet?.();
   if(D.open) hooks.renderDice?.();
-  if(!opts.silent){
-    if(summary.duplicateNames.length){
-      const dupList=summary.duplicateNames.slice(0,6).map(n=>`„${n}“`).join(', ')+(summary.duplicateNames.length>6?` (+${summary.duplicateNames.length-6} weitere)`:'');
-      toast(`⚠️ Bereits vorhanden & übersprungen: ${dupList}`,5500);
-    }else if(summary.fullSlotNotices.length){
-      const fullList=summary.fullSlotNotices.slice(0,3).map(x=>`„${x.augName}“ (Kraft „${x.powerName}“ hat bereits 3/3 Augmente)`).join(', ')+(summary.fullSlotNotices.length>3?` (+${summary.fullSlotNotices.length-3} weitere)`:'');
-      toast(`⚠️ Als freies Augment importiert: ${fullList}`,5500);
-    }
+  if(!opts.silent&&summary.fullSlotNotices.length){
+    const fullList=summary.fullSlotNotices.slice(0,3).map(x=>`„${x.augName}“ (Kraft „${x.powerName}“ hat bereits 3/3 Augmente)`).join(', ')+(summary.fullSlotNotices.length>3?` (+${summary.fullSlotNotices.length-3} weitere)`:'');
+    toast(`⚠️ Als freies Augment importiert: ${fullList}`,5500);
   }
   return summary;
 }
