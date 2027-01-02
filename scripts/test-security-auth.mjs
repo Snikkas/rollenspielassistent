@@ -1308,7 +1308,7 @@ await (async () => {
   assert.equal(data.ok, true);
   const bkp = data.backup;
   assert.equal(bkp.schema, "scherbensturm-cloud-backup-v1");
-  assert.deepEqual(bkp.counts, { sheets: 1, trashedSheets: 1, users: 2, campaigns: 1 });
+  assert.deepEqual(bkp.counts, { sheets: 1, archivedSheets: 0, trashedSheets: 1, users: 2, campaigns: 1 });
   assert.ok(bkp.sheets.ch_active && !bkp.sheets.ch_trash);
   assert.ok(bkp.trashedSheets.ch_trash);
   assert.ok(bkp.systemStores._power_library_);
@@ -2513,6 +2513,164 @@ await (async () => {
 
   passed++;
   console.log("✓ Security #22: Karten-Spieleransicht (all, Einzelspieler & Anti-Spoofing für Spieler)");
+})();
+
+// 23. Admin-Charakter-Archiv, Sichtbarkeits-Schutz & charLobby-Isolation
+await (async () => {
+  resetStores();
+  const authMap = globalThis.__MOCK_STORES__.get("scherbensturm-auth");
+  const chars = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+
+  authMap.set("_config_", { coAdmins: ["alice"] });
+  for (const u of ["Snikkas", "Alice", "Bob", "GmTom"]) {
+    authMap.set(`user:${u.toLowerCase()}`, { username: u, userKey: u.toLowerCase(), sessionVersion: 1, mustChangePassword: false });
+  }
+  const cookieFor = (user) => `__Host-st_session=${encodeURIComponent(authCrypto.signSessionToken({ user, userKey: user.toLowerCase(), sv: 1, mfaPassed: true }))}`;
+  const snkCookie = cookieFor("Snikkas");
+  const aliceCookie = cookieFor("Alice");
+  const bobCookie = cookieFor("Bob");
+  const gmCookie = cookieFor("GmTom");
+
+  chars.set("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      users: {
+        Snikkas: { userId: "u_snk", charOrder: [] },
+        Alice: { userId: "u_ali", charOrder: [] },
+        Bob: { userId: "u_bob", charOrder: ["ch_bob", "ch_bob_def"] },
+        GmTom: { userId: "u_gm", charOrder: [] }
+      },
+      gmUsers: ["GmTom"],
+      campaigns: [
+        { id: "default", name: "Ohne Kampagne / Allgemein", allowedUsers: [], gmUsers: [] },
+        { id: "camp_1", name: "Test-Kampagne", allowedUsers: ["Bob"], gmUsers: ["GmTom"] }
+      ],
+      claims: { ch_snk: "Snikkas", ch_bob: "Bob", ch_bob_def: "Bob" },
+      charCampaigns: { ch_snk: "default", ch_bob: "camp_1", ch_bob_def: "default" },
+      charLobby: { ch_snk: true, ch_bob: true, ch_bob_def: true }
+    }
+  });
+  chars.set("ch_snk", { charId: "ch_snk", owner: "Snikkas", campaignId: "default", profile: { name: "Snikkas Held" }, attributes: {}, secondary: { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 } });
+  chars.set("ch_bob", { charId: "ch_bob", owner: "Bob", campaignId: "camp_1", profile: { name: "Bobs Kampagnenheld" }, attributes: {}, secondary: { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 }, _summary: { owner: "Bob", campaignId: "camp_1" } });
+  chars.set("ch_bob_def", { charId: "ch_bob_def", owner: "Bob", campaignId: "default", profile: { name: "Bobs Default-Held" }, attributes: {}, secondary: { lpCurrent: 8, mlpCurrent: 8, apCurrent: 3, mapCurrent: 3 } });
+
+  // 23a. ACLs für Archiv-Endpunkte (nur Admin / Co-Admin)
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?archived=1`, null, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?archived=1`, null, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listArchived" }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listArchived" }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "archiveSheet", charId: "ch_bob" }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "archiveSheet", charId: "ch_bob" }, { Cookie: gmCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "unarchiveSheet", charId: "ch_bob" }, { Cookie: bobCookie }))).status, 403);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "unarchiveSheet", charId: "ch_bob" }, { Cookie: gmCookie }))).status, 403);
+
+  // 23b. Co-Admin kann fremden Bogen archivieren -> aus aktiver Lobby & Registry entfernt
+  const archRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "archiveSheet", charId: "ch_bob" }, { Cookie: aliceCookie }));
+  assert.equal(archRes.status, 200);
+  const archData = await archRes.json();
+  assert.equal(archData.archived, true);
+  assert.equal(chars.get("ch_bob")._archived, true);
+  assert.equal(chars.get("ch_bob")._archivedPrevLobby, true);
+  const regAfterArch = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(regAfterArch.claims.ch_bob, undefined, "claims.ch_bob nach Archivierung entfernt");
+  assert.equal(regAfterArch.charCampaigns.ch_bob, undefined, "charCampaigns.ch_bob nach Archivierung entfernt");
+  assert.equal(regAfterArch.charLobby.ch_bob, undefined, "charLobby.ch_bob nach Archivierung entfernt");
+  assert.ok(!regAfterArch.users.Bob.charOrder.includes("ch_bob"), "charOrder bereinigt");
+
+  // 23c. Aus Lobby-Liste für Spieler & Admin raus; im Archiv nur für Admins sichtbar
+  const bobLobby = await (await sheetsMod.default(makeReq("GET", SHEETS_URL, null, { Cookie: bobCookie }))).json();
+  const snkLobby = await (await sheetsMod.default(makeReq("GET", SHEETS_URL, null, { Cookie: snkCookie }))).json();
+  assert.ok(!bobLobby.some((x) => x.id === "ch_bob"), "Archivierter Bogen nicht in Spieler-Lobby");
+  assert.ok(!snkLobby.some((x) => x.id === "ch_bob"), "Archivierter Bogen nicht in Admin-Lobby-Liste (getrennt im Archiv)");
+  const snkArchList = await (await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?archived=1`, null, { Cookie: snkCookie }))).json();
+  assert.ok(snkArchList.some((x) => x.id === "ch_bob" && x.archived === true), "GET ?archived=1 liefert archivierten Bogen für Admin");
+  const coArchList = await (await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "listArchived" }, { Cookie: aliceCookie }))).json();
+  assert.ok(coArchList.some((x) => x.id === "ch_bob"), "listArchived liefert archivierten Bogen für Co-Admin");
+
+  // 23d. Alle Direktzugriffe für Besitzer & GM gesperrt (404 / 403), Admin darf einsehen & bearbeiten
+  for (const ck of [bobCookie, gmCookie]) {
+    assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("PATCH", SHEETS_URL, { charId: "ch_bob", deltas: { lpCurrent: -1 } }, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "deltaResource", charId: "ch_bob", deltas: { lpCurrent: 1 } }, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "applyStatus", charId: "ch_bob", ops: [{ op: "apply", k: "nass" }] }, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "sheetPresence", charId: "ch_bob", op: "ping" }, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "sheetRoomPull", charId: "ch_bob" }, { Cookie: ck }))).status, 404);
+    assert.equal((await sheetsMod.default(makeReq("DELETE", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: ck }))).status, 404);
+  }
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { ...chars.get("ch_bob"), profile: { name: "Bypass" } }, { Cookie: bobCookie }))).status, 403);
+
+  // Admin kann archivierten Bogen einsehen & bearbeiten -> _archived*-Metadaten bleiben erhalten
+  const snkArchGet = await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: snkCookie }));
+  assert.equal(snkArchGet.status, 200);
+  const savedArchAt = chars.get("ch_bob")._archivedAt;
+  const savedArchBy = chars.get("ch_bob")._archivedBy;
+  const snkArchSave = await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    ...chars.get("ch_bob"),
+    _archived: false,
+    profile: { name: "Bobs Kampagnenheld (Admin-Edit)" }
+  }, { Cookie: snkCookie }));
+  assert.equal(snkArchSave.status, 200);
+  assert.equal(chars.get("ch_bob")._archived, true, "_archived bleibt bei Admin-Edit erhalten");
+  assert.equal(chars.get("ch_bob")._archivedAt, savedArchAt);
+  assert.equal(chars.get("ch_bob")._archivedBy, savedArchBy);
+  assert.equal(chars.get("ch_bob")._archivedPrevLobby, true);
+
+  // 23e. Backup enthält archivedSheets
+  const bkpRes = await (await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "exportBackup" }, { Cookie: snkCookie }))).json();
+  assert.equal(bkpRes.backup.counts.archivedSheets, 1);
+  assert.ok(bkpRes.backup.archivedSheets.ch_bob);
+
+  // 23f. Wiederherstellung aus Archiv mit toHome: true -> charLobby.ch_bob === false, Besitzer liest wieder
+  const unarchRes = await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "unarchiveSheet", charId: "ch_bob", toHome: true }, { Cookie: snkCookie }));
+  assert.equal(unarchRes.status, 200);
+  const unarchData = await unarchRes.json();
+  assert.equal(unarchData.archived, false);
+  assert.equal(unarchData.lobbyVisible, false);
+  assert.equal(chars.get("ch_bob")._archived, undefined);
+  const regAfterUnarch = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(regAfterUnarch.claims.ch_bob, "Bob");
+  assert.equal(regAfterUnarch.charCampaigns.ch_bob, "camp_1");
+  assert.equal(regAfterUnarch.charLobby.ch_bob, false);
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: bobCookie }))).status, 200);
+
+  // 23g. charLobby-Isolation in sanitizeRegistryForNonAdmin
+  const bobLobbySpoof = JSON.parse(JSON.stringify(regAfterUnarch));
+  bobLobbySpoof.charLobby.ch_snk = false;
+  bobLobbySpoof.charLobby.ch_bob_def = false;
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: bobLobbySpoof
+  }, { Cookie: bobCookie }))).status, 200);
+  const regAfterBob = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(regAfterBob.charLobby.ch_snk, true, "Nicht-Admin darf fremden charLobby-Status nicht ändern");
+  assert.equal(regAfterBob.charLobby.ch_bob_def, false, "Spieler darf eigenen charLobby-Status ändern");
+
+  // Admin darf charLobby auch auf default- & Kampagnen-Bögen umschalten
+  const snkLobbySet = JSON.parse(JSON.stringify(regAfterBob));
+  snkLobbySet.charLobby.ch_bob_def = true;
+  snkLobbySet.charLobby.ch_bob = false;
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: snkLobbySet
+  }, { Cookie: snkCookie }))).status, 200);
+  const regAfterSnk = chars.get("_lobby_meta_registry_").registry;
+  assert.equal(regAfterSnk.charLobby.ch_bob_def, true);
+  assert.equal(regAfterSnk.charLobby.ch_bob, false);
+
+  // 23h. Archivierten Bogen direkt in Papierkorb verschieben -> _archived entfernt, _trashed gesetzt, Admin-GET=200, Admin-Save=409
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "archiveSheet", charId: "ch_bob" }, { Cookie: snkCookie }))).status, 200);
+  assert.equal(chars.get("ch_bob")._archived, true);
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { action: "trashSheet", charId: "ch_bob" }, { Cookie: snkCookie }))).status, 200);
+  assert.equal(chars.get("ch_bob")._trashed, true);
+  assert.equal(chars.get("ch_bob")._archived, undefined, "Nach Trash darf _archived nicht stehen bleiben");
+  assert.equal((await sheetsMod.default(makeReq("GET", `${SHEETS_URL}?id=ch_bob`, null, { Cookie: snkCookie }))).status, 200, "Admin darf Papierkorb-Bogen einsehen");
+  assert.equal((await sheetsMod.default(makeReq("POST", SHEETS_URL, { ...chars.get("ch_bob"), profile: { name: "Fail" } }, { Cookie: snkCookie }))).status, 409, "Papierkorb-Bogen darf vor Wiederherstellung nicht überschrieben werden");
+
+  passed++;
+  console.log("✓ Security #23: Admin-Charakter-Archiv, Sichtbarkeits-Schutz, Backup & charLobby-Isolation");
 })();
 
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
