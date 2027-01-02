@@ -447,6 +447,21 @@ function sanitizeRegistryForNonAdmin(prevReg, nextReg, ctx) {
   }
   next.claims = outClaims;
   next.charCampaigns = outCharCamps;
+
+  // charLobby (Lobby-Sichtbarkeit / Zur Startseite schicken): Nicht-Admins dürfen nur eigene Bögen umschalten
+  const prevCharLobby = prev.charLobby && typeof prev.charLobby === "object" ? prev.charLobby : {};
+  const incomingCharLobby = next.charLobby && typeof next.charLobby === "object" ? next.charLobby : {};
+  const outCharLobby = { ...prevCharLobby };
+  for (const [cid, val] of Object.entries(incomingCharLobby)) {
+    const prevOwnLow = String(prevClaims[cid] || "").trim().toLowerCase();
+    const canToggleOwn = prevOwnLow
+      ? prevOwnLow === ctx.actorLow
+      : Boolean(ctx.actorLow && String(outClaims[cid] || "").trim().toLowerCase() === ctx.actorLow);
+    if (canToggleOwn) {
+      outCharLobby[cid] = val === false ? false : true;
+    }
+  }
+  next.charLobby = outCharLobby;
   return next;
 }
 
@@ -609,6 +624,13 @@ function buildSheetSummaryItem(key, d) {
       trashedAt: String(d._trashedAt || ""),
       trashedAtMs: toIntSafe(d._trashedAtMs, 0),
       trashedBy: String(d._trashedBy || "")
+    } : {}),
+    ...(d._archived ? {
+      archived: true,
+      archivedAt: String(d._archivedAt || ""),
+      archivedAtMs: toIntSafe(d._archivedAtMs, 0),
+      archivedBy: String(d._archivedBy || ""),
+      archivedPrevLobby: d._archivedPrevLobby !== false
     } : {})
   };
 }
@@ -626,7 +648,7 @@ async function handleDeltaResource(store, body, attempt = 0) {
   const etag = loaded.etag;
 
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
-  if (sheet._trashed === true && !isAdmin) {
+  if ((sheet._trashed === true || sheet._archived === true) && !isAdmin) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
 
@@ -918,7 +940,7 @@ async function handleApplyStatus(store, body, attempt = 0) {
   const etag = loaded.etag;
 
   const { actorLow, isAdmin, isOwner, campId, isCampaignGm } = resolveAuthContext(reg, sheet, charId, body);
-  if (sheet._trashed === true && !isAdmin) {
+  if ((sheet._trashed === true || sheet._archived === true) && !isAdmin) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
   const inSameCamp = isSameCampMemberServer(reg, campId, actorLow);
@@ -1146,7 +1168,7 @@ async function handleTrashSheet(store, body) {
   const reg = await loadRegistryObj(store);
   const result = await commitBestEffort(store, charId, (sheet) => {
     const ctx = resolveAuthContext(reg, sheet, charId, body);
-    if (sheet?._trashed === true && !ctx.isAdmin) {
+    if ((sheet?._trashed === true || sheet?._archived === true) && !ctx.isAdmin) {
       return { stop: true, response: jsonResp({ error: "Charakterbogen nicht gefunden." }, 404) };
     }
     const canDelete = ctx.isEnemy
@@ -1164,6 +1186,11 @@ async function handleTrashSheet(store, body) {
       sheet.sheetType = "enemy";
       sheet.enemyMeta = reg.enemyMeta[charId];
     }
+    delete sheet._archived;
+    delete sheet._archivedAt;
+    delete sheet._archivedAtMs;
+    delete sheet._archivedBy;
+    delete sheet._archivedPrevLobby;
     sheet._trashed = true;
     sheet._trashedAt = makeDeStamp();
     sheet._trashedAtMs = Date.now();
@@ -1258,6 +1285,157 @@ async function handleEmptyTrash(store, body) {
   return jsonResp({ ok: true, deletedIds });
 }
 
+async function updateRegistryBlob(store, mutateFn) {
+  const prevBlob = await store.get(REGISTRY_ID, { type: "json" }).catch(() => null);
+  const prevReg = (prevBlob && typeof prevBlob === "object" && prevBlob.registry && typeof prevBlob.registry === "object")
+    ? prevBlob.registry
+    : {};
+  const draftReg = deepCloneJsonSafe(prevReg, {});
+  const changed = mutateFn(draftReg);
+  if (changed === false) return prevReg;
+  const nextReg = preserveLegacyHashesOnWrite(prevReg, draftReg, { protectSuperAdmin: false });
+  const nextBlob = {
+    ...(prevBlob && typeof prevBlob === "object" ? prevBlob : {}),
+    charId: REGISTRY_ID,
+    profile: { name: "__REGISTRY__" },
+    registry: nextReg,
+    _summary: { ...(prevBlob?._summary || {}), updatedAt: makeDeStamp() }
+  };
+  await store.setJSON(REGISTRY_ID, nextBlob);
+  return nextReg;
+}
+
+async function handleArchiveSheet(store, body) {
+  const charId = String(body?.charId || "").trim();
+  if (!charId || charId.startsWith("_")) {
+    return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
+  }
+  const reg = await loadRegistryObj(store);
+  const { isAdmin } = resolveAuthContext(reg, null, charId, body);
+  if (!isAdmin) {
+    return jsonResp({ error: "Nur der Admin kann Charakterbögen archivieren." }, 403);
+  }
+  const result = await commitBestEffort(store, charId, (sheet) => {
+    const isEnemy = sheet.sheetType === "enemy" || sheet._summary?.sheetType === "enemy" || Boolean(reg.enemyMeta?.[charId]);
+    if (!sheet.owner && reg.claims?.[charId]) sheet.owner = String(reg.claims[charId]);
+    if ((!sheet.campaignId || sheet.campaignId === "default") && reg.charCampaigns?.[charId]) {
+      sheet.campaignId = String(reg.charCampaigns[charId]);
+    }
+    if (isEnemy && reg.enemyMeta?.[charId]) {
+      sheet.sheetType = "enemy";
+      sheet.enemyMeta = deepCloneJsonSafe(reg.enemyMeta[charId], {});
+    }
+    if (sheet._archived !== true) {
+      sheet._archivedPrevLobby = reg.charLobby?.[charId] !== false;
+    }
+    delete sheet._trashed;
+    delete sheet._trashedAt;
+    delete sheet._trashedAtMs;
+    delete sheet._trashedBy;
+    sheet._archived = true;
+    sheet._archivedAt = makeDeStamp();
+    sheet._archivedAtMs = Date.now();
+    sheet._archivedBy = String(body?.actorUser || "Admin").trim();
+    if (sheet._summary && typeof sheet._summary === "object") {
+      sheet._summary.owner = sheet.owner || "";
+      sheet._summary.campaignId = sheet.campaignId || "default";
+    }
+  });
+  if (result.missing) {
+    return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
+  }
+  await updateRegistryBlob(store, (draft) => {
+    if (draft.claims && typeof draft.claims === "object") delete draft.claims[charId];
+    if (draft.charCampaigns && typeof draft.charCampaigns === "object") delete draft.charCampaigns[charId];
+    if (draft.charLobby && typeof draft.charLobby === "object") delete draft.charLobby[charId];
+    if (draft.publicNotes && typeof draft.publicNotes === "object") delete draft.publicNotes[charId];
+    if (draft.enemyMeta && typeof draft.enemyMeta === "object") delete draft.enemyMeta[charId];
+    if (draft.users && typeof draft.users === "object") {
+      for (const rec of Object.values(draft.users)) {
+        if (rec && Array.isArray(rec.charOrder)) {
+          rec.charOrder = rec.charOrder.filter((id) => id !== charId);
+        }
+      }
+    }
+  });
+  return jsonResp({ ok: true, id: charId, archived: true, item: buildSheetSummaryItem(charId, result.sheet) });
+}
+
+async function handleListArchived(store, body) {
+  const reg = await loadRegistryObj(store);
+  const { isAdmin } = resolveAuthContext(reg, null, "", body);
+  if (!isAdmin) {
+    return jsonResp({ error: "Nur der Admin kann das Charakter-Archiv einsehen." }, 403);
+  }
+  const { blobs } = await store.list();
+  const items = await Promise.all(
+    (blobs || []).map(async (b) => {
+      if (!b?.key || b.key.startsWith("_")) return null;
+      try {
+        const d = await store.get(b.key, { type: "json" });
+        if (!d || d._trashed === true || d._archived !== true) return null;
+        return buildSheetSummaryItem(b.key, d);
+      } catch (e) {
+        return null;
+      }
+    })
+  );
+  const cleanArchived = items
+    .filter(Boolean)
+    .sort((a, b) => (toIntSafe(b.archivedAtMs, 0) - toIntSafe(a.archivedAtMs, 0)) || String(a.name).localeCompare(String(b.name), "de"));
+  return jsonResp(cleanArchived);
+}
+
+async function handleUnarchiveSheet(store, body) {
+  const charId = String(body?.charId || "").trim();
+  if (!charId || charId.startsWith("_")) {
+    return jsonResp({ error: "Ungültige oder geschützte Charakter-ID." }, 403);
+  }
+  const reg = await loadRegistryObj(store);
+  const { isAdmin } = resolveAuthContext(reg, null, charId, body);
+  if (!isAdmin) {
+    return jsonResp({ error: "Nur der Admin kann Charakterbögen aus dem Archiv wiederherstellen." }, 403);
+  }
+  const toHome = body?.toHome === true;
+  let prevLobby = true;
+  const result = await commitBestEffort(store, charId, (sheet) => {
+    prevLobby = toHome ? false : (sheet._archivedPrevLobby !== false);
+    delete sheet._archived;
+    delete sheet._archivedAt;
+    delete sheet._archivedAtMs;
+    delete sheet._archivedBy;
+    delete sheet._archivedPrevLobby;
+  });
+  if (result.missing) {
+    return jsonResp({ error: "Charakterbogen im Archiv nicht gefunden." }, 404);
+  }
+  const sheet = result.sheet;
+  const isEnemy = sheet.sheetType === "enemy" || sheet._summary?.sheetType === "enemy";
+  await updateRegistryBlob(store, (draft) => {
+    const camps = Array.isArray(draft.campaigns) ? draft.campaigns : [];
+    const activeCampIds = new Set(["default", ...camps.filter((c) => c && c.id && c.id !== "default" && !c.archived).map((c) => String(c.id).trim())]);
+    const rawCamp = String(sheet.campaignId || sheet._summary?.campaignId || "default").trim() || "default";
+    const effCamp = activeCampIds.has(rawCamp) ? rawCamp : "default";
+    if (Array.isArray(draft.deletedCharIds)) {
+      draft.deletedCharIds = draft.deletedCharIds.filter((x) => x !== charId);
+    }
+    if (!draft.claims || typeof draft.claims !== "object") draft.claims = {};
+    if (sheet.owner) draft.claims[charId] = String(sheet.owner).trim();
+    if (!draft.charCampaigns || typeof draft.charCampaigns !== "object") draft.charCampaigns = {};
+    draft.charCampaigns[charId] = effCamp;
+    if (isEnemy) {
+      if (!draft.enemyMeta || typeof draft.enemyMeta !== "object") draft.enemyMeta = {};
+      if (sheet.enemyMeta && typeof sheet.enemyMeta === "object") {
+        draft.enemyMeta[charId] = deepCloneJsonSafe(sheet.enemyMeta, {});
+      }
+    } else {
+      if (!draft.charLobby || typeof draft.charLobby !== "object") draft.charLobby = {};
+      draft.charLobby[charId] = Boolean(prevLobby);
+    }
+  });
+  return jsonResp({ ok: true, id: charId, archived: false, lobbyVisible: Boolean(prevLobby), item: buildSheetSummaryItem(charId, sheet) });
+}
+
 const SHEET_PRESENCE_TTL_MS = 45000;
 function sheetPresKey(charId) { return `_sheetpres_${charId}`; }
 function pruneSheetPresence(doc, now) {
@@ -1294,7 +1472,7 @@ async function handleSheetPresence(store, body) {
     loadRegistryObj(store),
     store.get(charId, { type: "json" }).catch(() => null)
   ]);
-  if (sheet?._trashed === true && !body?.isAdmin) {
+  if ((sheet?._trashed === true || sheet?._archived === true) && !body?.isAdmin) {
     return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
   }
   if (sheet) {
@@ -1416,6 +1594,7 @@ async function listLobbySheetsCached(store) {
           const d = await store.get(key, { type: "json" });
           if (!d || typeof d !== "object") return { key, etag, missing: true };
           if (d._trashed === true) return { key, etag, trashed: true };
+          if (d._archived === true) return { key, etag, trashed: false, archived: true };
           return { key, etag, summary: buildSheetSummaryItem(key, d) };
         } catch (e) {
           return { key, etag, error: true };
@@ -1431,9 +1610,11 @@ async function listLobbySheetsCached(store) {
       if (res.etag) {
         nextItems[res.key] = res.trashed
           ? { etag: res.etag, trashed: true }
-          : { etag: res.etag, trashed: false, summary: res.summary };
+          : (res.archived
+            ? { etag: res.etag, trashed: false, archived: true }
+            : { etag: res.etag, trashed: false, archived: false, summary: res.summary });
         dirty = true;
-      } else if (!res.trashed && res.summary) {
+      } else if (!res.trashed && !res.archived && res.summary) {
         liveItems.push(res.summary);
       }
     }
@@ -1449,7 +1630,7 @@ async function listLobbySheetsCached(store) {
   }
 
   for (const entry of Object.values(nextItems)) {
-    if (entry && entry.trashed !== true && entry.summary) {
+    if (entry && entry.trashed !== true && entry.archived !== true && entry.summary) {
       liveItems.push(entry.summary);
     }
   }
@@ -1493,6 +1674,7 @@ async function handleExportBackup(store, reqAuth) {
 
   let registry = {};
   const sheets = {};
+  const archivedSheets = {};
   const trashedSheets = {};
   const systemStores = {};
 
@@ -1523,6 +1705,8 @@ async function handleExportBackup(store, reqAuth) {
         systemStores[item.key] = cleanDoc;
       } else if (cleanDoc._trashed === true) {
         trashedSheets[item.key] = cleanDoc;
+      } else if (cleanDoc._archived === true) {
+        archivedSheets[item.key] = cleanDoc;
       } else {
         sheets[item.key] = cleanDoc;
       }
@@ -1531,6 +1715,7 @@ async function handleExportBackup(store, reqAuth) {
 
   const counts = {
     sheets: Object.keys(sheets).length,
+    archivedSheets: Object.keys(archivedSheets).length,
     trashedSheets: Object.keys(trashedSheets).length,
     users: Object.values(registry?.users || {}).filter((u) => u && typeof u === "object" && !u._deleted).length,
     campaigns: Array.isArray(registry?.campaigns) ? registry.campaigns.length : 0
@@ -1546,6 +1731,7 @@ async function handleExportBackup(store, reqAuth) {
       counts,
       registry,
       sheets,
+      archivedSheets,
       trashedSheets,
       systemStores,
       skippedKeys
@@ -1648,6 +1834,7 @@ async function scanOrphanedCampaignsData(store, mapsStore, reg) {
     for (const { key, doc } of loaded) {
       if (!doc || typeof doc !== "object") continue;
       const isTrashed = doc._trashed === true;
+      const isArchived = !isTrashed && doc._archived === true;
       const isEnemy = Boolean(doc.sheetType === "enemy" || doc._summary?.sheetType === "enemy");
       const name = String(doc.profile?.name || "Unbenannt").trim().slice(0, 64);
       const owner = String(doc.owner || doc._summary?.owner || reg?.claims?.[key] || "").trim();
@@ -1660,14 +1847,14 @@ async function scanOrphanedCampaignsData(store, mapsStore, reg) {
         ...(Array.isArray(doc._summary?.enemyMeta?.campaignIds) ? doc._summary.enemyMeta.campaignIds : [])
       ].map((c) => String(c || "").trim()).filter(isRecoverableCampId))];
 
-      if (!isTrashed) {
+      if (!isTrashed && !isArchived) {
         sheetLinks.push({ id: key, name, owner, isEnemy, campId: rawCamp, enemyCampIds, enemyMetaRaw });
       }
 
       if (isRecoverableCampId(rawCamp) && !existingCampIds.has(rawCamp)) {
         const entry = ensureOrphan(rawCamp);
         if (entry) {
-          if (isTrashed) {
+          if (isTrashed || isArchived) {
             entry.trashedCharacters.push({ id: key, name, owner });
           } else if (isEnemy) {
             if (!entry.enemies.some((x) => x.id === key)) entry.enemies.push({ id: key, name, owner });
@@ -1681,7 +1868,7 @@ async function scanOrphanedCampaignsData(store, mapsStore, reg) {
       for (const ec of enemyCampIds) {
         if (!existingCampIds.has(ec)) {
           const entry = ensureOrphan(ec);
-          if (entry && !isTrashed && !entry.enemies.some((x) => x.id === key)) {
+          if (entry && !isTrashed && !isArchived && !entry.enemies.some((x) => x.id === key)) {
             entry.enemies.push({ id: key, name, owner });
           }
         }
@@ -2325,6 +2512,7 @@ async function handleSheetsRequest(req) {
     const url = new URL(req.url);
     const id = url.searchParams.get("id");
     const wantTrashed = url.searchParams.get("trashed") === "1";
+    const wantArchived = url.searchParams.get("archived") === "1";
 
     // 1. Einzelnen Charakterbogen oder erlaubten System-Store abrufen
     if (req.method === "GET" && id) {
@@ -2340,7 +2528,7 @@ async function handleSheetsRequest(req) {
         return jsonResp(sanitizeWikiDocForRole(data || createEmptyWikiDoc(), ctx.isAdmin));
       }
       if (!data) return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
-      if (!isSystemId && data._trashed === true && !reqAuth.isAdmin) {
+      if (!isSystemId && (data._trashed === true || data._archived === true) && !reqAuth.isAdmin) {
         return jsonResp({ error: "Charakterbogen nicht gefunden." }, 404);
       }
       let safeData = stripTransientFields(data);
@@ -2362,9 +2550,12 @@ async function handleSheetsRequest(req) {
       return jsonResp(safeData);
     }
 
-    // 2. Papierkorb-Liste für den Admin abrufen
+    // 2. Papierkorb- oder Archiv-Liste für den Admin abrufen
     if (req.method === "GET" && wantTrashed) {
       return await handleListTrash(store, reqAuth);
+    }
+    if (req.method === "GET" && wantArchived) {
+      return await handleListArchived(store, reqAuth);
     }
 
     // 3. Übersicht aller aktiven Charakterbögen in der Gruppen-Lobby abrufen
@@ -2449,6 +2640,15 @@ async function handleSheetsRequest(req) {
       }
       if (body && body.action === "emptyTrash") {
         return await handleEmptyTrash(store, authBody);
+      }
+      if (body && body.action === "listArchived") {
+        return await handleListArchived(store, authBody);
+      }
+      if (body && body.action === "archiveSheet") {
+        return await handleArchiveSheet(store, authBody);
+      }
+      if (body && body.action === "unarchiveSheet") {
+        return await handleUnarchiveSheet(store, authBody);
       }
       if (body && body.action === "sheetPresence") {
         return await handleSheetPresence(store, authBody);
@@ -2567,6 +2767,7 @@ async function handleSheetsRequest(req) {
             const sanitized = sanitizeRegistryForNonAdmin(prevReg, body.registry || {}, ctx);
             const prevClaims = prevReg?.claims && typeof prevReg.claims === "object" ? prevReg.claims : {};
             const prevCharCamps = prevReg?.charCampaigns && typeof prevReg.charCampaigns === "object" ? prevReg.charCampaigns : {};
+            const prevCharLobby = prevReg?.charLobby && typeof prevReg.charLobby === "object" ? prevReg.charLobby : {};
             const prevCamps = Array.isArray(prevReg?.campaigns) ? prevReg.campaigns : [];
             const campGmSet = new Set(
               prevCamps
@@ -2574,18 +2775,21 @@ async function handleSheetsRequest(req) {
                 .map((c) => c.id)
             );
             const newClaimIds = Object.keys(sanitized.claims || {}).filter((cid) => !String(prevClaims[cid] || "").trim() && String(sanitized.claims[cid] || "").trim());
+            const rejectNewClaim = (cid) => {
+              delete sanitized.claims[cid];
+              if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+              if (!Object.prototype.hasOwnProperty.call(prevCharLobby, cid) && sanitized.charLobby) delete sanitized.charLobby[cid];
+            };
             if (newClaimIds.length) {
               await Promise.all(
                 newClaimIds.map(async (cid) => {
                   if (!cid || cid.startsWith("_")) {
-                    delete sanitized.claims[cid];
-                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                    rejectNewClaim(cid);
                     return;
                   }
                   const existing = await store.get(cid, { type: "json" }).catch(() => null);
-                  if (!existing || typeof existing !== "object" || existing._trashed === true) {
-                    delete sanitized.claims[cid];
-                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                  if (!existing || typeof existing !== "object" || existing._trashed === true || existing._archived === true) {
+                    rejectNewClaim(cid);
                     return;
                   }
                   const isEnemyBlob = Boolean(existing.sheetType === "enemy" || existing._summary?.sheetType === "enemy" || prevReg?.enemyMeta?.[cid]);
@@ -2594,8 +2798,7 @@ async function handleSheetsRequest(req) {
                   const isCampGmForSheet = Boolean(existingCampId !== "default" && campGmSet.has(existingCampId));
                   const canClaimOwnOrUnowned = Boolean(!isEnemyBlob && (!existingOwnerLow || existingOwnerLow === ctx.actorLow));
                   if (!canClaimOwnOrUnowned && !isCampGmForSheet) {
-                    delete sanitized.claims[cid];
-                    if (!prevCharCamps[cid] && sanitized.charCampaigns) delete sanitized.charCampaigns[cid];
+                    rejectNewClaim(cid);
                   }
                 })
               );
@@ -2641,11 +2844,29 @@ async function handleSheetsRequest(req) {
       delete body._trashedAt;
       delete body._trashedAtMs;
       delete body._trashedBy;
+      delete body._archived;
+      delete body._archivedAt;
+      delete body._archivedAtMs;
+      delete body._archivedBy;
+      delete body._archivedPrevLobby;
 
       const [reg, loaded] = await Promise.all([loadRegistryObj(store), readSheet(store, charId)]);
       if (!loaded.missing && loaded.sheet) {
-        if (loaded.sheet._trashed === true && !reqAuth.isAdmin) {
-          return jsonResp({ error: "Gelöschter Charakterbogen kann nur vom Admin wiederhergestellt werden." }, 403);
+        if (loaded.sheet._trashed === true) {
+          if (!reqAuth.isAdmin) {
+            return jsonResp({ error: "Gelöschter Charakterbogen kann nur vom Admin wiederhergestellt werden." }, 403);
+          }
+          return jsonResp({ error: "Gelöschter Charakterbogen im Papierkorb bitte erst wiederherstellen, bevor er bearbeitet wird." }, 409);
+        }
+        if (loaded.sheet._archived === true) {
+          if (!reqAuth.isAdmin) {
+            return jsonResp({ error: "Archivierter Charakterbogen kann nur vom Admin bearbeitet oder wiederhergestellt werden." }, 403);
+          }
+          body._archived = true;
+          body._archivedAt = String(loaded.sheet._archivedAt || "");
+          body._archivedAtMs = toIntSafe(loaded.sheet._archivedAtMs, 0);
+          body._archivedBy = String(loaded.sheet._archivedBy || "");
+          body._archivedPrevLobby = loaded.sheet._archivedPrevLobby !== false;
         }
         const ctx = resolveAuthContext(reg, loaded.sheet, charId, reqAuth);
         if (!ctx.canEditSheet) {
