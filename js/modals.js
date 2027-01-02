@@ -301,7 +301,7 @@ export function closeActiveModal(force=false){
   if(refocusPw){
     setTimeout(()=>{
       const targetInp=document.querySelector(`input[data-pwf="${refocusPw.targetKind}:${refocusPw.targetId}:name"]`);
-      if(targetInp){targetInp.focus();targetInp.select?.();}
+      if(targetInp){targetInp.focus({preventScroll:true});targetInp.select?.();}
     },30);
   }
 }
@@ -1120,17 +1120,16 @@ export function formatPwLibImportToast(res,label=''){
   if(res.addedSec) parts.push(`+${res.addedSec} ${res.addedSec===1?'Sektion':'Sektionen'}`);
   if(res.addedPw) parts.push(`+${res.addedPw} ${res.addedPw===1?'Kraft':'Kräfte'}`);
   if(res.addedAug) parts.push(`+${res.addedAug} ${res.addedAug===1?'Augment':'Augmente'}${res.autoLinkedAugs?` (${res.autoLinkedAugs} zugeordnet)`:''}`);
-  if(res.updatedPw) parts.push(`${res.updatedPw} aktualisiert`);
+  if(res.updatedPw) parts.push(`${res.updatedPw} an ihrer Stelle ersetzt`);
+  if(res.renamedOld) parts.push(`${res.renamedOld} bestehende als „(Alt)“ benannt`);
+  if(res.renamedNew) parts.push(`${res.renamedNew} neue als „(Neu)“ benannt`);
   if(res.skipped) parts.push(`${res.skipped} übersprungen`);
+  const secNames=Array.isArray(res.targetSectionNames)?res.targetSectionNames.filter(Boolean):[];
+  const secSuffix=secNames.length?` → in ${secNames.slice(0,3).map(n=>`„${n}“`).join(', ')}${secNames.length>3?` (+${secNames.length-3})`:''}`:'';
   const pfx=label?`📥 „${label}“: `:'📥 Import: ';
   const extras=[];
   if(res.addedGenericAug){
     extras.push(`🧩 ${res.addedGenericAug} Generisch als frei importiert (im Kräfte-Reiter einer Kraft zuordnen)`);
-  }
-  const dupNames=Array.isArray(res.duplicateNames)?res.duplicateNames:[];
-  if(dupNames.length){
-    const dupList=dupNames.slice(0,5).map(n=>`„${n}“`).join(', ')+(dupNames.length>5?` (+${dupNames.length-5} weitere)`:'');
-    extras.push(`⚠️ Bereits vorhanden: ${dupList}`);
   }
   const fullSlots=Array.isArray(res.fullSlotNotices)?res.fullSlotNotices:[];
   if(fullSlots.length){
@@ -1138,13 +1137,43 @@ export function formatPwLibImportToast(res,label=''){
     extras.push(`⚠️ Als freies Augment importiert: ${fullList}`);
   }
   if(!parts.length&&!extras.length) return `${pfx}Keine neuen Einträge gefunden.`;
-  const base=parts.length?`${pfx}${parts.join(', ')}`:`${pfx}Keine neuen Einträge importiert`;
+  const base=parts.length?`${pfx}${parts.join(', ')}${secSuffix}`:`${pfx}Keine neuen Einträge importiert`;
   return extras.length?`${base} • ${extras.join(' • ')}`:base;
+}
+export function getValidPwLibTargetSecId(){
+  const raw=String(PWLIB.targetSecId||'');
+  if(!raw) return '';
+  if(Array.isArray(S.powerSections)&&S.powerSections.some(s=>s&&s.id===raw)) return raw;
+  PWLIB.targetSecId='';
+  return '';
+}
+export function getPwLibItemSecVal(kind,id){
+  const key=`${kind}:${String(id||'')}`;
+  const raw=String(PWLIB.itemTargetSecs?.[key]||'');
+  if(!raw) return '';
+  if(raw==='__root__') return '__root__';
+  if(Array.isArray(S.powerSections)&&S.powerSections.some(s=>s&&s.id===raw)) return raw;
+  if(PWLIB.itemTargetSecs) delete PWLIB.itemTargetSecs[key];
+  return '';
+}
+export function getPwLibGlobalSecLabel(){
+  const sid=getValidPwLibTargetSecId();
+  if(!sid) return 'Hauptebene / Original';
+  const sec=(S.powerSections||[]).find(s=>s&&s.id===sid);
+  return String(sec?.name||'Sektion').trim()||'Sektion';
+}
+export function countPwLibCustomItemSecs(){
+  let cnt=0;
+  Object.keys(PWLIB.selPwIds||{}).forEach(id=>{if(PWLIB.selPwIds[id]&&getPwLibItemSecVal('power',id))cnt++;});
+  Object.keys(PWLIB.selAugIds||{}).forEach(id=>{if(PWLIB.selAugIds[id]&&getPwLibItemSecVal('augment',id))cnt++;});
+  return cnt;
 }
 export function clearPwLibSelection(){
   PWLIB.selSecIds={};
   PWLIB.selPwIds={};
   PWLIB.selAugIds={};
+  PWLIB.itemTargetSecs={};
+  PWLIB.pendingImport=null;
 }
 export function countPwLibSelectedTotal(){
   return Object.values(PWLIB.selSecIds||{}).filter(Boolean).length
@@ -1153,58 +1182,143 @@ export function countPwLibSelectedTotal(){
 }
 export function isLibItemInSheet(it,isAug=false){
   if(!it) return false;
-  const list=isAug?(S.augments||[]):(S.powers||[]);
+  const sameList=isAug?(S.augments||[]):(S.powers||[]);
+  const allList=[...(S.powers||[]),...(S.augments||[])];
   const tid=String(it.templateId||it.id||'').trim();
-  const nm=String(it.name||'').trim().toLowerCase();
-  return list.some(x=>{
-    if(!x) return false;
-    if(tid&&String(x.templateId||x.id||'').trim()===tid) return true;
-    if(nm&&String(x.name||'').trim().toLowerCase()===nm) return true;
-    return false;
-  });
+  const nm=String(it.name||'').trim().toLowerCase().replace(/\s+/g,' ');
+  if(tid&&sameList.some(x=>x&&String(x.templateId||x.id||'').trim()===tid)) return true;
+  if(nm&&allList.some(x=>x&&String(x.name||'').trim().toLowerCase().replace(/\s+/g,' ')===nm)) return true;
+  return false;
 }
-export function renderPwLibImportOptsHtml(){
+export function renderPwLibSecOptionsHtml(selectedVal='',{includeGlobalInherit=false,globalLabel='',includeCreateOpt=false}={}){
   const flatSecs=getPwSecOptionsFlat();
+  const opts=[];
+  if(includeGlobalInherit){
+    opts.push(`<option value="" ${!selectedVal?'selected':''}>Wie global (${esc(globalLabel||'Hauptebene / Original')})</option>`);
+    opts.push(`<option value="__root__" ${selectedVal==='__root__'?'selected':''}>Ohne Sektion (Hauptebene)</option>`);
+  }else{
+    opts.push(`<option value="" ${!selectedVal?'selected':''}>Hauptebene / Original</option>`);
+  }
+  flatSecs.forEach(s=>{
+    opts.push(`<option value="${esc(s.id)}" ${selectedVal===s.id?'selected':''}>${'— '.repeat(Math.min(3,s.depth))}${esc(s.name)}</option>`);
+  });
+  if(includeCreateOpt){
+    opts.push(`<option value="__new__">+ Neue Sektion anlegen…</option>`);
+  }
+  return opts.join('');
+}
+export function renderPwLibImportOptsHtml({includeTarget=false}={}){
+  const targetSecId=getValidPwLibTargetSecId();
+  const dedupeVal=['ask','replaceInPlace','renameOld','renameNew','skipExisting'].includes(PWLIB.dedupeMode)?PWLIB.dedupeMode:'ask';
   return `<div class="subcard p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
     <div class="min-w-0">
       <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Duplikat-Verhalten</label>
       <select data-pwlib-sel="dedupeMode" class="inp w-full min-w-0 text-xs font-semibold">
-        <option value="skipExisting" ${PWLIB.dedupeMode==='skipExisting'?'selected':''}>Vorhandene überspringen</option>
-        <option value="copy" ${PWLIB.dedupeMode==='copy'?'selected':''}>Als Kopie einfügen</option>
-        <option value="updateExisting" ${PWLIB.dedupeMode==='updateExisting'?'selected':''}>Vorhandene aktualisieren</option>
+        <option value="ask" ${dedupeVal==='ask'?'selected':''}>Nachfragen bei Namensgleichheit (Standard)</option>
+        <option value="replaceInPlace" ${dedupeVal==='replaceInPlace'?'selected':''}>Bestehende an ihrer Stelle ersetzen</option>
+        <option value="renameOld" ${dedupeVal==='renameOld'?'selected':''}>Alte als „(Alt)“ benennen, neue importieren</option>
+        <option value="renameNew" ${dedupeVal==='renameNew'?'selected':''}>Neue Importe als „(Neu)“ benennen</option>
+        <option value="skipExisting" ${dedupeVal==='skipExisting'?'selected':''}>Vorhandene überspringen</option>
       </select>
     </div>
     <div class="min-w-0">
-      <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Ziel-Sektion (optional)</label>
-      <select data-pwlib-sel="targetSecId" class="inp w-full min-w-0 text-xs font-semibold">
-        <option value="" ${!PWLIB.targetSecId?'selected':''}>Original-Struktur / Hauptebene</option>
-        ${flatSecs.map(s=>`<option value="${esc(s.id)}" ${PWLIB.targetSecId===s.id?'selected':''}>${'— '.repeat(Math.min(3,s.depth))}${esc(s.name)}</option>`).join('')}
+      <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Paket-Struktur bei Ziel-Sektion</label>
+      <select data-pwlib-sel="keepPackSubsections" class="inp w-full min-w-0 text-xs font-semibold">
+        <option value="0" ${!PWLIB.keepPackSubsections?'selected':''}>Direkt in Ziel-Sektion legen (Standard)</option>
+        <option value="1" ${PWLIB.keepPackSubsections?'selected':''}>Paket-Sektionen als Untersektionen anlegen</option>
       </select>
     </div>
+    ${includeTarget?`<div class="sm:col-span-2 min-w-0">
+      <label class="block text-[10px] font-extrabold t-mut uppercase tracking-wider mb-1">Ziel-Sektion</label>
+      <div class="flex flex-wrap items-center gap-2">
+        <select data-pwlib-sel="targetSecId" class="inp st-pwlib-sec-sel flex-1 min-w-0 text-xs font-semibold">${renderPwLibSecOptionsHtml(targetSecId)}</select>
+        <button type="button" data-action="pwlib-open-new-sec" data-for-key="" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 inline-flex items-center gap-1">${icon('folderPlus','w-3.5 h-3.5')}<span>Neue Sektion</span></button>
+      </div>
+    </div>`:''}
   </div>`;
+}
+export function renderPwLibPendingImportHtml(){
+  const pend=PWLIB.pendingImport;
+  if(!pend||!Array.isArray(pend.duplicates)||!pend.duplicates.length) return '';
+  const uniqueNames=[];
+  pend.duplicates.forEach(d=>{
+    const nm=String(d?.name||'').trim()||'Unbenannter Eintrag';
+    if(!uniqueNames.includes(nm)) uniqueNames.push(nm);
+  });
+  const shownList=uniqueNames.slice(0,5).map(n=>`„${esc(n)}“`).join(', ')+(uniqueNames.length>5?` (+${uniqueNames.length-5} weitere)`:'');
+  const newCnt=Number(pend.newCount)||0;
+  return `<div class="st-pwlib-info-box text-xs" role="status">
+    <div class="flex items-start gap-2 min-w-0">
+      ${icon('info','w-4 h-4 text-acc shrink-0 mt-0.5')}
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <div class="font-extrabold">Hinweis: Bereits auf dem Charakterbogen vorhanden</div>
+        <div class="text-[11px] t-mut leading-snug break-words">Folgende Einträge liegen bereits auf deinem Bogen: ${shownList}. Da Namensgleichheiten bei Kräften &amp; Augmenten nicht erlaubt sind, wähle bitte, wie verfahren werden soll.${newCnt>0?` (${newCnt} weitere ${newCnt===1?'Eintrag ist':'Einträge sind'} neu.)`:''}</div>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" data-action="pwlib-confirm-import" data-mode="replaceInPlace" class="btn btn-pri py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('refresh','w-3.5 h-3.5')}<span>An ihrer Stelle ersetzen</span></button>
+      <button type="button" data-action="pwlib-confirm-import" data-mode="renameOld" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('edit','w-3.5 h-3.5')}<span>Alte als „(Alt)“ + neu importieren</span></button>
+      <button type="button" data-action="pwlib-confirm-import" data-mode="renameNew" class="btn py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('copy','w-3.5 h-3.5')}<span>Neue als „(Neu)“ importieren</span></button>
+      ${newCnt>0?`<button type="button" data-action="pwlib-confirm-import" data-mode="skipExisting" class="btn btn-ok py-1 px-2.5 text-xs font-bold inline-flex items-center gap-1">${icon('plus','w-3.5 h-3.5')}<span>Nur neue importieren (${newCnt})</span></button>`:''}
+      <button type="button" data-action="pwlib-cancel-import" class="btn py-1 px-2.5 text-xs">Abbrechen</button>
+    </div>
+  </div>`;
+}
+export function renderPwLibNewSecInlineHtml(){
+  if(!PWLIB.newSecOpen) return '';
+  const flatSecs=getPwSecOptionsFlat();
+  const title=PWLIB.newSecForKey?'Neue Sektion für diesen Eintrag erstellen':'Neue Sektion erstellen';
+  const curParent=String(PWLIB.newSecParentId||'');
+  return `<div class="st-pwlib-info-box text-xs">
+    <div class="flex items-center gap-1.5 font-extrabold text-acc">${icon('folderPlus','w-4 h-4 shrink-0')}<span>${title}</span></div>
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="pwlibNewSecNameInp" data-pwlib-inp="newSecName" type="text" value="${esc(PWLIB.newSecName||'')}" placeholder="Name der neuen Sektion (z. B. Kampfmanöver)…" class="inp st-pwlib-newsec-inp text-xs font-bold"/>
+      <select data-pwlib-sel="newSecParentId" aria-label="Übergeordnete Sektion" class="inp st-pwlib-sec-sel text-xs font-semibold">
+        <option value="" ${!curParent?'selected':''}>Hauptebene</option>
+        ${flatSecs.map(s=>`<option value="${esc(s.id)}" ${curParent===s.id?'selected':''}>${'— '.repeat(Math.min(3,s.depth))}${esc(s.name)}</option>`).join('')}
+      </select>
+      <button type="button" data-action="pwlib-create-sec" class="btn btn-pri py-1.5 px-3 text-xs font-bold shrink-0 inline-flex items-center gap-1">${icon('check','w-3.5 h-3.5')}<span>Anlegen</span></button>
+      <button type="button" data-action="pwlib-cancel-new-sec" class="btn py-1.5 px-2.5 text-xs shrink-0">Abbrechen</button>
+    </div>
+  </div>`;
+}
+export function renderPwLibFooterInnerHtml(curTab=(PWLIB.tab==='server'?'basis':(PWLIB.tab||'basis'))){
+  const isCatalogTab=(curTab==='basis'||curTab==='packs'||curTab==='generic');
+  if(isCatalogTab){
+    const selTot=countPwLibSelectedTotal();
+    const targetSecId=getValidPwLibTargetSecId();
+    const customCnt=countPwLibCustomItemSecs();
+    return `${renderPwLibPendingImportHtml()}${renderPwLibNewSecInlineHtml()}<div class="st-pwlib-foot-bar">
+      <div class="st-pwlib-target-bar">
+        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold t-mut shrink-0">${icon('folder','w-3.5 h-3.5 text-acc')}<span>Ziel:</span></label>
+        <select data-pwlib-sel="targetSecId" aria-label="Ziel-Sektion für Import" class="inp st-pwlib-sec-sel text-xs font-semibold">${renderPwLibSecOptionsHtml(targetSecId)}</select>
+        <button type="button" data-action="pwlib-open-new-sec" data-for-key="" data-tip="Neue Kräfte-Sektion direkt anlegen und als Ziel wählen" class="btn py-1 px-2 text-[11px] font-bold shrink-0 inline-flex items-center gap-1">${icon('folderPlus','w-3.5 h-3.5')}<span>Neue Sektion</span></button>
+        ${customCnt?`<span class="st-pwlib-tag is-dup tabular" data-tip="Individuelle Ziel-Sektion bei ausgewählten Einträgen">${customCnt} individuell</span>`:''}
+      </div>
+      <div class="flex flex-wrap items-center gap-2 ml-auto">
+        <button id="pwlibSelClearBtn" type="button" data-action="pwlib-clear-sel" class="btn py-1.5 px-2.5 text-xs inline-flex items-center gap-1 ${selTot===0?'hidden':''}">${icon('close','w-3.5 h-3.5')}<span>Auswahl leeren</span></button>
+        <button id="pwlibSelFootBtn" type="button" data-action="pwlib-import-selected-all" ${selTot===0?'disabled':''} class="btn btn-ok py-1.5 px-4 text-xs font-black inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>Auswahl importieren${selTot?` (${selTot})`:''}</span></button>
+        <button type="button" data-action="close-modal" class="btn btn-pri py-1.5 px-4 text-xs">Schließen</button>
+      </div>
+    </div>`;
+  }
+  if(curTab==='local'){
+    return `${renderPwLibPendingImportHtml()}${renderPwLibNewSecInlineHtml()}<div class="flex justify-end w-full"><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button></div>`;
+  }
+  return `<div class="flex justify-end w-full"><button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button></div>`;
+}
+export function refreshPwLibFooterDOM(){
+  const footEl=$('pwlibModalFoot');
+  if(!footEl) return;
+  footEl.innerHTML=renderPwLibFooterInnerHtml();
 }
 export function refreshPwLibListDOM(){
   const listEl=$('pwlibPackList');
   if(!listEl){if(UI.modal==='powerLibrary')renderModal();return;}
-  const scrollMap=new Map();
-  listEl.querySelectorAll('[data-pwlib-scroll]').forEach(el=>{
-    scrollMap.set(el.dataset.pwlibScroll,el.scrollTop);
-  });
+  const snap=captureScrollState(listEl);
   listEl.innerHTML=renderPwLibPackListHtml();
-  listEl.querySelectorAll('[data-pwlib-scroll]').forEach(el=>{
-    const prev=scrollMap.get(el.dataset.pwlibScroll);
-    if(prev!==undefined) el.scrollTop=prev;
-  });
-  const footCnt=$('pwlibSelFootBtn');
-  if(footCnt){
-    const tot=countPwLibSelectedTotal();
-    footCnt.disabled=tot===0;
-    footCnt.innerHTML=`${icon('download','w-3.5 h-3.5')}<span>Auswahl importieren${tot?` (${tot})`:''}</span>`;
-  }
-  const clearBtn=$('pwlibSelClearBtn');
-  if(clearBtn){
-    clearBtn.classList.toggle('hidden',countPwLibSelectedTotal()===0);
-  }
+  restoreScrollState(listEl,snap,{preserveWindow:false});
+  refreshPwLibFooterDOM();
 }
 
 export function renderPwLibPackListHtml(){
@@ -1237,6 +1351,7 @@ export function renderPwLibPackListHtml(){
     return `<div class="subcard py-10 text-center text-xs t-mut inline-flex items-center justify-center gap-2 w-full">${icon('refresh','w-4 h-4')}<span>Lade Kräfte-Bibliothek vom Server…</span></div>`;
   }
 
+  const globalSecLbl=getPwLibGlobalSecLabel();
   const visibleEntries=[];
   const registerEntry=(key,it,pk,isAug,isGeneric)=>{
     visibleEntries.push({key,it,pk,isAug,isGeneric});
@@ -1245,6 +1360,9 @@ export function renderPwLibPackListHtml(){
   const renderDetailBodyHtml=(entry,{isInspector=false}={})=>{
     const {it,pk,isAug,isGeneric}=entry;
     const id=String(it.id||'');
+    const itemKind=isAug?'augment':'power';
+    const itemSecKey=`${itemKind}:${id}`;
+    const itemSecVal=getPwLibItemSecVal(itemKind,id);
     const tKey=itemTierKey(it), tInfo=PW_TIERS[tKey]||PW_TIERS.marginal, tBadgeCls=PW_TIER_BADGE_CLS[tKey]||PW_TIER_BADGE_CLS.marginal;
     const c=calcPwCost(it);
     const spLabel=tKey==='basisaktion'&&c.sp===0?'Basisaktion (0 SP)':`${tInfo.l} · ${c.sp} SP${c.msp?` + ${c.msp} MsP`:''}`;
@@ -1259,7 +1377,7 @@ export function renderPwLibPackListHtml(){
     const rulesHtml=String(it?.rules||it?.notes||'').trim();
     const inSheet=isLibItemInSheet(it,isAug);
     const checked=Boolean(isAug?PWLIB.selAugIds?.[id]:PWLIB.selPwIds?.[id]);
-    const importBtnLabel=inSheet?(it.allowDuplicate?'Erneut importieren':'Aktualisieren / erneut'):'In Bogen importieren';
+    const importBtnLabel=inSheet?'Erneut importieren':'In Bogen importieren';
     return `<div class="space-y-3 text-xs leading-relaxed min-w-0">
       ${isInspector?`<div class="space-y-2 pb-2.5 border-b bdr-line">
         <div class="flex items-start justify-between gap-2">
@@ -1285,9 +1403,16 @@ export function renderPwLibPackListHtml(){
       ${descHtml?`<div class="t-mut italic rtf-box break-words">${renderDynamicRtfHtml(descHtml,M,S)}</div>`:''}
       ${effHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--st-subtle)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Effekte</div><div class="rtf-box break-words">${renderDynamicRtfHtml(effHtml,M,S)}</div></div>`:''}
       ${rulesHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--surf)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Zusätzliche Regeln &amp; Infos</div><div class="text-[11px] rtf-box break-words">${renderDynamicRtfHtml(rulesHtml,M,S)}</div></div>`:''}
+      ${(isInspector||!checked)?`<div class="space-y-1 pt-2 border-t bdr-line">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="inline-flex items-center gap-1 text-[11px] font-bold t-mut shrink-0">${icon('folder','w-3.5 h-3.5 text-acc')}<span>Ziel-Sektion:</span></span>
+          <select data-pwlib-item-sec="${esc(itemSecKey)}" aria-label="Ziel-Sektion für diesen Eintrag" class="inp st-pwlib-item-sec-sel font-semibold ${itemSecVal?'is-custom':''}">${renderPwLibSecOptionsHtml(itemSecVal,{includeGlobalInherit:true,globalLabel:globalSecLbl,includeCreateOpt:true})}</select>
+        </div>
+        ${isAug&&!isGeneric&&it.parentPowerId?`<div class="text-[10px] t-mut">Falls zugehörige Kraft vorhanden ist, wird es dort verknüpft; sonst landet es in dieser Sektion.</div>`:''}
+      </div>`:''}
       <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t bdr-line">
-        <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn btn-pri py-1.5 px-3 text-xs font-extrabold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>${esc(importBtnLabel)}</span></button>
-        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn py-1.5 px-2.5 text-xs font-bold inline-flex items-center gap-1 ${checked?'btn-ok':''}">${icon(checked?'check':'plus','w-3.5 h-3.5')}<span>${checked?'Ausgewählt':'Zur Auswahl'}</span></button>
+        <button type="button" data-action="pwlib-quick-import" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn btn-pri py-1.5 px-3 text-xs font-extrabold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>${esc(importBtnLabel)}</span></button>
+        <button type="button" data-action="pwlib-toggle-sel" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn py-1.5 px-2.5 text-xs font-bold inline-flex items-center gap-1 ${checked?'btn-ok':''}">${icon(checked?'check':'plus','w-3.5 h-3.5')}<span>${checked?'Ausgewählt':'Zur Auswahl'}</span></button>
       </div>
     </div>`;
   };
@@ -1295,6 +1420,9 @@ export function renderPwLibPackListHtml(){
   const renderItemRow=(it,pk,isAug,{ indent=false, isGeneric=false }={})=>{
     if(fTier&&!itemMatchesTier(it)) return '';
     const id=String(it.id||'');
+    const itemKind=isAug?'augment':'power';
+    const itemSecKey=`${itemKind}:${id}`;
+    const itemSecVal=getPwLibItemSecVal(itemKind,id);
     const itemKey=`${pk.id}::${id}`;
     const entry={key:itemKey,it,pk,isAug,isGeneric};
     registerEntry(itemKey,it,pk,isAug,isGeneric);
@@ -1310,7 +1438,7 @@ export function renderPwLibPackListHtml(){
     const spLabel=tKey==='basisaktion'&&c.sp===0?'Basis':`${c.sp} SP${c.msp?`+${c.msp}M`:''}`;
     return `<div class="st-pwlib-row ${checked?'is-selected':''} ${isInsp?'is-inspected':''} ${indent?'is-indent':''}" data-pwlib-row="${esc(itemKey)}">
       <div class="st-pwlib-row-main">
-        <button type="button" data-action="pwlib-toggle-sel" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" aria-label="${checked?'Abwählen':'Auswählen'}" class="st-pwlib-check ${checked?'is-checked':''}">${checked?icon('check','w-3 h-3'):''}</button>
+        <button type="button" data-action="pwlib-toggle-sel" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" aria-label="${checked?'Abwählen':'Auswählen'}" class="st-pwlib-check ${checked?'is-checked':''}">${checked?icon('check','w-3 h-3'):''}</button>
         <button type="button" data-action="pwlib-inspect" data-key="${esc(itemKey)}" class="min-w-0 flex-1 text-left cursor-pointer space-y-1">
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
             <span class="font-extrabold text-xs sm:text-[13px] leading-snug break-words">${esc(it.name||(isAug?'Unbenanntes Augment':'Unbenannte Kraft'))}</span>
@@ -1325,8 +1453,12 @@ export function renderPwLibPackListHtml(){
           </div>
           ${!isInsp&&prevTxt?`<div class="text-[11px] t-mut line-clamp-1">${esc(prevTxt.slice(0,120))}${prevTxt.length>120?'…':''}</div>`:''}
         </button>
-        <button type="button" data-action="pwlib-quick-import" data-kind="${isAug?'augment':'power'}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" aria-label="Direkt importieren" class="btn py-1 px-2 text-[10px] font-extrabold bg-acc-soft bdr-acc text-acc shrink-0 inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span class="hidden sm:inline">Import</span></button>
+        <button type="button" data-action="pwlib-quick-import" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" data-tip="Direkt in den Charakterbogen importieren" aria-label="Direkt importieren" class="btn py-1 px-2 text-[10px] font-extrabold bg-acc-soft bdr-acc text-acc shrink-0 inline-flex items-center gap-1">${icon('plus','w-3 h-3')}<span class="hidden sm:inline">Import</span></button>
       </div>
+      ${checked?`<div class="st-pwlib-item-sec-row">
+        <span class="inline-flex items-center gap-1 font-bold t-mut shrink-0">${icon('folder','w-3 h-3 text-acc')}<span>Ziel:</span></span>
+        <select data-pwlib-item-sec="${esc(itemSecKey)}" aria-label="Ziel-Sektion für ${esc(it.name||'Eintrag')}" class="inp st-pwlib-item-sec-sel font-semibold ${itemSecVal?'is-custom':''}">${renderPwLibSecOptionsHtml(itemSecVal,{includeGlobalInherit:true,globalLabel:globalSecLbl,includeCreateOpt:true})}</select>
+      </div>`:''}
       ${isInsp?`<div class="st-pwlib-mobile-detail">${renderDetailBodyHtml(entry,{isInspector:false})}</div>`:''}
     </div>`;
   };
@@ -3358,7 +3490,7 @@ export function renderModalBody(m,fromRenderAll=false){
         <p class="text-xs t-mut">Weder zwei Kräfte noch zwei Augmente noch eine Kraft und ein Augment dürfen denselben Namen tragen. Der Name wurde auf <strong>${w.revertedTo?`„${esc(w.revertedTo)}“`:'leer'}</strong> zurückgesetzt.</p>
       </div>`,
       `<button id="btnDupPwOk" type="button" data-action="close-modal" class="btn btn-pri px-5 font-black">Verstanden – Namen anpassen</button>`,'max-w-md');
-    setTimeout(()=>$('btnDupPwOk')?.focus(),20);
+    setTimeout(()=>$('btnDupPwOk')?.focus({preventScroll:true}),20);
     return;
   }
   if(UI.modal==='resetHz'){
@@ -3897,7 +4029,7 @@ export function renderModalBody(m,fromRenderAll=false){
               <input id="pwlibSearchInp" data-pwlib-inp="search" type="text" value="${esc(PWLIB.search)}" placeholder="Nach Name, Aktionsart, Effekt oder Tag filtern…" class="inp st-pwlib-search-inp text-xs"/>
               ${PWLIB.search?`<button type="button" data-action="pwlib-clear-search" aria-label="Suche leeren" class="st-pwlib-search-clear">${icon('close','w-3.5 h-3.5')}</button>`:''}
             </div>
-            <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 inline-flex items-center gap-1.5 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Ziel-Sektion &amp; Duplikat-Verhalten für Import einstellen">${icon('sliders','w-3.5 h-3.5')}<span>Optionen</span>${PWLIB.targetSecId?`<span class="w-1.5 h-1.5 rounded-full bg-current"></span>`:''}</button>
+            <button type="button" data-action="pwlib-toggle-opts" class="btn py-1.5 px-2.5 text-xs font-bold shrink-0 inline-flex items-center gap-1.5 ${PWLIB.optsOpen?'btn-pri':''}" data-tip="Duplikat-Verhalten &amp; Paket-Struktur einstellen">${icon('sliders','w-3.5 h-3.5')}<span>Optionen</span>${((PWLIB.dedupeMode&&PWLIB.dedupeMode!=='ask')||PWLIB.keepPackSubsections)?`<span class="w-1.5 h-1.5 rounded-full bg-current"></span>`:''}</button>
           </div>
           <div class="st-pwlib-filters">${filterPillsHtml}</div>
           ${PWLIB.optsOpen?renderPwLibImportOptsHtml():''}
@@ -3907,7 +4039,7 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>`;
     }else if(curTab==='local'){
       tabBody=`<div class="space-y-3.5 min-w-0">
-        ${renderPwLibImportOptsHtml()}
+        ${renderPwLibImportOptsHtml({includeTarget:true})}
         <div class="subcard p-4 space-y-3 border-2 border-dashed bdr-acc bg-acc-soft/10">
           <div class="flex items-start gap-2.5">
             <span class="text-acc shrink-0 mt-0.5">${icon('upload','w-4 h-4')}</span>
@@ -4164,17 +4296,7 @@ export function renderModalBody(m,fromRenderAll=false){
       </div>`;
     }
 
-    const footHtml=isCatalogTab
-      ?`<div class="w-full flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <button id="pwlibSelClearBtn" type="button" data-action="pwlib-clear-sel" class="btn py-1.5 px-2.5 text-xs inline-flex items-center gap-1 ${selTot===0?'hidden':''}">${icon('close','w-3.5 h-3.5')}<span>Auswahl leeren</span></button>
-          </div>
-          <div class="flex items-center gap-2 ml-auto">
-            <button id="pwlibSelFootBtn" type="button" data-action="pwlib-import-selected-all" ${selTot===0?'disabled':''} class="btn btn-ok py-1.5 px-4 text-xs font-black inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>Auswahl importieren${selTot?` (${selTot})`:''}</span></button>
-            <button type="button" data-action="close-modal" class="btn btn-pri py-1.5 px-4 text-xs">Schließen</button>
-          </div>
-        </div>`
-      :`<button type="button" data-action="close-modal" class="btn btn-pri px-6">Schließen</button>`;
+    const footHtml=`<div id="pwlibModalFoot" class="w-full st-pwlib-foot">${renderPwLibFooterInnerHtml(curTab)}</div>`;
 
     m.innerHTML=modalShell('Kräfte-Bibliothek','Basisaktionen, Pakete &amp; generische Augmente durchsuchen, prüfen und importieren.',`${modalTabs}${tabBody}`,footHtml,'max-w-5xl');
     return;
