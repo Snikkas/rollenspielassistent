@@ -2375,6 +2375,146 @@ await (async () => {
   console.log("✓ Security #21: 2FA-Gerätevertrauen (__Host-st_mfa_trust), Widerruf & 503-Schutz bei Blobs-Aussetzern");
 })();
 
+// =====================================================================
+// Security #22: Karten-Spieleransicht (all, Einzelspieler & Anti-Spoof)
+// =====================================================================
+await (async () => {
+  resetStores();
+  const authMap = globalThis.__MOCK_STORES__.get("scherbensturm-auth");
+  const chars = globalThis.__MOCK_STORES__.get("scherbensturm-chars");
+  const maps = globalThis.__MOCK_STORES__.get("scherbensturm-maps");
+
+  authMap.set("_config_", { coAdmins: [] });
+  for (const u of ["Snikkas", "Alice", "Bob", "GmTom"]) {
+    authMap.set(`user:${u.toLowerCase()}`, { username: u, userKey: u.toLowerCase(), sessionVersion: 1, mustChangePassword: false });
+  }
+  const cookieFor = (user) => `__Host-st_session=${encodeURIComponent(authCrypto.signSessionToken({ user, userKey: user.toLowerCase(), sv: 1, mfaPassed: true }))}`;
+
+  chars.set("_lobby_meta_registry_", {
+    charId: "_lobby_meta_registry_",
+    profile: { name: "__REGISTRY__" },
+    registry: {
+      gmUsers: ["GmTom"],
+      campaigns: [{ id: "camp_pv", name: "PV Kampagne", gmUsers: ["GmTom"], allowedUsers: ["Alice", "Bob"] }],
+      claims: { ch_alice: "Alice", ch_bob: "Bob" },
+      charCampaigns: { ch_alice: "camp_pv", ch_bob: "camp_pv" },
+      enemyMeta: { e_secret: { campaignIds: ["camp_pv"], isEnemy: true } }
+    }
+  });
+
+  maps.set("_mapidx_camp_pv", {
+    rev: 5,
+    activeMapId: "map_main",
+    maps: [
+      { id: "map_main", name: "Hauptkarte", updatedAtMs: 1 },
+      { id: "map_alice", name: "Alice Karte", updatedAtMs: 2 },
+      { id: "map_gm_secret", name: "SL Geheime Karte", updatedAtMs: 3 }
+    ],
+    playerMaps: { alice: "map_alice" },
+    charAccess: {
+      ch_alice: { visMode: "all", ctrlMode: "default", show: true },
+      e_secret: { visMode: "none", ctrlMode: "none", show: false }
+    },
+    actors: [
+      { id: "act_pub", name: "Wirt", visMode: "all", bio: "Nett", gmNotes: "Geheim-Wirt" },
+      { id: "act_alice", name: "Kontakt Alice", visMode: "users", visUsers: ["alice"], bio: "Nur Alice", gmNotes: "Geheim-A" },
+      { id: "act_hid", name: "Attentäter", visMode: "none", bio: "Versteckt", gmNotes: "Geheim-H" }
+    ],
+    handouts: [
+      { id: "ho_all", title: "Stadtkarte", visMode: "all", bio: "Öffentlich", gmNotes: "SL-Notiz-All" },
+      { id: "ho_alice", title: "Brief an Alice", visMode: "users", visUsers: ["alice"], bio: "Für Alice", gmNotes: "SL-Notiz-A" },
+      { id: "ho_bob", title: "Brief an Bob", visMode: "users", visUsers: ["bob"], bio: "Für Bob", gmNotes: "SL-Notiz-B" },
+      { id: "ho_none", title: "Geheimakte", visMode: "none", bio: "Streng geheim", gmNotes: "SL-Notiz-N" }
+    ]
+  });
+
+  const baseScene = (cols = 10, rows = 10) => ({
+    rev: 2,
+    updatedAtMs: 100,
+    settings: { gridOn: true, metersPerCell: 1, cols, rows, bgColor: "#d4d4d8", outerBgColor: "#d4d4d8", gridColor: "#64748b", fowMode: "dynamic", fowDimOpacity: 0.6 },
+    fow: { baseCovered: true, resetSeq: 3, ops: [], walls: [] },
+    play: {
+      tokens: [
+        { id: "t_on", x: 64, y: 64, w: 64, h: 64, label: "Held", owner: "alice" },
+        { id: "t_off", x: 9000, y: 9000, w: 64, h: 64, label: "OffGridSL", owner: "snikkas" }
+      ],
+      strokes: [], images: [], shapes: [], texts: []
+    },
+    map: { tokens: [], strokes: [], images: [], shapes: [], texts: [] }
+  });
+  maps.set("_mapscene_camp_pv_map_main", baseScene());
+  maps.set("_mapscene_camp_pv_map_alice", baseScene());
+  maps.set("_mapscene_camp_pv_map_gm_secret", baseScene());
+  maps.set("_mapgm_camp_pv_map_main", { rev: 1, tokens: [{ id: "t_gm", x: 64, y: 64, label: "GM-Falle" }], strokes: [], images: [], shapes: [], texts: [] });
+  maps.set("_mapgm_camp_pv_map_alice", { rev: 1, tokens: [{ id: "t_gm_a", x: 64, y: 64, label: "GM-Alice" }], strokes: [], images: [], shapes: [], texts: [] });
+
+  const stampA = { at: 100, poly: [[0, 0], [100, 0], [100, 100]] };
+  const stampB = { at: 200, poly: [[200, 200], [300, 200], [300, 300]] };
+  maps.set("_mapfow_actors_camp_pv_map_main", { actors: ["alice", "bob"] });
+  maps.set("_mapfow_camp_pv_map_main_alice", { resetSeq: 3, stamps: [stampA] });
+  maps.set("_mapfow_camp_pv_map_main_bob", { resetSeq: 3, stamps: [stampB] });
+  maps.set("_mapfow_camp_pv_map_alice_alice", { resetSeq: 3, stamps: [stampA] });
+  maps.set("_mapfow_camp_pv_map_alice_bob", { resetSeq: 3, stamps: [stampB] });
+
+  // 1. Admin mit playerView: "all" -> echte Rolle bleibt 'admin', gm=null, activeMapId erzwungen, Off-Grid geclippt, keine geheimen Handouts/Actors/gmNotes, FoW gemergt
+  const pvAllRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+    action: "load",
+    campId: "camp_pv",
+    mapId: "map_gm_secret",
+    playerView: "all"
+  }, { Cookie: cookieFor("Snikkas") }));
+  assert.equal(pvAllRes.status, 200);
+  const pvAll = await pvAllRes.json();
+  assert.equal(pvAll.role, "admin", "Echte Admin-Rolle bleibt für Rückkehr erhalten");
+  assert.equal(pvAll.playerView, "all");
+  assert.equal(pvAll.gm, null, "GM-Ebene darf in Spieleransicht nicht ausgeliefert werden");
+  assert.equal(pvAll.mapId, "map_main", "Tisch-Spieleransicht folgt immer activeMapId");
+  assert.deepEqual(pvAll.scene.play.tokens.map((t) => t.id), ["t_on"], "Off-Grid-Token wird geclippt");
+  assert.deepEqual(pvAll.index.handouts.map((h) => h.id), ["ho_all"], "Nur visMode=all Handouts in Tisch-Ansicht");
+  assert.equal(pvAll.index.handouts[0].gmNotes, undefined, "gmNotes müssen gestrippt sein");
+  assert.deepEqual(pvAll.index.actors.map((a) => a.id), ["act_pub"], "Nur visMode=all Actors in Tisch-Ansicht");
+  assert.equal(pvAll.index.actors[0].gmNotes, undefined, "Actor gmNotes müssen gestrippt sein");
+  assert.equal(pvAll.fowExplored?.stamps?.length, 2, "Tisch-Ansicht führt Spieler-FoW zusammen");
+
+  // 2. GM mit playerView: "alice" -> folgt playerMaps.alice, Alice-Handouts ohne gmNotes, nur Alice-FoW
+  const pvAliceRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+    action: "load",
+    campId: "camp_pv",
+    mapId: "map_gm_secret",
+    playerView: "alice"
+  }, { Cookie: cookieFor("GmTom") }));
+  assert.equal(pvAliceRes.status, 200);
+  const pvAlice = await pvAliceRes.json();
+  assert.equal(pvAlice.role, "gm", "Echte GM-Rolle bleibt erhalten");
+  assert.equal(pvAlice.playerView, "alice");
+  assert.equal(pvAlice.gm, null);
+  assert.equal(pvAlice.mapId, "map_alice", "Einzelspieler-Vorschau folgt playerMaps.alice");
+  assert.deepEqual(pvAlice.index.handouts.map((h) => h.id).sort(), ["ho_alice", "ho_all"]);
+  assert.ok(pvAlice.index.handouts.every((h) => h.gmNotes === undefined));
+  assert.deepEqual(pvAlice.index.actors.map((a) => a.id).sort(), ["act_alice", "act_pub"]);
+  assert.equal(pvAlice.fowExplored?.stamps?.length, 1, "Einzelspieler-FoW enthält nur Alice's Stamps");
+  assert.deepEqual(pvAlice.fowExplored.stamps[0].poly, stampA.poly);
+
+  // 3. Security: Normaler Spieler Alice darf playerView NICHT zum Spoofen von Bob/All nutzen
+  for (const spoof of ["bob", "all"]) {
+    const spRes = await mapsMod.default(makeReq("POST", MAPS_URL, {
+      action: "load",
+      campId: "camp_pv",
+      playerView: spoof
+    }, { Cookie: cookieFor("Alice") }));
+    assert.equal(spRes.status, 200);
+    const spData = await spRes.json();
+    assert.equal(spData.role, "player");
+    assert.equal(spData.playerView, "", `playerView='${spoof}' muss für normale Spieler ignoriert werden`);
+    assert.equal(spData.mapId, "map_alice", "Alice bleibt strikt auf ihrer eigenen Karte");
+    assert.deepEqual(spData.index.handouts.map((h) => h.id).sort(), ["ho_alice", "ho_all"], "Bob-Handouts dürfen nicht geleakt werden");
+    assert.equal(spData.fowExplored?.stamps?.length, 1, "Bob-FoW darf nicht geleakt werden");
+  }
+
+  passed++;
+  console.log("✓ Security #22: Karten-Spieleransicht (all, Einzelspieler & Anti-Spoofing für Spieler)");
+})();
+
 console.log(`\nAlle ${passed} Security-Tests erfolgreich bestanden!`);
 
 

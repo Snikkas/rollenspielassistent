@@ -1,4 +1,4 @@
-import { esc, stamp } from './utils.js';
+import { esc, stamp, isBetaMode } from './utils.js';
 import { icon } from './icons.js';
 import { UI, CLOUD, toast } from './state.js';
 import { getCloudEndpoint, cloudFetch } from './cloud.js';
@@ -695,9 +695,9 @@ function renderHomeViewHtml() {
   return `<div class="st-wiki-home">
     <div class="st-wiki-hero">
       <div class="min-w-0">
-        <div class="st-wiki-eyebrow">Scherbensturm · Verbindlicher Beta-Stand</div>
+        <div class="st-wiki-eyebrow">${isBetaMode() ? 'Scherbensturm · Verbindlicher Beta-Stand' : 'Scherbensturm · Verbindliches Regelwerk'}</div>
         <h2 class="st-wiki-h1">Regelwerk (Wiki)</h2>
-        <p class="st-wiki-sub">Durchsuchbar, intern verlinkt und klar strukturiert. Alle Regeln sind gegen den aktuellen Beta-Rollenspielassistenten abgeglichen.${CLOUD.isAdmin && liveCount ? ` <strong>${liveCount}</strong> Artikel mit Live-Änderungen aktiv.` : ''}</p>
+        <p class="st-wiki-sub">${isBetaMode() ? 'Durchsuchbar, intern verlinkt und klar strukturiert. Alle Regeln sind gegen den aktuellen Beta-Rollenspielassistenten abgeglichen.' : 'Durchsuchbar, intern verlinkt und klar strukturiert. Alle Regeln sind gegen den aktuellen Rollenspielassistenten abgeglichen.'}${CLOUD.isAdmin && liveCount ? ` <strong>${liveCount}</strong> Artikel mit Live-Änderungen aktiv.` : ''}</p>
       </div>
       <div class="st-wiki-hero-acts">
         ${CLOUD.isAdmin ? `<button type="button" data-wiki-new-art="1" class="btn btn-pri">${icon('plus', 'w-3.5 h-3.5')}<span>Neuer Artikel</span></button>` : ''}
@@ -734,7 +734,7 @@ function renderHomeViewHtml() {
             <span class="st-wiki-badges">
               ${a.status === 'draft' ? '<span class="st-wiki-mini-tag is-warn">Entwurf</span>' : ''}
               ${a.sourceState === 'override' ? '<span class="st-wiki-mini-tag is-info">Live-Änderung</span>' : (a.sourceState === 'live' ? '<span class="st-wiki-mini-tag is-ok">Live</span>' : '')}
-              ${a.status !== 'draft' && (a.tags || []).includes('beta-referenz') ? '<span class="st-wiki-mini-tag">Beta-Ref.</span>' : ''}
+              ${a.status !== 'draft' && (a.tags || []).includes('beta-referenz') ? `<span class="st-wiki-mini-tag">${isBetaMode() ? 'Beta-Ref.' : 'Referenz'}</span>` : ''}
             </span>
           </div>
           <h3 class="st-wiki-card-title">${esc(a.title)}</h3>
@@ -863,7 +863,7 @@ function renderGlossaryViewHtml() {
       <div class="min-w-0">
         <div class="st-wiki-eyebrow">Nachschlagewerk</div>
         <h2 class="st-wiki-h1">Glossar (A–Z)</h2>
-        <p class="st-wiki-sub">Alle Kürzel und Kernbegriffe nach aktuellem Beta-Stand, direkt mit den passenden Wiki-Artikeln verknüpft.</p>
+        <p class="st-wiki-sub">${isBetaMode() ? 'Alle Kürzel und Kernbegriffe nach aktuellem Beta-Stand, direkt mit den passenden Wiki-Artikeln verknüpft.' : 'Alle Kürzel und Kernbegriffe nach aktuellem Regelstand, direkt mit den passenden Wiki-Artikeln verknüpft.'}</p>
       </div>
       ${isAdm ? `<button type="button" data-wiki-gl-new="1" class="btn btn-pri">${icon('plus', 'w-3.5 h-3.5')}<span>Begriff anlegen</span></button>` : ''}
     </div>

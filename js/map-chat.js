@@ -155,18 +155,51 @@ export function chatHtml(c) {
    const pickAva = picked?.img
      ? `<img class="map-chat-ava" src="${esc(picked.img)}" alt="">`
      : (picked?.isGm ? `<span class="map-chat-gm-ico" aria-hidden="true">${icon('crown', 'w-3.5 h-3.5')}</span>` : '');
-   return `<div class="map-chat">
-     <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
-     <form class="map-chat-form" data-map="chat-send">
+   const footerHtml = c.readOnlyChat
+     ? `<div class="map-chat-readonly"><p class="map-note">Spieleransicht (Alle Spieler) – Nachrichten im SL-Fenster senden.</p></div>`
+     : `<form class="map-chat-form" data-map="chat-send">
        <label class="map-chat-pick"><span class="map-note">${c.canControl ? 'Sprechen als' : 'Charakter'}</span><span class="map-chat-name">${pickAva}<select id="mapChatWho" class="inp">${opts || '<option value="">Kein Charakter in der Kampagne</option>'}</select></span></label>
        <textarea id="mapChatText" class="inp" rows="3" maxlength="400" placeholder="Nachricht (Enter: Senden, Shift/Strg+Enter: Umbruch)"></textarea>
        <button type="submit" class="btn btn-pri">Senden</button>
-     </form>
+     </form>`;
+   return `<div class="map-chat">
+     <div id="mapChatLog" class="map-chat-log">${rows || '<p class="map-note">Noch keine Nachrichten.</p>'}</div>
+     ${footerHtml}
    </div>`;
 }
 
 export function optionsHtml(c) {
   const pals = (c.palettes || []).map((p) => `<button type="button" class="map-scheme ${p.id === c.scheme ? 'on' : ''}" data-map="scheme" data-id="${esc(p.id)}"><i style="background:${esc(p.acc)}"></i><span>${esc(p.name)}</span></button>`).join('');
+  const pvActive = Boolean(c.playerView);
+  const pvTarget = String(c.playerViewTarget || '__all__');
+  const pvPlayers = Array.isArray(c.players) ? c.players : [];
+  const pvOpts = [
+    `<option value="__all__" ${pvTarget === '__all__' ? 'selected' : ''}>Alle Spieler (Tisch / Beamer)</option>`,
+    ...pvPlayers.map((u) => {
+      const val = String(u || '').trim().toLowerCase();
+      return `<option value="${esc(val)}" ${pvTarget === val ? 'selected' : ''}>Spieler: ${esc(u)}</option>`;
+    })
+  ].join('');
+  const pvSec = c.isRealController
+    ? `<section class="map-pv-box${pvActive ? ' is-active' : ''}" aria-label="Spieleransicht">
+      <div class="map-pv-head">
+        <h3>Spieleransicht</h3>
+        ${pvActive ? '<span class="map-pv-badge">Aktiv</span>' : ''}
+      </div>
+      <label class="map-check"><input type="checkbox" data-map="player-view-toggle" ${pvActive ? 'checked' : ''}>Als Spieler ansehen</label>
+      <label class="map-pv-pick">
+        <span class="map-note">Perspektive</span>
+        <select class="inp" data-map="player-view-target">${pvOpts}</select>
+      </label>
+      <div class="map-pv-actions">
+        ${c.live ? `<button type="button" class="btn" data-map="player-view-window">${icon('externalLink', 'w-3.5 h-3.5')}<span>Spieler-Fenster öffnen</span></button>` : ''}
+        <button type="button" class="btn" data-map="player-view-fullscreen">${icon(c.isFullscreen ? 'minimize' : 'maximize', 'w-3.5 h-3.5')}<span>${c.isFullscreen ? 'Vollbild beenden' : 'Vollbild'}</span></button>
+      </div>
+      <p class="map-note">${pvActive
+        ? 'Spoilerfreie Vorschau ohne GM-Ebene, Wände &amp; versteckte Inhalte. Steuerung &amp; Chat bleiben im SL-Fenster.'
+        : 'Ideal für einen zweiten Bildschirm oder Beamer: zeigt nur das, was die Spieler tatsächlich sehen.'}</p>
+    </section>`
+    : '';
   const file = c.canExport
     ? `<h3>Karten</h3><button type="button" class="btn" data-map="export-map">${icon('download', 'w-3.5 h-3.5')}Karte exportieren</button><button type="button" class="btn" data-map="import-map">${icon('upload', 'w-3.5 h-3.5')}Karte importieren</button><p class="map-note">Nur Spielleitung und Admin.</p>`
     : '';
@@ -183,6 +216,7 @@ export function optionsHtml(c) {
         : 'Status: Deaktiviert. Es werden keine STUN-/WebRTC-Verbindungen aufgebaut – alle Karten-Updates laufen rein über Server-Polling.'}</p>`
     : '';
    return `<div class="map-options">
+     ${pvSec}
      <details class="map-fold"><summary>Farbschema</summary>
        <p class="map-note">Dieselben Schemas wie auf dem Charakterbogen, inklusive eigener Paletten des Accounts.</p>
        <div class="map-schemes">${pals}</div>

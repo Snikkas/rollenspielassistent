@@ -52,14 +52,27 @@ Workflow im Alltag:
 - Notfall-Rollback: In Netlify (Live-Site) unter Deploys einen älteren
   Deploy auswählen -> "Publish deploy" (sofort aktiv).
 
-WICHTIGER HINWEIS ZUM ERSTEN GROSSEN BETA->LIVE-RELEASE (nach PR-#71-Rollback):
-Falls "main" zuvor per Rollback-PR auf den Stand vor Studio/2FA (PR #71)
-zurückgestellt wurde, beim allerersten späteren Release von "beta" nach "main"
-einen Release-Branch ab "main" erstellen, zuerst den einen Rollback-Commit
-per `git revert <ROLLBACK-COMMIT-HASH>` rückgängig machen und danach `beta`
-hineinmergen. So übernimmt Git alle Studio-, 2FA- und Folgeänderungen
-vollständig und konfliktfrei. Alle danach folgenden `beta -> main`-PRs
-laufen ganz normal direkt auf GitHub.
+WICHTIGER HINWEIS ZUM ERSTEN GROSSEN BETA->LIVE-RELEASE (nach Rollback d508b2f):
+1. Vor dem Release auf der LIVE-Netlify-Site sicherstellen:
+   - Eigene Umgebungsvariable AUTH_SECRET (mind. 32 Zeichen, getrennt von Beta!).
+   - SUPER_ADMIN_USER prüfen (Standard: "snikkas").
+   - APP_ENV auf Live leer lassen oder auf "live" setzen (NICHT "beta"!).
+   - Kurz vorher ein 1-Klick-JSON-Backup der Live-Daten im Admin-Panel ziehen.
+2. Konfliktfreies Git-Vorgehen (vermeidet Merge-Base-Konflikte & stilles Löschen durch d508b2f):
+   - git fetch origin main beta
+   - git log --oneline origin/beta..origin/main prüfen (gibt es neue reine Live-Hotfixes?)
+   - git checkout -b release/beta-to-main origin/main
+   - git merge -s ours --no-commit origin/beta && git read-tree --reset -u origin/beta
+   - Eventuelle neue reine Live-Hotfixes übernehmen, npm run test:all ausführen,
+     committen und den Release-PR gegen "main" per Merge-Commit (NICHT Squash!) mergen.
+   Alle danach folgenden beta -> main-PRs laufen normal direkt auf GitHub.
+3. Direkt nach dem Live-Deploy:
+   - Als Super-Admin einloggen (altes Passwort oder einmalig alte Live-Admin-PIN).
+   - Gruppen-Einladungscode im Admin-Panel festlegen (für Neuregistrierungen).
+   - Bei Bedarf Co-Admins ernennen und _power_library_ prüfen (falls auf Live
+     nach dem 29.12.2026, 22:30 manuell bearbeitet).
+   - Bestehende Spieler müssen KEINEN neuen Account anlegen: einmaliges Anmelden
+     mit bisherigem Benutzernamen & Passwort migriert automatisch auf scrypt/Cookies.
 
 --------------------------------------------------------------------
 SCHRITT 2: BETA-SITE & SUBDOMAIN beta.rollenspielassistent.de EINRICHTEN

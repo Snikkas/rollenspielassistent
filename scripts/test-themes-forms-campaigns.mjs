@@ -2934,6 +2934,152 @@ await (async () => {
       passed++;
       console.log('✓ Test #33: Komplexe Kampfkette (Beidhändig + Kraft + Buff + Zielen + getrennte Abwehr Block/Ausweichen)');
     }
+
+    // 34. Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, bestückt, Ansicht/Bearbeiten & Formen)
+    {
+      const { tplPowers } = await import('../js/tabs/powers.js');
+      const { getTabLayout } = await import('../js/widgets.js');
+      const { makePower, makeAugment, makeSection } = stateMod;
+      globalThis.window.innerWidth = 1280;
+      CLOUD.viewingRemote = false;
+      UI.pwShowAllForms = false;
+      UI.pwFilterTypes = [];
+      UI.pwFilterArts = [];
+      UI.pwFilterActionSubs = [];
+      UI.pwFilterTiers = [];
+      UI.pwFilterTags = [];
+
+      // Fall A: Leerer Bogen
+      setS(defaultState());
+      UI.pwMode = 'view';
+      const emptyHtml = tplPowers();
+      assert.ok(emptyHtml.includes('Noch keine Sektionen, Kräfte oder Augmente vorhanden.'));
+
+      // Fall B: Bestückter Bogen (Ansicht & Bearbeiten)
+      const sheet = defaultState();
+      const sec = makeSection('');
+      sec.name = 'Kampf';
+      sheet.powerSections.push(sec);
+      const pwUnsec = makePower('');
+      pwUnsec.name = 'Feuerball';
+      const pwSec = makePower(sec.id);
+      pwSec.name = 'Schutzschild';
+      sheet.powers.push(pwUnsec, pwSec);
+      const augLinked = makeAugment(pwSec.id, '');
+      augLinked.name = 'Dauer+';
+      const augFree = makeAugment('', '');
+      augFree.name = 'Fokus';
+      sheet.augments.push(augLinked, augFree);
+      setS(sheet);
+
+      UI.pwMode = 'view';
+      getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'view'; });
+      const viewHtml = tplPowers();
+      assert.ok(viewHtml.includes('Feuerball'));
+      assert.ok(viewHtml.includes('Schutzschild'));
+      assert.ok(viewHtml.includes('Kampf'));
+      assert.ok(viewHtml.includes('Dauer+'));
+      assert.ok(viewHtml.includes('Fokus'));
+
+      UI.pwMode = 'edit';
+      getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'edit'; });
+      const editHtml = tplPowers();
+      assert.ok(editHtml.includes('data-pwf='));
+      assert.ok(editHtml.includes('Feuerball'));
+      assert.ok(editHtml.includes('Schutzschild'));
+
+      // Fall C: Formen-Filterung (allHiddenByForm === true)
+      toggleFormsEnabled(true);
+      const wolf = createCharacterForm({ name: 'Wolf', switchNow: true });
+      assert.ok(wolf && wolf.id);
+      stateMod.S.powers.forEach(p => { p.formIds = ['base']; });
+      stateMod.S.augments.forEach(a => { if (!a.parentPowerId) a.formIds = ['base']; });
+      UI.pwMode = 'view';
+      getTabLayout('powers', stateMod.S).items.forEach(it => { it.mode = 'view'; });
+      const formHiddenHtml = tplPowers();
+      assert.ok(formHiddenHtml.includes('Keine Kräfte für Form'));
+      assert.ok(!formHiddenHtml.includes('Feuerball'));
+
+      passed++;
+      console.log('✓ Test #34: Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, Ansicht/Bearbeiten & Formen-Filterung)');
+    }
+
+    // 35. Karten-Spieleransicht-UI & Live/Beta-Labels (shell.js / wiki.js)
+    {
+      const { optionsHtml, chatHtml } = await import('../js/map-chat.js');
+      const { sideMarkup } = await import('../js/map-face.js');
+      const { renderSidebar } = await import('../js/shell.js');
+      const { renderWikiModalHtml } = await import('../js/wiki.js');
+
+      const baseOpts = {
+        esc: s => String(s ?? ''),
+        palettes: [],
+        scheme: '',
+        accent: '#38bdf8',
+        diceOn: true,
+        rtcEnabled: true,
+        rtcStats: { openPeers: 0 },
+        live: true,
+        canExport: false,
+        players: ['Alice', 'Bob'],
+        isFullscreen: false
+      };
+
+      const gmOpts = optionsHtml({ ...baseOpts, isRealController: true, playerView: true, playerViewTarget: 'alice' });
+      assert.ok(gmOpts.includes('data-map="player-view-toggle"'), 'SL/Admin sieht Spieleransicht-Toggle');
+      assert.ok(gmOpts.includes('data-map="player-view-target"'), 'SL/Admin sieht Perspektiv-Dropdown');
+      assert.ok(gmOpts.includes('data-map="player-view-window"'), 'SL/Admin sieht Spieler-Fenster-Button');
+      assert.ok(gmOpts.includes('data-map="player-view-fullscreen"'), 'SL/Admin sieht Vollbild-Button');
+      assert.ok(gmOpts.includes('Spieler: Alice'), 'Dropdown listet Kampagnenspieler');
+      assert.ok(gmOpts.includes('map-pv-badge'), 'Aktiv-Badge erscheint bei aktiver Spieleransicht');
+
+      const playerOpts = optionsHtml({ ...baseOpts, isRealController: false, playerView: false });
+      assert.ok(!playerOpts.includes('player-view-toggle'), 'Normale Spieler sehen keinen Spieleransicht-Toggle');
+      assert.ok(!playerOpts.includes('player-view-window'), 'Normale Spieler sehen keinen Spieler-Fenster-Button');
+
+      const sidePvOn = sideMarkup({ gm: false, chat: true, watch: false, open: true, opts: false, sideTab: 'chars', playerView: true, chars: '', options: '', chatBody: '' });
+      assert.ok(sidePvOn.includes('map-tab-dot is-pv'), 'Gear-Tab zeigt dezenten Punkt bei aktiver Spieleransicht');
+      const sidePvOff = sideMarkup({ gm: false, chat: true, watch: false, open: true, opts: false, sideTab: 'chars', playerView: false, chars: '', options: '', chatBody: '' });
+      assert.ok(!sidePvOff.includes('map-tab-dot is-pv'), 'Kein Spieleransicht-Punkt wenn inaktiv');
+
+      const roChat = chatHtml({ esc: s => String(s ?? ''), speakers: [], msgs: [], diceOn: true, readOnlyChat: true });
+      assert.ok(roChat.includes('map-chat-readonly'), 'Read-only Chat-Hinweis erscheint in Tisch-Spieleransicht');
+      assert.ok(!roChat.includes('<form'), 'Kein Sende-Formular in Tisch-Spieleransicht');
+
+      // Live vs. Beta UI-Texte in shell.js & wiki.js
+      const prevHost = globalThis.window.location?.hostname;
+      const fakeLoc = globalThis.window.location || { hostname: '' };
+      if (!globalThis.window.location) globalThis.window.location = fakeLoc;
+      const prevCls = globalThis.document.documentElement.classList;
+      globalThis.document.documentElement.classList = {
+        contains: (c) => c === 'dark',
+        add() {}, remove() {}, toggle() {}
+      };
+      const fakeSidebar = { dataset: {}, innerHTML: '', classList: { toggle() {} }, querySelector() { return null; } };
+      const prevGet = globalThis.document.getElementById;
+      globalThis.document.getElementById = (id) => (id === 'sidebarMount' ? fakeSidebar : prevGet.call(globalThis.document, id));
+      try {
+        UI.modal = 'info';
+        globalThis.window.location.hostname = 'rollenspielassistent.de';
+        renderSidebar();
+        assert.ok(!fakeSidebar.innerHTML.includes('>Beta<'), 'Live-Sidebar zeigt kein hardcodiertes Beta-Label');
+        const liveWikiHtml = renderWikiModalHtml();
+        assert.ok(!liveWikiHtml.includes('Verbindlicher Beta-Stand'), 'Live-Wiki zeigt keinen Beta-Stand-Text');
+        assert.ok(!liveWikiHtml.includes('Beta-Rollenspielassistenten'), 'Live-Wiki referenziert keinen Beta-Assistenten');
+
+        globalThis.window.location.hostname = 'beta.rollenspielassistent.de';
+        fakeSidebar.dataset = {};
+        renderSidebar();
+        assert.ok(fakeSidebar.innerHTML.includes('>Beta<'), 'Beta-Sidebar zeigt weiterhin Beta-Label');
+      } finally {
+        globalThis.document.getElementById = prevGet;
+        globalThis.document.documentElement.classList = prevCls;
+        if (prevHost !== undefined) globalThis.window.location.hostname = prevHost;
+      }
+
+      passed++;
+      console.log('✓ Test #35: Karten-Spieleransicht-UI (Toggle/Perspektive/Read-only-Chat) & Live/Beta-Labels');
+    }
   } finally {
     globalThis.document.getElementById = origGetById;
     globalThis.fetch = origFetch;

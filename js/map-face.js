@@ -122,7 +122,8 @@ export function drawFlyoutMarkup(c) {
 export function sideMarkup(c) {
   const tab = (id, label) => `<button type="button" class="map-tab ${!c.opts && c.sideTab === id ? 'on' : ''}" data-map="side-tab" data-tab="${id}">${label}</button>`;
   const watchDot = c.watchBadge?.active ? `<span class="map-tab-dot ${c.watchBadge.joined ? 'joined' : ''}" aria-hidden="true"></span>` : '';
-  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.watch ? tab('watch', `Stream${watchDot}`) : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="Farbschema, Standardfarbe, Würfelfeed">${icon('settings', 'w-3.5 h-3.5')}</button></div>`;
+  const pvDot = c.playerView ? `<span class="map-tab-dot is-pv" aria-hidden="true"></span>` : '';
+  const tabs = `<div class="map-side-tabs">${c.chat ? tab('chat', 'Chat') : ''}${tab('chars', 'Charaktere')}${c.watch ? tab('watch', `Stream${watchDot}`) : ''}${c.gm ? tab('gallery', 'Galerie') : ''}<button type="button" class="map-tab map-gear-tab ${c.opts ? 'on' : ''}" data-map="map-opts" aria-label="Darstellung" data-tip="${c.playerView ? 'Spieleransicht aktiv – Optionen öffnen' : 'Farbschema, Standardfarbe, Würfelfeed'}">${icon('settings', 'w-3.5 h-3.5')}${pvDot}</button></div>`;
   const body = c.opts
     ? c.options
     : (c.sideTab === 'chat' && c.chat
