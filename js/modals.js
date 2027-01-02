@@ -1394,13 +1394,13 @@ export function renderPwLibPackListHtml(){
       ${descHtml?`<div class="t-mut italic rtf-box break-words">${renderDynamicRtfHtml(descHtml,M,S)}</div>`:''}
       ${effHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--st-subtle)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Effekte</div><div class="rtf-box break-words">${renderDynamicRtfHtml(effHtml,M,S)}</div></div>`:''}
       ${rulesHtml?`<div class="p-2.5 rounded-lg border bdr-line bg-[var(--surf)] space-y-1"><div class="text-[10px] font-extrabold t-mut uppercase tracking-wider">Zusätzliche Regeln &amp; Infos</div><div class="text-[11px] rtf-box break-words">${renderDynamicRtfHtml(rulesHtml,M,S)}</div></div>`:''}
-      <div class="space-y-1 pt-2 border-t bdr-line">
+      ${(isInspector||!checked)?`<div class="space-y-1 pt-2 border-t bdr-line">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="inline-flex items-center gap-1 text-[11px] font-bold t-mut shrink-0">${icon('folder','w-3.5 h-3.5 text-acc')}<span>Ziel-Sektion:</span></span>
           <select data-pwlib-item-sec="${esc(itemSecKey)}" aria-label="Ziel-Sektion für diesen Eintrag" class="inp st-pwlib-item-sec-sel font-semibold ${itemSecVal?'is-custom':''}">${renderPwLibSecOptionsHtml(itemSecVal,{includeGlobalInherit:true,globalLabel:globalSecLbl,includeCreateOpt:true})}</select>
         </div>
         ${isAug&&!isGeneric&&it.parentPowerId?`<div class="text-[10px] t-mut">Falls zugehörige Kraft vorhanden ist, wird es dort verknüpft; sonst landet es in dieser Sektion.</div>`:''}
-      </div>
+      </div>`:''}
       <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t bdr-line">
         <button type="button" data-action="pwlib-quick-import" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn btn-pri py-1.5 px-3 text-xs font-extrabold inline-flex items-center gap-1.5">${icon('download','w-3.5 h-3.5')}<span>${esc(importBtnLabel)}</span></button>
         <button type="button" data-action="pwlib-toggle-sel" data-kind="${itemKind}" data-pack="${esc(pk.id)}" data-id="${esc(id)}" class="btn py-1.5 px-2.5 text-xs font-bold inline-flex items-center gap-1 ${checked?'btn-ok':''}">${icon(checked?'check':'plus','w-3.5 h-3.5')}<span>${checked?'Ausgewählt':'Zur Auswahl'}</span></button>

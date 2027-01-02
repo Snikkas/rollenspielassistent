@@ -91,11 +91,15 @@ const {
   getAttrTot,
   getLpMax,
   getMlpMax,
-  getIniTot
+  getIniTot,
+  enforceUniquePwName,
+  collectPowerPackExistingMatches,
+  importPowerPackIntoSheet
 } = calcMod;
 const { getAllLibraryPacks } = await import('../js/cloud.js');
 const {
   renderPwLibPackListHtml,
+  renderPwLibFooterInnerHtml,
   renderInfoDiceWikiHtml,
   renderInfoCrashcourseWikiHtml
 } = await import('../js/modals.js');
@@ -576,6 +580,141 @@ test('Studio library & Wiki/Glossary/Tips smoke renders and rules alignment', ()
   assert.ok(GLOSSARY.some(([t]) => t === 'Skal.-Vorteile'));
   assert.ok(GLOSSARY.some(([t]) => t === 'Abwehrreaktion'));
   assert.ok(GLOSSARY.some(([t]) => t === 'Wendung'));
+});
+
+test('Power library allows duplicate names, detects existing matches, imports directly into sections & renders calm prompt UI', () => {
+  resetFresh();
+  const secKampf = { id: 'sec_kampf', name: 'Kampf', color: '', bgColor: '', collapsed: true, filterArt: '', parentSectionId: '' };
+  const secMagie = { id: 'sec_magie', name: 'Magie', color: '', bgColor: '', collapsed: true, filterArt: '', parentSectionId: '' };
+  S.powerSections = [secKampf, secMagie];
+  S.powers = [
+    normPwEntry({ id: 'existing_p1', templateId: 'tpl_schub', name: 'Schub', sectionId: '' }, false)
+  ];
+  S.augments = [
+    normPwEntry({ id: 'existing_a1', templateId: 'tpl_flink', name: 'Flink', isGeneric: true, allowDuplicate: false, sectionId: '' }, true)
+  ];
+
+  // 1. enforceUniquePwName never blocks duplicates
+  const fakeInp = {
+    value: 'Schub',
+    dataset: { pwf: 'power:other:name', prevName: 'Alt' },
+    classList: { remove: () => {} },
+    parentElement: { querySelector: () => null }
+  };
+  assert.equal(enforceUniquePwName(fakeInp), true, 'enforceUniquePwName must allow duplicate names');
+  assert.equal(fakeInp.value, 'Schub', 'Input value must not be reverted');
+
+  // 2. collectPowerPackExistingMatches detects by name/templateId and ignores allowDuplicate
+  const testPack = {
+    id: 'test_pack',
+    name: 'Testpaket',
+    sections: [{ id: 'pk_sec_1', name: 'Paket-Ordner', parentSectionId: '' }],
+    powers: [
+      { id: 'p_dup_name', name: 'Schub', sectionId: 'pk_sec_1' },
+      { id: 'p_new', templateId: 'tpl_neu', name: 'Sturmstoß', sectionId: 'pk_sec_1' },
+      { id: 'p_root', templateId: 'tpl_root', name: 'Wacht', sectionId: 'pk_sec_1' }
+    ],
+    augments: [
+      { id: 'a_dup_tid', templateId: 'tpl_flink', name: 'Anderer Name', isGeneric: true, allowDuplicate: false },
+      { id: 'a_allow_dup', templateId: 'tpl_bew', name: 'Bewegungsstufe', isGeneric: true, allowDuplicate: true }
+    ]
+  };
+  const matchRes = collectPowerPackExistingMatches(testPack);
+  assert.equal(matchRes.duplicates.length, 2, 'Should detect 1 power by name and 1 augment by templateId');
+  assert.equal(matchRes.newCount, 3, 'New powers + allowDuplicate augment count as new');
+  assert.equal(matchRes.totalCount, 5);
+
+  // 3. Direct import with targetSectionId flattens pack sections, uncollapses target, and allows duplicate names
+  const resFlat = importPowerPackIntoSheet(testPack, {
+    dedupeMode: 'copy',
+    targetSectionId: 'sec_kampf',
+    itemSectionMap: {
+      'power:p_new': 'sec_magie',
+      'power:p_root': '__root__'
+    },
+    silent: true
+  });
+  assert.equal(resFlat.addedSec, 0, 'Flattened direct section import must not create extra pack subsections');
+  assert.equal(resFlat.addedPw, 3, 'All 3 powers including duplicate-name power must be imported');
+  assert.equal(resFlat.addedAug, 2, 'Both augments including duplicate must be imported');
+  assert.equal(secKampf.collapsed, false, 'Target section must be expanded after import');
+  assert.equal(secMagie.collapsed, false, 'Per-item target section must be expanded after import');
+  assert.ok(resFlat.targetSectionNames.includes('Kampf'));
+  assert.ok(resFlat.targetSectionNames.includes('Magie'));
+
+  const schubCopies = S.powers.filter(p => p.name === 'Schub');
+  assert.equal(schubCopies.length, 2, 'Duplicate power name must coexist in sheet');
+  assert.equal(schubCopies[1].sectionId, 'sec_kampf', 'Global targetSectionId applies when no per-item override exists');
+  assert.equal(S.powers.find(p => p.name === 'Sturmstoß')?.sectionId, 'sec_magie', 'Per-item override routes to Magie');
+  assert.equal(S.powers.find(p => p.name === 'Wacht')?.sectionId, '', '__root__ override routes to Hauptebene');
+  assert.equal(S.augments.filter(a => a.name === 'Bewegungsstufe')[0]?.sectionId, 'sec_kampf', 'Generic augment lands in targetSectionId');
+
+  // 4. Optional keepPackSubsections (flattenIntoTargetSection: false) nests pack sections under targetSectionId
+  const resNested = importPowerPackIntoSheet(
+    {
+      id: 'nest_pack',
+      name: 'Nest',
+      sections: [{ id: 'ns1', name: 'Unterordner', parentSectionId: '' }],
+      powers: [{ id: 'np1', name: 'Schub', sectionId: 'ns1' }],
+      augments: []
+    },
+    { dedupeMode: 'copy', targetSectionId: 'sec_kampf', flattenIntoTargetSection: false, silent: true }
+  );
+  assert.equal(resNested.addedSec, 1);
+  const createdSub = S.powerSections.find(s => s.name === 'Unterordner');
+  assert.equal(createdSub?.parentSectionId, 'sec_kampf');
+
+  // 5. UI render tests: footer target section, per-item select on selected row, calm duplicate prompt & inline new section
+  PWLIB.repoPacks = [testPack];
+  PWLIB.cloudPacks = [];
+  PWLIB.tab = 'packs';
+  PWLIB.search = '';
+  PWLIB.filterTier = '';
+  PWLIB.filterArt = '';
+  PWLIB.filterGroup = '';
+  PWLIB.openPacks = { test_pack: true };
+  PWLIB.selPwIds = { p_new: true };
+  PWLIB.selAugIds = {};
+  PWLIB.selSecIds = {};
+  PWLIB.targetSecId = 'sec_kampf';
+  PWLIB.itemTargetSecs = { 'power:p_new': 'sec_magie' };
+  PWLIB.pendingImport = {
+    label: 'Testpaket',
+    jobs: [],
+    duplicates: matchRes.duplicates,
+    newCount: matchRes.newCount,
+    totalCount: matchRes.totalCount,
+    clearSelAfter: true
+  };
+  PWLIB.newSecOpen = true;
+  PWLIB.newSecName = 'Favoriten';
+
+  const listHtml = renderPwLibPackListHtml();
+  assert.match(listHtml, /data-pwlib-item-sec="power:p_new"/, 'Selected row must render per-item section selector');
+  assert.doesNotMatch(listHtml, /[\u{1F300}-\u{1FAFF}]/u, 'Pack list must not render emojis');
+
+  const footHtml = renderPwLibFooterInnerHtml('packs');
+  assert.match(footHtml, /data-pwlib-sel="targetSecId"/, 'Footer must include visible target section selector');
+  assert.match(footHtml, /data-action="pwlib-open-new-sec"/, 'Footer must include + Neue Sektion button');
+  assert.match(footHtml, /data-action="pwlib-confirm-import" data-mode="copy"/);
+  assert.match(footHtml, /Trotzdem importieren/);
+  assert.match(footHtml, /Nur neue importieren \(3\)/);
+  assert.match(footHtml, /Vorhandene aktualisieren/);
+  assert.match(footHtml, /data-action="pwlib-cancel-import"/);
+  assert.match(footHtml, /id="pwlibNewSecNameInp"/);
+  assert.match(footHtml, /data-action="pwlib-create-sec"/);
+  assert.doesNotMatch(footHtml, /st-tone-warn/, 'Duplicate prompt must be calm, not a warning tone');
+  assert.doesNotMatch(footHtml, /alertTriangle/, 'Duplicate prompt must not use warning triangle');
+  assert.doesNotMatch(footHtml, /[\u{1F300}-\u{1FAFF}]/u, 'Footer must not render emojis');
+
+  // Cleanup transient PWLIB fields
+  PWLIB.pendingImport = null;
+  PWLIB.newSecOpen = false;
+  PWLIB.newSecName = '';
+  PWLIB.selPwIds = {};
+  PWLIB.itemTargetSecs = {};
+  PWLIB.targetSecId = '';
+  PWLIB.openPacks = {};
 });
 
 console.log(`ALL ${passed} scaling/evergreen/library tests passed.`);
