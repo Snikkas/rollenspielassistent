@@ -2938,8 +2938,8 @@ await (async () => {
     // 34. Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, bestückt, Ansicht/Bearbeiten & Formen)
     {
       const { tplPowers } = await import('../js/tabs/powers.js');
-      const { getTabLayout } = await import('../js/widgets.js');
-      const { makePower, makeAugment, makeSection } = stateMod;
+      const { getTabLayout, setAllTabWidgetsMode, setWidgetMode } = await import('../js/widgets.js');
+      const { makePower, makeAugment, makeSection, pwQuickKey } = stateMod;
       globalThis.window.innerWidth = 1280;
       CLOUD.viewingRemote = false;
       UI.pwShowAllForms = false;
@@ -2948,6 +2948,8 @@ await (async () => {
       UI.pwFilterActionSubs = [];
       UI.pwFilterTiers = [];
       UI.pwFilterTags = [];
+      if (UI.pwQuickEditIds instanceof Set) UI.pwQuickEditIds.clear();
+      else UI.pwQuickEditIds = new Set();
 
       // Fall A: Leerer Bogen
       setS(defaultState());
@@ -2972,21 +2974,70 @@ await (async () => {
       sheet.augments.push(augLinked, augFree);
       setS(sheet);
 
-      UI.pwMode = 'view';
-      getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'view'; });
+      // B1: Alle Ansicht
+      setAllTabWidgetsMode('powers', 'view');
+      assert.equal(UI.pwMode, 'view');
+      assert.equal(UI.pwQuickEditIds.size, 0);
+      assert.ok(getTabLayout('powers', sheet).items.every(it => it.mode === 'view'));
       const viewHtml = tplPowers();
       assert.ok(viewHtml.includes('Feuerball'));
       assert.ok(viewHtml.includes('Schutzschild'));
       assert.ok(viewHtml.includes('Kampf'));
       assert.ok(viewHtml.includes('Dauer+'));
       assert.ok(viewHtml.includes('Fokus'));
+      assert.ok(viewHtml.includes('Alle Ansicht'));
+      assert.ok(viewHtml.includes('Alle Bearbeiten'));
+      assert.ok(viewHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="true"'));
+      assert.ok(viewHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="edit" aria-pressed="false"'));
+      assert.ok(!viewHtml.includes('data-pwf='));
 
-      UI.pwMode = 'edit';
-      getTabLayout('powers', sheet).items.forEach(it => { it.mode = 'edit'; });
+      // B2: Einzelbearbeitung (Quick-Edit) + Rückkehr über "Alle Ansicht"
+      UI.pwQuickEditIds.add(pwQuickKey('power', pwSec.id));
+      const quickHtml = tplPowers();
+      assert.ok(quickHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="false"'));
+      assert.ok(quickHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="edit" aria-pressed="false"'));
+      assert.ok(quickHtml.includes(`data-pwf="power:${pwSec.id}:`));
+      setAllTabWidgetsMode('powers', 'view');
+      assert.equal(UI.pwQuickEditIds.size, 0);
+      const afterQuickResetHtml = tplPowers();
+      assert.ok(afterQuickResetHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="true"'));
+      assert.ok(!afterQuickResetHtml.includes('data-pwf='));
+
+      // B3: Alle Bearbeiten
+      setAllTabWidgetsMode('powers', 'edit');
+      assert.equal(UI.pwMode, 'edit');
+      assert.ok(getTabLayout('powers', sheet).items.every(it => it.mode === 'edit'));
       const editHtml = tplPowers();
+      assert.ok(editHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="edit" aria-pressed="true"'));
+      assert.ok(editHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="false"'));
       assert.ok(editHtml.includes('data-pwf='));
       assert.ok(editHtml.includes('Feuerball'));
       assert.ok(editHtml.includes('Schutzschild'));
+
+      // B4: Gemischter Sektions-Zustand
+      setWidgetMode('powers', 'pw_sec:' + sec.id, 'view');
+      setWidgetMode('powers', 'pw_unsec', 'edit');
+      const mixedHtml = tplPowers();
+      assert.ok(mixedHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="false"'));
+      assert.ok(mixedHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="edit" aria-pressed="false"'));
+
+      // B5: Alle Kräfte in Sektionen (pw_unsec nicht gerendert, darf Sync nicht blockieren)
+      pwUnsec.sectionId = sec.id;
+      const unsecItem = getTabLayout('powers', sheet).items.find(it => it.id === 'pw_unsec');
+      assert.ok(unsecItem);
+      unsecItem.mode = 'edit';
+      setWidgetMode('powers', 'pw_sec:' + sec.id, 'view');
+      setWidgetMode('powers', 'pw_free_augs', 'view');
+      assert.equal(UI.pwMode, 'view');
+      const allSecViewHtml = tplPowers();
+      assert.ok(allSecViewHtml.includes('data-action="wg-tab-mode" data-tab="powers" data-mode="view" aria-pressed="true"'));
+      pwUnsec.sectionId = '';
+
+      // B6: Read-Only-Ansicht (kein Alle-Bearbeiten-Button)
+      CLOUD.viewingRemote = true;
+      const roHtml = tplPowers();
+      assert.ok(!roHtml.includes('Alle Bearbeiten'));
+      CLOUD.viewingRemote = false;
 
       // Fall C: Formen-Filterung (allHiddenByForm === true)
       toggleFormsEnabled(true);
@@ -3000,8 +3051,11 @@ await (async () => {
       assert.ok(formHiddenHtml.includes('Keine Kräfte für Form'));
       assert.ok(!formHiddenHtml.includes('Feuerball'));
 
+      if (UI.pwQuickEditIds instanceof Set) UI.pwQuickEditIds.clear();
+      CLOUD.viewingRemote = false;
+
       passed++;
-      console.log('✓ Test #34: Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, Ansicht/Bearbeiten & Formen-Filterung)');
+      console.log('✓ Test #34: Kräfte-Tab (Tab 3) rendert ohne TDZ-Fehler (leer, Alle Ansicht/Alle Bearbeiten, Quick-Edit, Read-Only & Formen-Filterung)');
     }
 
     // 35. Karten-Spieleransicht-UI & Live/Beta-Labels (shell.js / wiki.js)
