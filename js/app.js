@@ -14,10 +14,10 @@ import {
   getStatusEffValues, formatPwUseCosts, getReservablePwCosts, getEffectivePoolCap, getPwBuilderToken, parseStatusTokens, getAllParsedEffectChips, invalidateModsCache, calcActiveMods, buildAttrTip, buildSecTip, getMentalArmorSummary, getZoneGrpSummary, syncCresRenameInTokens, syncSkillRenameInTokens, purgeExtraSecFromPowers, calcAutoSkCost, findDuplicatePwEntry, makeUniquePwName, updatePwNameDupHint, enforceUniquePwName, buildPowerExportPack, downloadPowerPackJson, resolveLibraryAugmentParentName, getSuggestedAugmentsForPower, importPowerPackIntoSheet, getTrCost, performSimpleRest, performFullRest, withPoolSync, linkAugToPower, unlinkAugFromPower, calcPwCost, calcSkCost, calcProg, getWeaponRollMeta, getShieldRollMeta, getSheetBlockOptions, getEquippedWeaponsForSkill, getEquippedShieldsForSkill, formatBlockModShort, getWeaponDualWieldInfo, getDualWieldPair, getHandAllocationInfo, getTagDesc, cresName, makeExtraSec, getExtraSecName, getResLabel, escReStr, getAttrCol, getSecCol, getAttrTot, getLpBase, getLpMax, getMlpBase, getMlpMax, getLpRegenAuto, getMlpRegenAuto, hasLpRegenOvr, hasMlpRegenOvr, getLpRegen, getMlpRegen, getIniBase, getIniTot, getApBase, getApMax, getMapBase, getMapMax, getCresBase, getCresMax, getExtraSecBase, getExtraSecMax, resolveSecFormula, previewSecFormula, isApScaling, isMapScaling, getBstAuto, hasBstOvr, getBstBase, getEffBst, getSkAutoBonus, hasSkBonusOvr, getSkBonus, findPwItem, findEqItem, getLinkedAugs, getValidPwSecId, getDefaultHitZoneSize, resolvePowerActionSkill, evalEqStatVal, buildEqDynFormulaSpec, getDynPresetSelectVal
 } from './calc.js';
 import {
-  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
+  updateLobbyLiveDiceDOM, initLiveDiceChannel, stopLiveDiceChannel, stopSheetPresence, resetRegistrySyncCooldown, downloadAdminCloudBackup, scanOrphanedCampaignsCloud, recoverOrphanedCampaignsCloud, listRegistrySnapshotsCloud, createRegistrySnapshotCloud, restoreRegistrySnapshotCloud, publishLiveRoll, revealSecretRoll, publishLiveCampNote, clearLiveDiceFeed, syncCloudRegistry, renameUserAccount, addCampaignAllowedUser, removeCampaignAllowedUser, archiveCampaignById, restoreCampaignById, deleteCampaignById, toggleGlobalGMTag, addCampaignMainGM, removeCampaignMainGM, kickCharFromCampaign, duplicateCharacterSheet, exportCloudCharacterJson, getCampaignSharedPages, extractPublicPages, upsertPublicNoteEntry, fetchLobbyList, fetchForeignCharacterSheet, canWriteCurrentSheetToCloud, resetCloudSyncState, updateCloudSyncStatusDOM, scheduleCloudSync, pushToCloud, flushCloudSyncNow, flushBeforeCharacterSwitch, cancelPendingSheetLoad, loadCloudCharacter, createNewUserCharacter, importMultipleUserCharacters, updateCloudCharacterMeta, fetchTrashedCharacters, fetchArchivedCharacters, archiveCloudCharacter, unarchiveCloudCharacter, publishCharLobbyChange, deleteCloudCharacter, restoreTrashedCharacter, permanentDeleteTrashedCharacter, emptyTrashedCharacters, updateEnemyCategory, createEnemyFolder, renameEnemyFolder, deleteEnemyFolder, moveEnemyToFolder, createNewEnemyOrTemplate, toggleEnemyActiveStatus, toggleEnemyDiceVisibility, hideAllEnemiesInCampaignDice, toggleEnemyArchived, cloneEnemyToCampaign, stripLibraryPackMeta, getAllLibraryPacks, fetchPowerLibrary, publishPackToCloudLibrary, deletePackFromCloudLibrary, parsePatchnoteTsMs, getNewestPatchnoteId, isPatchnoteCollapsed, normalizePatchnoteEntry, fetchPatchnotes, savePatchnotesToServer, fetchFeedback, saveFeedbackStore, loadCustomIconsCache, fetchCustomIcons, saveCustomIconsToServer, loadTokenMarkersCache, fetchTokenMarkers, saveTokenMarkersToServer, seedDefaultTokenMarkers, broadcastSheetStatuses, broadcastSheetResources, loadNotifSeen, saveNotifSeen, markNotifRead, markAllNotifsRead, updateNotifBadges, refreshUserNotificationsBg, fetchAndSyncBasisPowers, canUseSecretRolls, isSecretRollActive, toggleSheetPresenceDetails, getCloudEndpoint, sendLiveBroadcast, verifySessionBeforeExpire, fetchAuthSession, authLogin, authVerify2fa, authTotpSetupStart, authTotpSetupConfirm, authTotpDisable, authRegenerateBackupCodes, authAdminReset2fa, authRegister, authLogout, authChangePassword, authAdminResetPassword, authSetCoAdmin, authSetInviteCode, authSetLiveRelay, authEmergencyRecovery, authAdminDeleteUser
 } from './cloud.js';
 import {
-  renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, toggleCharLobby, toggleCharStats,
+  renderHomeHtml, startAccountPresence, flushAccountPresence, moveOwnChar, isCharLobbyVisible, setCharLobbyVisibility, toggleCharLobby, toggleCharStats,
   resetPlayTime, resetCharStats, resetAllOwnStats, takeStatConfirm, exportOwnAccount,
   noteRollStats, noteDamageDealt, noteDamageTaken, noteCharRest
 } from './account.js';
@@ -59,13 +59,13 @@ import {
   icon
 } from './icons.js';
 import {
-  openLobbyCharMenu, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
+  openLobbyCharMenu, openLobbyCharCampPicker, openLobbyCharOwnerPicker, openEnemyCampaignPicker, openGmTemplateAddPicker, openLobbyEnemyMenu, tplLobbyScreen, renderCampaignDrawerMountHtml, refreshLobbyCharsGridDOM, refreshGmEnemiesGridDOM, refreshTemplatesGridDOM
 } from './lobby.js';
 import {
   beginDeploy, finishDeploy, needsDeployPrompt, calcPowerOverdraftPlan, renderOverdraftBannerHtml, getFxPromptConfirmMeta, acceptFxRequest, declineFxRequest, renderFxPromptHtml, notePwBaseline, flushPwEditLog, endActiveFx, pushFxToIni, getActiveXferList, applyResourceRestoreLocal, restoreBurned, applyTimedSelfStatuses, detachStatusTimer, setManualStatusTimer, durLabel, acceptStatusOffer, declineStatusOffer, buildStatusOfferPayloadEntry, tickSheet, runCustomStatusTriggersManual, campaignTargets
 } from './fx.js';
 import {
-  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
+  openUserProfile, ensureProfileModalAccess, closeActiveModal, resetTotpUi, renderFbAdminWin, buildHdrPillsHtml, openEnemyBannerMenu, openSheetCtxMenu, openLobbyCtxMenu, renderHeader, formatPwLibImportToast, refreshPwLibListDOM, clearPwLibSelection, buildAdminDraftPack, getImgMenuContext, openImgMenu, applyImgUrlForContext, applyImgFileForCurrentTarget, removeImgForCurrentTarget, openAdminPanel, renderModal, refreshAdminCharsListDOM, updateInfoGlossaryGridDOM, compressImg, handleAdminIconFileUpload, handleTokenMarkerFilesUpload, getColTargetObj, openDualColorModal
 } from './modals.js';
 import {
   ensureWikiLoaded, resetWikiCacheOnLogout
@@ -137,7 +137,7 @@ const READONLY_SHEET_ACTIONS = new Set([
   'switch-tab', 'toggle-mobile-nav', 'close-mobile-nav', 'toggle-mobile-hdr', 'toggle-sidebar',
   'open-home', 'open-lobby', 'sidebar-open-campaign', 'sidebar-open-npc-lib', 'sidebar-new-campaign',
   'open-account-stats', 'open-info', 'open-privacy', 'open-settings', 'toggle-dark', 'open-admin-panel',
-  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'notifs-tab', 'open-feedback',
+  'open-user-profile', 'user-logout', 'user-logout-all', 'toggle-pass-vis', 'auth-mode-login', 'auth-mode-register', 'auth-mfa-back', 'auth-mfa-toggle-backup', 'open-emergency-recovery', 'admin-add-coadmin', 'admin-remove-coadmin', 'admin-gen-invite-code', 'admin-copy-invite-code', 'admin-download-backup', 'admin-scan-orphans', 'admin-recover-orphans', 'admin-refresh-snapshots', 'admin-create-snapshot', 'admin-restore-snapshot-ask', 'admin-restore-snapshot-cancel', 'admin-restore-snapshot-confirm', 'admin-rotate-live-topic', 'admin-toggle-live-relay', 'admin-refresh-all-chars', 'admin-refresh-trash', 'admin-restore-trash', 'admin-ask-perm-del-trash', 'admin-cancel-perm-del-trash', 'admin-confirm-perm-del-trash', 'admin-ask-empty-trash', 'admin-cancel-empty-trash', 'admin-confirm-empty-trash', 'admin-char-filter-status', 'admin-char-filter-type', 'admin-toggle-char-lobby', 'admin-pick-char-camp', 'admin-pick-char-owner', 'admin-archive-char', 'admin-unarchive-char', 'admin-unarchive-char-home', 'admin-trash-char-ask', 'admin-trash-char-cancel', 'admin-trash-char-confirm', 'admin-return-panel', 'copy-temp-pw', 'totp-setup-start', 'totp-setup-cancel', 'totp-copy-secret', 'totp-copy-backups', 'totp-download-backups', 'totp-backup-done', 'totp-open-regen', 'totp-open-disable', 'totp-flow-cancel', 'admin-open-own-2fa', 'admin-reset-2fa-ask', 'admin-reset-2fa-confirm', 'admin-reset-2fa-cancel', 'open-sheet-ctx-menu', 'open-notifs', 'notifs-tab', 'open-feedback',
   'toggle-sheet-presence', 'open-lobby-ctx-menu', 'open-enemy-banner-menu',
   // View-Banner & Teilen
   'cloud-reload-view', 'cloud-adopt-copy', 'cloud-exit-view', 'cloud-edit-char', 'cloud-view-char', 'copy-char-link',
@@ -5475,7 +5475,7 @@ document.addEventListener('click',async e=>{
         if(INI.open) renderInitiativeWindow();
       }else{
         await flushBeforeCharacterSwitch();
-        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.openSheetArchiveState=null;
         CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
         D.open=false; CN.open=false; resetDiceToLobbyNeutral();
         applySessionTheme({allowSheetFallback:false});
@@ -5490,7 +5490,7 @@ document.addEventListener('click',async e=>{
       cancelPendingSheetLoad();
       if(!UI.inLobby||UI.sheetLoaded){
         await flushBeforeCharacterSwitch();
-        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.openSheetArchiveState=null;
         CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
         D.open=false; CN.open=false; resetDiceToLobbyNeutral();
         applySessionTheme({allowSheetFallback:false});
@@ -5514,7 +5514,7 @@ document.addEventListener('click',async e=>{
       syncBodyScrollLock();
       if(!UI.inLobby||UI.sheetLoaded){
         await flushBeforeCharacterSwitch();
-        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+        UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.openSheetArchiveState=null;
         CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false;
         D.open=false; CN.open=false; resetDiceToLobbyNeutral();
         applySessionTheme({allowSheetFallback:false});
@@ -5608,7 +5608,7 @@ document.addEventListener('click',async e=>{
       closeMobileNav();
       cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
-      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.openSheetArchiveState=null;
       CLOUD.confirmDelCloudId=null; CLOUD.confirmClearDice=false; CLOUD.campAction='';
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
@@ -6067,7 +6067,7 @@ document.addEventListener('click',async e=>{
       closeMobileNav();
       cancelPendingSheetLoad();
       await flushBeforeCharacterSwitch();
-      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null;
+      UI.inHome=true; UI.inLobby=false; UI.sheetLoaded=false; UI.modal=null; UI.campDrawerOpen=false; UI.layoutEditMode=false; syncBodyScrollLock(); CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.confirmDelCloudId=null; CLOUD.openSheetArchiveState=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?home=1`);}catch(e){}
@@ -6076,6 +6076,7 @@ document.addEventListener('click',async e=>{
     case 'open-account-stats':
     case 'open-settings': if(!CLOUD.currentUser) break; closeMobileNav(); S.appearance.editScope=(UI.inLobby||UI.inHome||CLOUD.viewingRemote)?'lobby':S.activeTab; UI.modal='settings'; UI.confirmNew=false; syncPalDraftFromSlot(); applyTheme(); renderModal(); break;
     case 'create-home-char': {
+      CLOUD.openSheetArchiveState=null;
       const openAfter=el.dataset.open!=='0';
       if(CLOUD.newCharMode==='import'){
         const items=getNewCharImportItems();
@@ -6201,11 +6202,14 @@ document.addEventListener('click',async e=>{
       UI.confirmReset2faUser='';
       UI.adminRelayInfo='';
       UI.adminRelayError='';
+      CLOUD.confirmAdminTrashCharId=null;
       resetTotpUi();
       UI.modal='adminPanel';
       applyTheme();
       renderModal(false,true);
       if(CLOUD.isAdmin){
+        fetchLobbyList(true);
+        fetchArchivedCharacters(true);
         fetchTrashedCharacters(true);
         (async()=>{
           if(UI.adminRecoveryBusy) return;
@@ -6675,6 +6679,77 @@ document.addEventListener('click',async e=>{
       copyTextValue(CLOUD.inviteCode,'Einladungscode kopiert!');
       break;
     }
+    case 'admin-refresh-all-chars': {
+      if(!CLOUD.isAdmin) break;
+      await Promise.all([fetchLobbyList(true), fetchArchivedCharacters(false), fetchTrashedCharacters(false)]);
+      renderModal();
+      break;
+    }
+    case 'admin-char-filter-status': {
+      if(!CLOUD.isAdmin) break;
+      CLOUD.adminCharStatus=el.dataset.status||'all';
+      CLOUD.confirmAdminTrashCharId=null;
+      renderModal();
+      break;
+    }
+    case 'admin-char-filter-type': {
+      if(!CLOUD.isAdmin) break;
+      CLOUD.adminCharType=el.dataset.type||'heroes';
+      CLOUD.confirmAdminTrashCharId=null;
+      renderModal();
+      break;
+    }
+    case 'admin-toggle-char-lobby': {
+      if(!CLOUD.isAdmin) break;
+      const cid=String(el.dataset.id||'').trim();
+      if(cid) setCharLobbyVisibility(cid, !isCharLobbyVisible(cid));
+      break;
+    }
+    case 'admin-pick-char-camp': {
+      if(!CLOUD.isAdmin) break;
+      openLobbyCharCampPicker(el, el.dataset.id);
+      break;
+    }
+    case 'admin-pick-char-owner': {
+      if(!CLOUD.isAdmin) break;
+      openLobbyCharOwnerPicker(el, el.dataset.id);
+      break;
+    }
+    case 'admin-archive-char': {
+      if(!CLOUD.isAdmin) break;
+      CLOUD.confirmAdminTrashCharId=null;
+      await archiveCloudCharacter(el.dataset.id);
+      break;
+    }
+    case 'admin-unarchive-char': {
+      if(!CLOUD.isAdmin) break;
+      await unarchiveCloudCharacter(el.dataset.id, { toHome: false });
+      break;
+    }
+    case 'admin-unarchive-char-home': {
+      if(!CLOUD.isAdmin) break;
+      await unarchiveCloudCharacter(el.dataset.id, { toHome: true });
+      break;
+    }
+    case 'admin-trash-char-ask': {
+      if(!CLOUD.isAdmin) break;
+      CLOUD.confirmAdminTrashCharId=el.dataset.id||null;
+      renderModal();
+      break;
+    }
+    case 'admin-trash-char-cancel': {
+      if(!CLOUD.isAdmin) break;
+      CLOUD.confirmAdminTrashCharId=null;
+      renderModal();
+      break;
+    }
+    case 'admin-trash-char-confirm': {
+      if(!CLOUD.isAdmin) break;
+      const cid=el.dataset.id;
+      CLOUD.confirmAdminTrashCharId=null;
+      await deleteCloudCharacter(cid);
+      break;
+    }
     case 'admin-refresh-trash': if(!CLOUD.isAdmin) break; fetchTrashedCharacters(false); break;
     case 'admin-restore-trash': if(!CLOUD.isAdmin) break; await restoreTrashedCharacter(el.dataset.id); break;
     case 'admin-ask-perm-del-trash': if(!CLOUD.isAdmin) break; CLOUD.confirmPermDelTrashId=el.dataset.id||null; CLOUD.confirmEmptyTrash=false; renderModal(); break;
@@ -6746,9 +6821,14 @@ document.addEventListener('click',async e=>{
     case 'open-user-profile': {
       const u=el.dataset.user||CLOUD.currentUser||'';
       const fromAdmin=UI.modal==='adminPanel';
+      if(CLOUD.isAdmin) CLOUD.confirmAdminTrashCharId=null;
       if(openUserProfile(u)){
         UI.adminReturnModal=fromAdmin?'adminPanel':'';
         if(fromAdmin) renderModal();
+        if(CLOUD.isAdmin){
+          fetchArchivedCharacters(true);
+          fetchTrashedCharacters(true);
+        }
       }
       break;
     }
@@ -6869,7 +6949,7 @@ document.addEventListener('click',async e=>{
     case 'cloud-exit-view': {
       cancelPendingSheetLoad();
       resetCloudSyncState({clearMeta:true,status:'saved'});
-      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId='';
+      UI.inLobby=true; UI.inHome=false; UI.sheetLoaded=false; UI.modal=null; UI.layoutEditMode=false; CLOUD.viewingRemote=false; CLOUD.remoteCharId=''; CLOUD.openSheetArchiveState=null;
       D.open=false; CN.open=false; resetDiceToLobbyNeutral();
       applySessionTheme({allowSheetFallback:false});
       try{window.history.replaceState({},'',`${window.location.pathname}?lobby=1`);}catch(e){}
@@ -8255,6 +8335,11 @@ document.addEventListener('input',e=>{
   if(isSheetReadOnlyNow()&&isInsideSheetSurface(e.target)&&!isRoAllowedControl(e.target)){
     e.preventDefault();
     e.stopImmediatePropagation();
+    return;
+  }
+  if(e.target?.dataset?.adminCharSearch){
+    CLOUD.adminCharSearch=String(e.target.value||'');
+    refreshAdminCharsListDOM();
     return;
   }
   if(e.target?.dataset?.recoveryCampName){
@@ -10076,6 +10161,20 @@ document.addEventListener('change',e=>{
       save();
       toast(`🧩 „${ag.name||'Augment'}“ an „${pw.name||'Kraft'}“ zugeordnet!`);
     }
+    return;
+  }
+  if(el.dataset.adminCharOwnerSel){
+    if(!CLOUD.isAdmin) return;
+    CLOUD.adminCharOwner=String(el.value||'');
+    CLOUD.confirmAdminTrashCharId=null;
+    refreshAdminCharsListDOM();
+    return;
+  }
+  if(el.dataset.adminCharCampSel){
+    if(!CLOUD.isAdmin) return;
+    CLOUD.adminCharCamp=String(el.value||'');
+    CLOUD.confirmAdminTrashCharId=null;
+    refreshAdminCharsListDOM();
     return;
   }
   if(el.dataset.campAddUserSel){
@@ -13156,6 +13255,7 @@ registerHooks({
   canWriteCurrentSheetToCloud,
   scheduleCloudSync,
   syncCloudRegistry,
+  publishCharLobbyChange,
   calcAutoSkCost,
   getBstAuto,
   getAllParsedEffectChips,
