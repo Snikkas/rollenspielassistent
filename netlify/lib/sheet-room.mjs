@@ -66,8 +66,9 @@ function isSnapUsable(snap, ops = [], refSheet = null) {
 
 export function actorMayWrite(reg, sheet, charId, auth) {
   if (auth?.sessionVerified !== true) return false;
-  if (auth.isAdmin === true) return true;
   if (sheet?._trashed === true) return false;
+  if (auth.isAdmin === true) return true;
+  if (sheet?._archived === true) return false;
   const actor = String(auth.userKey || auth.actorUser || "").trim().toLowerCase();
   if (!actor) return false;
   const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
@@ -98,7 +99,7 @@ export function actorMayWrite(reg, sheet, charId, auth) {
 
 function actorMayReadSheet(reg, sheet, charId, auth) {
   if (auth?.sessionVerified !== true) return false;
-  if (sheet?._trashed === true && auth.isAdmin !== true) return false;
+  if ((sheet?._trashed === true || sheet?._archived === true) && auth.isAdmin !== true) return false;
   const isEnemy = Boolean(sheet?.sheetType === "enemy" || sheet?._summary?.sheetType === "enemy" || reg?.enemyMeta?.[charId]);
   if (!isEnemy) return true;
   if (actorMayWrite(reg, sheet, charId, auth)) return true;
@@ -242,7 +243,7 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
       room.get(snapKey(charId), { type: "json" }).catch(() => null),
       listOps(room, charId)
     ]);
-    if (sheet?._trashed === true && !effAuth.isAdmin) {
+    if ((sheet?._trashed === true || sheet?._archived === true) && !effAuth.isAdmin) {
       return respond({ error: "Charakterbogen nicht gefunden." }, 404);
     }
     if (sheet && !actorMayReadSheet(reg, sheet, charId, effAuth)) {
@@ -291,8 +292,11 @@ export async function handleSheetRoom(chars, body, req = null, preResolvedAuth =
       loadRegistry(chars, REGISTRY_ID).catch(() => ({})),
       chars.get(charId, { type: "json" }).catch(() => null)
     ]);
-    if (sheet?._trashed === true && !effAuth.isAdmin) {
-      return respond({ error: "Gelöschter Charakterbogen kann nur vom Admin bearbeitet werden." }, 403);
+    if (sheet?._trashed === true) {
+      return respond({ error: "Gelöschter Charakterbogen kann nicht bearbeitet werden." }, 403);
+    }
+    if (sheet?._archived === true && !effAuth.isAdmin) {
+      return respond({ error: "Charakterbogen nicht gefunden." }, 404);
     }
     if (sheet && !actorMayWrite(reg, sheet, charId, effAuth)) return respond({ error: "Keine Schreibrechte für diesen Bogen." }, 403);
     try {
