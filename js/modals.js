@@ -1953,7 +1953,7 @@ export function renderAdminCharRowHtml(entry,{compact=false}={}){
   const isPermAsk=CLOUD.confirmPermDelTrashId===e.id;
   const metaParts=[`St. ${e.level}`,e.ancestry,e.concept].filter(Boolean).join(' · ');
   const rowCls=e.isTrashed
-    ?'bg-rose-500/5 border-rose-400/35'
+    ?'bg-rose-500/5 border-rose-400/45'
     :(e.isArchived?'bg-amber-500/10 border-amber-400/35':'bg-[var(--st-subtle)] bdr-line');
   const statusChip=e.isTrashed
     ?`<span class="st-chip border-rose-400/50 bg-rose-500/20 st-txt-danger shrink-0">${icon('trash','w-3 h-3')}<span>Papierkorb</span></span>`
@@ -1993,7 +1993,7 @@ export function renderAdminCharRowHtml(entry,{compact=false}={}){
   }else{
     actsHtml=`<a href="?char=${encodeURIComponent(e.id)}&amp;view=1" data-action="cloud-view-char" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('eye','w-3.5 h-3.5')}<span>Ansehen</span></a>
       <a href="?char=${encodeURIComponent(e.id)}" data-action="cloud-edit-char" data-id="${esc(e.id)}" class="btn btn-pri py-1 px-2 text-[11px] font-semibold">${icon('edit','w-3 h-3')}<span>Bearbeiten</span></a>
-      ${!e.isEnemy?`<button type="button" data-action="admin-toggle-char-lobby" data-id="${esc(e.id)}" data-tip="${e.lobbyVisible?'Zur Startseite des Besitzers zurückschicken (Lobby aus)':'Charakter wieder in der Lobby freigeben (Lobby an)'}" class="st-switch-btn min-h-[28px] !py-1 !px-2 text-[11px] ${e.lobbyVisible?'is-on':''}">${icon(e.lobbyVisible?'eye':'home','w-3 h-3')}<span>${e.lobbyVisible?'Lobby an':'Startseite'}</span></button>
+      ${!e.isEnemy?`<button type="button" data-action="admin-toggle-char-lobby" data-id="${esc(e.id)}" data-tip="${e.lobbyVisible?'Zur Startseite des Besitzers zurückschicken (Lobby aus)':'Charakter wieder in der Lobby freigeben (Lobby an)'}" class="st-switch-btn min-h-[30px] !py-1 !px-2 text-[11px] ${e.lobbyVisible?'is-on':''}">${icon(e.lobbyVisible?'eye':'home','w-3 h-3')}<span>${e.lobbyVisible?'Lobby an':'Startseite'}</span></button>
       <button type="button" data-action="admin-pick-char-camp" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('campaigns','w-3 h-3')}<span>Kampagne</span></button>
       <button type="button" data-action="admin-pick-char-owner" data-id="${esc(e.id)}" class="btn py-1 px-2 text-[11px] font-semibold">${icon('user','w-3 h-3')}<span>Besitzer</span></button>`:''}
       <button type="button" data-action="export-cloud-char" data-id="${esc(e.id)}" aria-label="Exportieren" data-tip="Als JSON exportieren" class="btn py-1 px-2 text-[11px]">${icon('download','w-3 h-3')}</button>
@@ -2015,7 +2015,7 @@ export function renderAdminCharRowHtml(entry,{compact=false}={}){
           ${statusChip}
           ${ownerHtml}
         </div>
-        <div class="text-[11px] t-mut break-words tabular">${esc(metaParts)} • ${icon(e.campaignId==='default'?'globe':'folder','w-3 h-3 inline align-text-bottom')} ${esc(e.campName)}${subStamp}</div>
+        <div class="text-[11px] t-mut break-words tabular">${esc(metaParts)} • ${icon(e.campaignId==='default'?'globe':'folder','w-3 h-3 inline align-middle')} ${esc(e.campName)}${subStamp}</div>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t bdr-line min-w-0">${actsHtml}</div>
@@ -2160,7 +2160,7 @@ export function renderAdminPanelModalHtml(){
         </select>
       </div>
       ${CLOUD.archivedError?`<div class="text-[11px] st-txt-warn font-bold bg-amber-500/10 rounded-lg p-2 border border-amber-400/40">⚠️ ${esc(CLOUD.archivedError)}</div>`:''}
-      <div class="space-y-2 max-h-96 overflow-y-auto pr-0.5" data-scroll-key="adminAllCharsList" data-admin-chars-list="1">
+      <div class="space-y-2 max-h-80 overflow-y-auto pr-0.5" data-scroll-key="adminAllCharsList" data-admin-chars-list="1">
         ${renderAdminCharsListInnerHtml(cm)}
       </div>
     </div>`;
