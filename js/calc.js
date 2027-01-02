@@ -3378,7 +3378,7 @@ export function importPowerPackIntoSheet(rawPack,opts={}){
   };
   const sourcePacks=normalizePowerPackSources(rawPack);
   if(!sourcePacks.length) return summary;
-  const allRefPacks=[...sourcePacks,...(Array.isArray(opts.allPacks)?opts.allPacks:hooks.getAllLibraryPacks())];
+  const allRefPacks=[...sourcePacks,...(Array.isArray(opts.allPacks)?opts.allPacks:(hooks.getAllLibraryPacks?.()||[]))];
   const targetSectionId=(opts.targetSectionId&&S.powerSections.some(s=>s.id===opts.targetSectionId))?String(opts.targetSectionId):'';
   const flattenIntoTargetSection=opts.flattenIntoTargetSection!==undefined?Boolean(opts.flattenIntoTargetSection):Boolean(targetSectionId);
   const itemSectionMap=(opts.itemSectionMap&&typeof opts.itemSectionMap==='object')?opts.itemSectionMap:null;
